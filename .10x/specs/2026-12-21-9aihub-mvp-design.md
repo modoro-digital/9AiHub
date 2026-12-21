@@ -44,7 +44,7 @@ Our differentiation, in priority order:
 ### v0.2+ (later commits)
 - Cheap tier providers: DeepSeek, Z.ai GLM, MiniMax, Moonshot Kimi, Qwen, xAI, Groq, Mistral.
 - OpenAI Responses API endpoint (for newer Codex).
-- Subscription connectors (see §9 risk) — opt-in, experimental.
+- CLI Bridge for subscriptions via official CLIs (see §9.1) — opt-in, experimental.
 - Empty-stream failover, context-overflow auto-reroute to a larger-context model.
 - Headless web dashboard (same React build served by the binary) for servers/Docker.
 
@@ -159,7 +159,12 @@ The server runs in-process with the desktop app; the CLI binary runs the same se
 
 ## 9. Key risks (flagged)
 
-1. **Subscription reuse is ToS-restricted.** Anthropic banned using Claude Pro/Max OAuth tokens in third-party tools (Feb 2026). Extracting subscription tokens risks user account bans and project takedown. Recommendation: MVP uses official API keys only. For Claude Code, offer **passthrough**: Claude Code keeps its own auth to Anthropic untouched; 9AIHub only falls back to *other* providers when it hits limits. Other subscription connectors (Copilot, ChatGPT/Codex) ship later, opt-in, labelled experimental, after a ToS review per vendor.
+1. **Subscription reuse is ToS-restricted.** Anthropic's Claude Code legal page: developers may not "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users" nor "collect, store, or intermediate Claude.ai credentials or session tokens"; an end user signing in to the *unmodified* Claude Code binary with their own subscription is allowed.
+   Decision (2026-12-21, pending final approval):
+   - 9AIHub **never reads, stores or proxies** subscription OAuth tokens. This also rules out "OAuth passthrough" (Claude Code → 9AIHub → Anthropic with the user's bearer token), because the token would transit our process.
+   - Subscriptions are used via a **CLI Bridge** provider kind (v0.2): 9AIHub spawns the user's own installed, unmodified official CLI (`claude -p --output-format stream-json`, `codex exec`, `gemini`) which signs in through the vendor's own flow. Local, single-user only; never exposed on a network.
+   - Known limitation: these CLIs are agents with their own tools and system prompt, not raw model APIs. A client's tool calls (Cursor, Cline) cannot be passed through faithfully, so CLI Bridge suits chat/plan/review requests, not full agent loops. It is labelled experimental, with a per-vendor ToS note in the UI.
+   - Default Tier 1 in MVP = official API keys.
 2. **Crowded market.** Mitigation: lead with setup UX + savings ledger, not "Rust is fast".
 3. **Provider API drift.** Mitigation: registry-as-data, recorded fixtures per provider, nightly contract tests with real keys (maintainer secrets).
 4. **Port 313913 is invalid** (max 65535). Proposed default: `31391`.
@@ -192,7 +197,7 @@ The server runs in-process with the desktop app; the CLI binary runs the same se
 
 ## 13. Open questions
 
-1. Approve "official API keys first, subscription passthrough only" (§9.1)?
+1. Approve "API keys first; subscriptions only via CLI Bridge, never via tokens" (§9.1)?
 2. Desktop app in MVP, or ship CLI + headless first and desktop in v0.2? (Recommendation: both in MVP, desktop is the differentiator.)
 3. Default port `31391` OK?
 4. License: MIT (recommended for adoption) or Apache-2.0?
