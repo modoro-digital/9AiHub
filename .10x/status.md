@@ -7,6 +7,7 @@
 - [x] Phase 5: QA + security reviews; all Critical/High/Medium findings fixed
 - [x] Phase 6: CI + release workflows, docs, runbook
 - [x] Post-MVP UX: Chat, 22 providers, Connect v2 (14 clients + model mapping), Usage analytics + live flow (316 tests)
-- [ ] First CI run on GitHub, first tagged release v0.1.0
+- [x] First CI run on GitHub, release v0.1.0 published
+- [x] v0.2 batch 1: /v1/responses + Codex auto (ADR-006), web dashboard + viewer (ADR-007); 349 tests
 - [ ] v0.2: /v1/responses (Codex auto), CLI Bridge, more cheap providers, headless web UI
 Open low items: concurrent budget overshoot; SSRF note for base_url in SECURITY.md.

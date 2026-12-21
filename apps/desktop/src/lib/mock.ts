@@ -17,6 +17,7 @@ import type {
   ProviderView,
   RequestLog,
   Settings,
+  ShareState,
   Status,
 } from "./types";
 
@@ -313,11 +314,12 @@ const clients: MockClient[] = [
       slot("model", "Startup model", "Model new sessions start on (otherwise Claude Code picks one).", "env.ANTHROPIC_MODEL"),
     ],
   }),
-  mc("codex", "Codex CLI", "OpenAI's coding agent for the terminal (needs the Responses API, coming in 9AIHub v0.2).", {
-    mode: "manual",
+  mc("codex", "Codex CLI", "OpenAI's coding agent for the terminal, via 9AIHub's Responses API (/v1/responses).", {
+    mode: "auto",
     detected: true,
     config_path: "~/.codex/config.toml",
     docs_url: "https://developers.openai.com/codex/config-advanced",
+    slots: [slot("model", "Model", "Model Codex sends (top-level `model`); any hub/* profile or provider/model.", "model", "hub/balanced")],
   }),
   mc("opencode", "OpenCode", "Open-source terminal agent. 9AIHub becomes a provider with a main and a small model.", {
     mode: "auto",
@@ -441,7 +443,7 @@ function mockInstructions(c: MockClient, ov: Record<string, string>): string {
     case "cursor":
       return `Cursor is not supported in 9AIHub v0.1. Cursor sends requests for custom models ("Override OpenAI Base URL") from Cursor's own servers, not from your computer, so this hub at ${base} is not reachable from Cursor.\nUse Cline, OpenCode or Claude Code instead: they call 9AIHub directly from your machine.`;
     case "codex":
-      return `Codex CLI only talks to custom providers over the OpenAI Responses API, which 9AIHub serves from v0.2. It will add to ~/.codex/config.toml:\nmodel_provider = "9aihub"\nmodel = "${model}"\n\n[model_providers.9aihub]\nname = "9AIHub"\nbase_url = "${base}"\nwire_api = "responses"\nexperimental_bearer_token = "${MOCK_KEY}"`;
+      return `Run \`9aihub connect codex\`, or add this to ~/.codex/config.toml (top-level keys above the first [table]):\nmodel_provider = "9aihub"\nmodel = "${model}"\n\n[model_providers.9aihub]\nname = "9AIHub"\nbase_url = "${base}"\nwire_api = "responses"\nexperimental_bearer_token = "${MOCK_KEY}"`;
     default:
       return `In ${c.name}, add an OpenAI Compatible provider:\n- Base URL: ${base}\n- API key: ${MOCK_KEY}\n- Model: ${model}  (or any hub/* profile, or provider/model)\n(Docs: ${c.docs_url})`;
   }
@@ -653,12 +655,76 @@ function models(): ModelEntry[] {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
+/* ---------------- Viewer API (`/view/api/*`) + sharing ---------------- */
+
+const MOCK_VIEW_TOKEN = "sk-hub-view-mockV13wT0kenQrStUvWxYz012345";
+let share: { token: string | null; hosts: string[] } = { token: MOCK_VIEW_TOKEN, hosts: ["quiet-lamp-river.trycloudflare.com"] };
+
+function shareState(): ShareState {
+  const t = share.token;
+  return {
+    enabled: !!t,
+    token: t,
+    local_link: t ? `http://127.0.0.1:31391/#/?view=${t}` : null,
+    view_hosts: share.hosts,
+    links: t ? share.hosts.map((h) => `https://${h}/#/?view=${t}`) : [],
+    ui_served: true,
+    rate_limit: { burst: 120, per_sec: 2 },
+  };
+}
+
+/** Same redaction as the hub's viewer API (crates/hub-server/src/viewer.rs). */
+export function redactLog(l: RequestLog): RequestLog {
+  return {
+    ...l,
+    account_id: null,
+    error: l.error ? "request failed (details are hidden in view-only mode)" : null,
+    route_reason: l.error ? "" : l.route_reason.split(" (after: ")[0],
+  };
+}
+
+async function mockViewer<T>(method: string, adminPath: string): Promise<T> {
+  if (method !== "GET") throw new ApiError(405, "the viewer API is read-only");
+  const p = adminPath.split("?")[0];
+  const v = await mockRequest<unknown>("GET", adminPath);
+  const out = (x: unknown) => clone(x) as T;
+  if (p === "/api/status") {
+    const s = v as Status;
+    return out({ version: s.version, role: "viewer", uptime_s: s.uptime_s, default_profile: s.default_profile, squeeze_enabled: s.squeeze_enabled });
+  }
+  if (p === "/api/requests") return out((v as RequestLog[]).map(redactLog));
+  if (p === "/api/providers")
+    return out(
+      (v as ProviderView[])
+        .filter((x) => x.accounts.length > 0)
+        .map((x) => ({
+          ...x,
+          base_url: "",
+          accounts: x.accounts.map((a) => ({ ...a, base_url: undefined, health: { ...a.health, last_error: undefined } })),
+        })),
+    );
+  if (["/api/stats", "/api/usage/breakdown", "/api/topology"].includes(p)) return out(v);
+  throw new ApiError(404, `no such viewer endpoint: /view${p}`);
+}
+
 export async function mockRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   await sleep(120 + Math.random() * 180);
   const url = new URL(path, "http://mock");
   const p = url.pathname;
   const seg = p.split("/").filter(Boolean); // ["api", ...]
   const res = (x: unknown) => clone(x) as T;
+
+  if (p.startsWith("/view/api/")) return mockViewer<T>(method, path.replace(/^\/view/, ""));
+  if (p === "/api/share") {
+    if (method === "POST") {
+      const b = (body ?? {}) as { rotate?: boolean; host?: string };
+      if (b.rotate || !share.token) share = { ...share, token: `sk-hub-view-${uid()}${uid()}${uid()}`.slice(0, 44) };
+      if (b.host && !share.hosts.includes(b.host)) share = { ...share, hosts: [...share.hosts, b.host] };
+    } else if (method === "DELETE") {
+      share = { token: null, hosts: [] };
+    }
+    return res(shareState());
+  }
 
   if (method === "GET" && p === "/api/status") {
     const st: Status = {

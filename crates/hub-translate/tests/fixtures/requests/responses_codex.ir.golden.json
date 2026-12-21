@@ -1,0 +1,215 @@
+{
+  "extra": {
+    "client_metadata": {
+      "x-codex-installation-id": "abc"
+    }
+  },
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "<environment_context><cwd>/repo</cwd></environment_context>",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Run the tests and fix the failure.",
+          "type": "text"
+        },
+        {
+          "source": {
+            "data": "iVBORw0KGgo=",
+            "media_type": "image/png",
+            "type": "base64"
+          },
+          "type": "image"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "EqQBCkYIBxgCKkBsig",
+          "text": "The user wants the tests run.",
+          "type": "thinking"
+        },
+        {
+          "text": "Running the tests.",
+          "type": "text"
+        },
+        {
+          "id": "call_shell_1",
+          "input": {
+            "command": [
+              "bash",
+              "-lc",
+              "cargo test"
+            ],
+            "workdir": "/repo"
+          },
+          "name": "shell",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "test result: FAILED. 1 passed; 1 failed",
+              "type": "text"
+            }
+          ],
+          "is_error": false,
+          "tool_use_id": "call_shell_1",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "call_patch_1",
+          "input": {
+            "input": "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-1\n+2\n*** End Patch\n"
+          },
+          "name": "apply_patch",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "Success. Updated src/lib.rs",
+              "type": "text"
+            }
+          ],
+          "is_error": false,
+          "tool_use_id": "call_patch_1",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "call_mcp_1",
+          "input": {
+            "q": "tokio"
+          },
+          "name": "mcp__docs__search",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "3 results",
+              "type": "text"
+            }
+          ],
+          "is_error": false,
+          "tool_use_id": "call_mcp_1",
+          "type": "tool_result"
+        },
+        {
+          "text": "Thanks, continue.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "hub/balanced",
+  "source_format": "openai-responses",
+  "stream": true,
+  "system": [
+    {
+      "text": "You are Codex, a coding agent.",
+      "type": "text"
+    },
+    {
+      "text": "<permissions instructions>sandbox: workspace-write</permissions instructions>",
+      "type": "text"
+    }
+  ],
+  "thinking": {
+    "budget_tokens": 8192
+  },
+  "tool_choice": {
+    "type": "auto"
+  },
+  "tools": [
+    {
+      "description": "Runs a shell command and returns its output.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workdir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "shell"
+    },
+    {
+      "description": "Use the `apply_patch` tool to edit files.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "description": "Raw input for this freeform tool, as plain text (not JSON-encoded). It must match this lark grammar exactly:\nstart: begin_patch hunk+ end_patch\nbegin_patch: \"*** Begin Patch\" LF",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "type": "object"
+      },
+      "name": "apply_patch"
+    },
+    {
+      "description": "Search docs.",
+      "input_schema": {
+        "properties": {
+          "q": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
+      "name": "mcp__docs__search"
+    }
+  ]
+}

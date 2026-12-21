@@ -1,0 +1,66 @@
+event: response.created
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"claude-sonnet-4-5-20250929","object":"response","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"in_progress","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":null,"user":null},"sequence_number":0,"type":"response.created"}
+
+event: response.in_progress
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"claude-sonnet-4-5-20250929","object":"response","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"in_progress","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":null,"user":null},"sequence_number":1,"type":"response.in_progress"}
+
+event: response.output_item.added
+data: {"item":{"id":"rs_SYNTH1","summary":[],"type":"reasoning"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}
+
+event: response.content_part.added
+data: {"content_index":0,"item_id":"rs_SYNTH1","output_index":0,"part":{"text":"","type":"reasoning_text"},"sequence_number":3,"type":"response.content_part.added"}
+
+event: response.reasoning_text.delta
+data: {"content_index":0,"delta":"Người dùng muốn ","item_id":"rs_SYNTH1","output_index":0,"sequence_number":4,"type":"response.reasoning_text.delta"}
+
+event: response.reasoning_text.delta
+data: {"content_index":0,"delta":"chạy test.","item_id":"rs_SYNTH1","output_index":0,"sequence_number":5,"type":"response.reasoning_text.delta"}
+
+event: response.reasoning_text.done
+data: {"content_index":0,"item_id":"rs_SYNTH1","output_index":0,"sequence_number":6,"text":"Người dùng muốn chạy test.","type":"response.reasoning_text.done"}
+
+event: response.content_part.done
+data: {"content_index":0,"item_id":"rs_SYNTH1","output_index":0,"part":{"text":"Người dùng muốn chạy test.","type":"reasoning_text"},"sequence_number":7,"type":"response.content_part.done"}
+
+event: response.output_item.done
+data: {"item":{"content":[{"text":"Người dùng muốn chạy test.","type":"reasoning_text"}],"encrypted_content":"9aihub-r1:7b227369676e6174757265223a2245715142436749594168494d316762634461222c2274657874223a224e67c6b0e1bb9d692064c3b96e67206d75e1bb916e206368e1baa17920746573742e227d","id":"rs_SYNTH1","summary":[],"type":"reasoning"},"output_index":0,"sequence_number":8,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"content":[],"id":"msg_SYNTH2","role":"assistant","status":"in_progress","type":"message"},"output_index":1,"sequence_number":9,"type":"response.output_item.added"}
+
+event: response.content_part.added
+data: {"content_index":0,"item_id":"msg_SYNTH2","output_index":1,"part":{"annotations":[],"logprobs":[],"text":"","type":"output_text"},"sequence_number":10,"type":"response.content_part.added"}
+
+event: response.output_text.delta
+data: {"content_index":0,"delta":"Xin chào 🌏! ","item_id":"msg_SYNTH2","logprobs":[],"output_index":1,"sequence_number":11,"type":"response.output_text.delta"}
+
+event: response.output_text.delta
+data: {"content_index":0,"delta":"Running tests.","item_id":"msg_SYNTH2","logprobs":[],"output_index":1,"sequence_number":12,"type":"response.output_text.delta"}
+
+event: response.output_text.done
+data: {"content_index":0,"item_id":"msg_SYNTH2","logprobs":[],"output_index":1,"sequence_number":13,"text":"Xin chào 🌏! Running tests.","type":"response.output_text.done"}
+
+event: response.content_part.done
+data: {"content_index":0,"item_id":"msg_SYNTH2","output_index":1,"part":{"annotations":[],"logprobs":[],"text":"Xin chào 🌏! Running tests.","type":"output_text"},"sequence_number":14,"type":"response.content_part.done"}
+
+event: response.output_item.done
+data: {"item":{"content":[{"annotations":[],"logprobs":[],"text":"Xin chào 🌏! Running tests.","type":"output_text"}],"id":"msg_SYNTH2","role":"assistant","status":"completed","type":"message"},"output_index":1,"sequence_number":15,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"arguments":"","call_id":"toolu_01T","id":"fc_SYNTH3","name":"bash","status":"in_progress","type":"function_call"},"output_index":2,"sequence_number":16,"type":"response.output_item.added"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"{\"command\": \"car","item_id":"fc_SYNTH3","output_index":2,"sequence_number":17,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"go test\"}","item_id":"fc_SYNTH3","output_index":2,"sequence_number":18,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.done
+data: {"arguments":"{\"command\": \"cargo test\"}","item_id":"fc_SYNTH3","output_index":2,"sequence_number":19,"type":"response.function_call_arguments.done"}
+
+event: response.output_item.done
+data: {"item":{"arguments":"{\"command\": \"cargo test\"}","call_id":"toolu_01T","id":"fc_SYNTH3","name":"bash","status":"completed","type":"function_call"},"output_index":2,"sequence_number":20,"type":"response.output_item.done"}
+
+event: response.completed
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"claude-sonnet-4-5-20250929","object":"response","output":[{"content":[{"text":"Người dùng muốn chạy test.","type":"reasoning_text"}],"encrypted_content":"9aihub-r1:7b227369676e6174757265223a2245715142436749594168494d316762634461222c2274657874223a224e67c6b0e1bb9d692064c3b96e67206d75e1bb916e206368e1baa17920746573742e227d","id":"rs_SYNTH1","summary":[],"type":"reasoning"},{"content":[{"annotations":[],"logprobs":[],"text":"Xin chào 🌏! Running tests.","type":"output_text"}],"id":"msg_SYNTH2","role":"assistant","status":"completed","type":"message"},{"arguments":"{\"command\": \"cargo test\"}","call_id":"toolu_01T","id":"fc_SYNTH3","name":"bash","status":"completed","type":"function_call"}],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"completed","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":{"input_tokens":2125,"input_tokens_details":{"cache_write_tokens":100,"cached_tokens":2000},"output_tokens":89,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":2214},"user":null},"sequence_number":21,"type":"response.completed"}
+

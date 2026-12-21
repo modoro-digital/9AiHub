@@ -12,6 +12,7 @@ Design records live in [`.10x/adrs/`](../.10x/adrs/) (ADR-001 to ADR-005) and th
 ```
  client ──HTTP──▶ hub-server (axum, 127.0.0.1:31391)
                    │  /v1/chat/completions (OpenAI)   /v1/messages (Anthropic)
+                   │  /v1/responses (OpenAI Responses, client-side only)
                    ▼
               hub-translate: decode → hub-ir ChatRequest
                    ▼

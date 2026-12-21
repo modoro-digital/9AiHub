@@ -11,9 +11,11 @@ mod custom;
 mod events;
 mod proxy;
 mod state;
+mod ui;
 mod upstream;
 mod usage;
 mod util;
+mod viewer;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -30,6 +32,12 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 pub use state::{AppState, HubEvent};
 pub use util::mask_key;
+pub use viewer::{viewer_link, VIEW_HOSTS_ENV};
+
+/// Whether this binary embeds the web dashboard (`embed-ui` feature + built UI).
+pub fn ui_embedded() -> bool {
+    ui::embedded()
+}
 
 /// Environment variable that allows binding a non-loopback host.
 pub const ALLOW_REMOTE_ENV: &str = "NINEAIHUB_ALLOW_REMOTE";
@@ -423,33 +431,42 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             "/api/clients/{id}/disconnect",
             post(admin::disconnect_client),
         )
-        .route("/api/models", get(admin::models));
+        .route("/api/models", get(admin::models))
+        .route(
+            "/api/share",
+            get(viewer::get_share)
+                .post(viewer::post_share)
+                .delete(viewer::delete_share),
+        );
+
+    // Read-only viewer API (ADR-007): `sk-hub-view-…` token, tunnels allowed.
+    let view = AxumRouter::new()
+        .route("/view/api/status", get(viewer::status))
+        .route("/view/api/stats", get(viewer::stats))
+        .route("/view/api/usage/breakdown", get(viewer::breakdown))
+        .route("/view/api/topology", get(viewer::topology))
+        .route("/view/api/requests", get(viewer::requests))
+        .route("/view/api/providers", get(viewer::providers))
+        .route("/view/api/events", get(viewer::events))
+        .route("/view/api/{*rest}", axum::routing::any(viewer::not_found));
 
     let proxy = AxumRouter::new()
         .route("/v1/messages", post(proxy::anthropic_messages))
         .route("/v1/messages/count_tokens", post(proxy::count_tokens))
         .route("/v1/chat/completions", post(proxy::openai_chat))
+        .route("/v1/responses", post(proxy::openai_responses))
         .route("/v1/models", get(proxy::list_models));
 
     let mut app = AxumRouter::new()
         .route("/health", get(admin::health))
         .merge(api)
+        .merge(view)
         .merge(proxy)
         .route("/api/{*rest}", axum::routing::any(admin::api_not_found))
         .route("/v1/{*rest}", axum::routing::any(proxy::v1_not_found));
 
-    if let Some(dir) = std::env::var_os(UI_DIR_ENV).filter(|v| !v.is_empty()) {
-        let dir = std::path::PathBuf::from(dir);
-        let index = dir.join("index.html");
-        if index.is_file() {
-            tracing::info!(dir = %dir.display(), "serving desktop UI at /");
-            let serve = tower_http::services::ServeDir::new(&dir)
-                .fallback(tower_http::services::ServeFile::new(index));
-            app = app.fallback_service(serve);
-        } else {
-            tracing::warn!(dir = %dir.display(), "{UI_DIR_ENV} has no index.html; UI not served");
-        }
-    }
+    // Web dashboard at `/` (NINEAIHUB_UI_DIR or the embedded build).
+    app = ui::attach(app);
 
     // Body limit: requests with images can be large. Proxy handlers turn the
     // rejection into a 413 in the client's format.

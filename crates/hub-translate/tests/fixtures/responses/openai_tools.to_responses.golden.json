@@ -1,0 +1,75 @@
+{
+  "background": false,
+  "created_at": 0,
+  "error": null,
+  "id": "resp_SYNTH0",
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": null,
+  "metadata": {},
+  "model": "gpt-4o-2024-08-06",
+  "object": "response",
+  "output": [
+    {
+      "content": [
+        {
+          "annotations": [],
+          "logprobs": [],
+          "text": "I'll read both files.",
+          "type": "output_text"
+        }
+      ],
+      "id": "msg_SYNTH1",
+      "role": "assistant",
+      "status": "completed",
+      "type": "message"
+    },
+    {
+      "arguments": "{\"path\":\"a.rs\"}",
+      "call_id": "call_1",
+      "id": "fc_SYNTH2",
+      "name": "read_file",
+      "status": "completed",
+      "type": "function_call"
+    },
+    {
+      "arguments": "{\"path\":\"b.rs\"}",
+      "call_id": "call_2",
+      "id": "fc_SYNTH3",
+      "name": "read_file",
+      "status": "completed",
+      "type": "function_call"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "reasoning": {
+    "effort": null,
+    "summary": null
+  },
+  "status": "completed",
+  "store": false,
+  "temperature": null,
+  "text": {
+    "format": {
+      "type": "text"
+    }
+  },
+  "tool_choice": "auto",
+  "tools": [],
+  "top_p": null,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 1200,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 1024
+    },
+    "output_tokens": 45,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 1245
+  },
+  "user": null
+}

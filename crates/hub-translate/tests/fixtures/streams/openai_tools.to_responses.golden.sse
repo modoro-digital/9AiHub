@@ -1,0 +1,57 @@
+event: response.created
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"gpt-4o-mini","object":"response","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"in_progress","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":null,"user":null},"sequence_number":0,"type":"response.created"}
+
+event: response.in_progress
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"gpt-4o-mini","object":"response","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"in_progress","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":null,"user":null},"sequence_number":1,"type":"response.in_progress"}
+
+event: response.output_item.added
+data: {"item":{"content":[],"id":"msg_SYNTH1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}
+
+event: response.content_part.added
+data: {"content_index":0,"item_id":"msg_SYNTH1","output_index":0,"part":{"annotations":[],"logprobs":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}
+
+event: response.output_text.delta
+data: {"content_index":0,"delta":"Đang ","item_id":"msg_SYNTH1","logprobs":[],"output_index":0,"sequence_number":4,"type":"response.output_text.delta"}
+
+event: response.output_text.delta
+data: {"content_index":0,"delta":"đọc tệp 📂…","item_id":"msg_SYNTH1","logprobs":[],"output_index":0,"sequence_number":5,"type":"response.output_text.delta"}
+
+event: response.output_text.done
+data: {"content_index":0,"item_id":"msg_SYNTH1","logprobs":[],"output_index":0,"sequence_number":6,"text":"Đang đọc tệp 📂…","type":"response.output_text.done"}
+
+event: response.content_part.done
+data: {"content_index":0,"item_id":"msg_SYNTH1","output_index":0,"part":{"annotations":[],"logprobs":[],"text":"Đang đọc tệp 📂…","type":"output_text"},"sequence_number":7,"type":"response.content_part.done"}
+
+event: response.output_item.done
+data: {"item":{"content":[{"annotations":[],"logprobs":[],"text":"Đang đọc tệp 📂…","type":"output_text"}],"id":"msg_SYNTH1","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":8,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"arguments":"","call_id":"call_AAA","id":"fc_SYNTH2","name":"read_file","status":"in_progress","type":"function_call"},"output_index":1,"sequence_number":9,"type":"response.output_item.added"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"{\"pa","item_id":"fc_SYNTH2","output_index":1,"sequence_number":10,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"th\": \"src/main.rs\"}","item_id":"fc_SYNTH2","output_index":1,"sequence_number":11,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.done
+data: {"arguments":"{\"path\": \"src/main.rs\"}","item_id":"fc_SYNTH2","output_index":1,"sequence_number":12,"type":"response.function_call_arguments.done"}
+
+event: response.output_item.done
+data: {"item":{"arguments":"{\"path\": \"src/main.rs\"}","call_id":"call_AAA","id":"fc_SYNTH2","name":"read_file","status":"completed","type":"function_call"},"output_index":1,"sequence_number":13,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"arguments":"","call_id":"call_BBB","id":"fc_SYNTH3","name":"list_dir","status":"in_progress","type":"function_call"},"output_index":2,"sequence_number":14,"type":"response.output_item.added"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"{\"path\": \"src\"}","item_id":"fc_SYNTH3","output_index":2,"sequence_number":15,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.done
+data: {"arguments":"{\"path\": \"src\"}","item_id":"fc_SYNTH3","output_index":2,"sequence_number":16,"type":"response.function_call_arguments.done"}
+
+event: response.output_item.done
+data: {"item":{"arguments":"{\"path\": \"src\"}","call_id":"call_BBB","id":"fc_SYNTH3","name":"list_dir","status":"completed","type":"function_call"},"output_index":2,"sequence_number":17,"type":"response.output_item.done"}
+
+event: response.completed
+data: {"response":{"background":false,"created_at":0,"error":null,"id":"resp_SYNTH0","incomplete_details":null,"instructions":null,"max_output_tokens":null,"metadata":{},"model":"gpt-4o-mini","object":"response","output":[{"content":[{"annotations":[],"logprobs":[],"text":"Đang đọc tệp 📂…","type":"output_text"}],"id":"msg_SYNTH1","role":"assistant","status":"completed","type":"message"},{"arguments":"{\"path\": \"src/main.rs\"}","call_id":"call_AAA","id":"fc_SYNTH2","name":"read_file","status":"completed","type":"function_call"},{"arguments":"{\"path\": \"src\"}","call_id":"call_BBB","id":"fc_SYNTH3","name":"list_dir","status":"completed","type":"function_call"}],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"status":"completed","store":false,"temperature":null,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":null,"truncation":"disabled","usage":{"input_tokens":812,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":512},"output_tokens":41,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":853},"user":null},"sequence_number":18,"type":"response.completed"}
+

@@ -9,6 +9,7 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, ErrorState, Input, PageHeader, Skeleton, Switch } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlay";
+import { ShareSection } from "@/components/settings/ShareSection";
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -93,6 +94,8 @@ export function SettingsPage() {
             </>
           )
         )}
+
+        <ShareSection />
 
         <AppearanceSection />
 

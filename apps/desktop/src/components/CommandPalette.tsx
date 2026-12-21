@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Copy, KeyRound, MessageSquarePlus, Moon, RefreshCw, Search, Sparkles, Sun } from "lucide-react";
-import { NAV } from "./Sidebar";
+import type { NavItem } from "./Sidebar";
 import { navigate } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { dispatchAction } from "@/lib/actions";
 import { getConnection } from "@/lib/connection";
 import { api, getProxyKey } from "@/lib/api";
 import { qk, useSettings } from "@/lib/queries";
+import { useIsViewer } from "@/lib/session";
 import { cn, copyText, modKey } from "@/lib/utils";
 import { useToast } from "./ui/overlay";
 import { Kbd } from "./ui/primitives";
@@ -22,7 +23,11 @@ interface Cmd {
   run: () => void | Promise<void>;
 }
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Actions that work in view-only mode (everything else writes or reads secrets). */
+const VIEWER_ACTIONS = new Set(["theme", "refresh"]);
+
+export function CommandPalette({ items, open, onClose }: { items: NavItem[]; open: boolean; onClose: () => void }) {
+  const viewer = useIsViewer();
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -45,7 +50,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   const cmds = useMemo<Cmd[]>(() => {
-    const nav: Cmd[] = NAV.map((n, i) => ({
+    const nav: Cmd[] = items.map((n, i) => ({
       id: `go-${n.id}`,
       label: `Go to ${n.label}`,
       group: "Navigate",
@@ -136,8 +141,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         run: () => qc.invalidateQueries(),
       },
     ];
-    return [...nav, ...actions];
-  }, [resolved, toggle, toast, qc, settings.data]);
+    return [...nav, ...(viewer ? actions.filter((a) => VIEWER_ACTIONS.has(a.id)) : actions)];
+  }, [items, viewer, resolved, toggle, toast, qc, settings.data]);
 
   const filtered = useMemo(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);

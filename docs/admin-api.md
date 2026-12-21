@@ -10,6 +10,7 @@ Base: `http://127.0.0.1:31391`. JSON in/out. Errors: `{"error": "message"}` with
 |---|---|---|---|
 | `api_key` (proxy key) | `sk-hub-` | `/v1/*` only (`Authorization: Bearer` or `x-api-key`) | written into client configs by `connect` |
 | `admin_token` | `sk-hub-admin-` | `/api/*` only (`Authorization: Bearer`) | `config.toml` (0600), desktop IPC, CLI. Never written into client configs |
+| `viewer_token` (optional) | `sk-hub-view-` | `/view/api/*` only (`Authorization: Bearer`) | absent until `9aihub share` / `POST /api/share`; shared as a link fragment. See [Viewer API](#viewer-api-read-only) |
 
 Every `/api/*` request must also:
 
@@ -24,6 +25,8 @@ All routes (including `/health`, `/v1/*` and the static UI) check the `Host` hea
 `127.0.0.1`, `localhost`, `[::1]` (any port), the configured `host`, the bound address and names in
 `NINEAIHUB_ALLOWED_HOSTS` (comma-separated) are served; anything else gets `421` (DNS-rebinding
 defence).
+View hosts (`view_hosts` in the config, `NINEAIHUB_VIEW_HOSTS`) are accepted only for `/view/*` and
+the static UI, never for `/api/*`, `/v1/*` or `/health`.
 
 Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account), `hub-router`
 (Profile, Tier, AccountHealth) and `hub-connect` (ClientInfo, ConnectReport). Field names are snake_case.
@@ -52,6 +55,9 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | POST | /api/clients/{id}/connect | optional `{model_overrides: {<slot key>: <model>}}` | `ConnectReport`. Applies exactly this mapping (dropped overrides are undone). `400` for an unknown slot key or malformed model id, `409` with instructions for manual clients |
 | POST | /api/clients/{id}/preview | optional `{model_overrides}` | `{instructions}`: the copy-paste config with that mapping; nothing is written |
 | POST | /api/clients/{id}/disconnect | – | `ConnectReport` |
+| GET | /api/share | – | `ShareState` = `{enabled, token: string\|null, local_link, view_hosts: string[], links: string[], ui_served, rate_limit: {burst, per_sec}}` |
+| POST | /api/share | optional `{rotate?: bool, host?: string}` | `ShareState`. Creates the viewer token if missing; `rotate` replaces it; `host` records a view host (`https://x.example/` → `x.example`) |
+| DELETE | /api/share | – | `ShareState` (`enabled: false`). Deletes the viewer token and the view hosts |
 | GET | /api/models | – | flat `[{id: "provider/model", provider, name?, context, max_output?, input_per_mtok, output_per_mtok, caps, available}]` plus `hub/<profile>` entries. See [Models](#models) |
 
 ## Usage analytics
@@ -180,7 +186,8 @@ URL with credentials/query, no models, model id with spaces, `context = 0`, nega
 duplicate model id).
 
 Proxy endpoints (clients): `POST /v1/chat/completions` (OpenAI), `POST /v1/messages` (Anthropic),
-`GET /v1/models`. Clients authenticate with the proxy key as `Authorization: Bearer` or `x-api-key`;
+`POST /v1/responses` (OpenAI Responses API, stateless; used by Codex CLI, see
+[clients.md](clients.md#codex-cli-auto)), `GET /v1/models`. Clients authenticate with the proxy key as `Authorization: Bearer` or `x-api-key`;
 the admin token is rejected there.
 
 `GET /health` needs no auth and returns `{"status": "ok", "service": "9aihub", "version": "…"}`.
@@ -204,5 +211,31 @@ The desktop app uses the `service` signature to attach to a hub that `9aihub ser
 - `stream: true` answered by the upstream with plain JSON is re-emitted as a stream in the client's
   format (the account is not cooled down).
 - A client that disconnects before the response starts is logged with status `499`.
+- `/v1/responses` requests are logged with `client_format = "openai-responses"`; errors use the
+  OpenAI error body, and a mid-stream upstream error ends the stream with `response.failed`.
+  Hosted tools that were dropped are named in the `x-9aihub-warning` response header.
 - Upstream error text stored in `requests.error`/`route_reason` and account health is capped at
   300 characters per upstream message and redacted (`sk-…`, `AIza…`, long token-like strings).
+
+## Viewer API (read-only)
+
+`/view/api/*` serves the shared, read-only dashboard ([remote-dashboard.md](remote-dashboard.md)).
+Auth: `Authorization: Bearer sk-hub-view-…` (the admin token and the proxy key get `401`; `403`
+while sharing is off). Unlike `/api/*`, it accepts requests through tunnels and reverse proxies. It
+is rate-limited per token (burst 120, 2 requests/s, `429` + `Retry-After`), and failed attempts share
+one bucket. Responses carry `Cache-Control: no-store`. Only `GET` is allowed; other methods get `405`
+and unknown paths `404`.
+
+| Path | Response |
+|---|---|
+| /view/api/status | `{version, role: "viewer", uptime_s, default_profile, squeeze_enabled}`: no host, port, base URL, secrets backend or key |
+| /view/api/stats?range=… | same as `/api/stats` |
+| /view/api/usage/breakdown?range=…&by=… | same as `/api/usage/breakdown` |
+| /view/api/topology?window=… | same as `/api/topology` |
+| /view/api/requests?limit=… | `RequestLog[]` with `account_id: null`, `error` replaced by `"request failed (details are hidden in view-only mode)"`, and `route_reason` cut before failure details (empty for failed rows) |
+| /view/api/providers | `ProviderView[]` for providers **with accounts** only, `base_url: ""`, accounts without `base_url`, `health.last_error` removed |
+| /view/api/events | SSE: `request` (redacted as above), `flow` (unchanged; metadata only), `health` (without `last_error`) |
+
+Integration tests in `crates/hub-server/tests/viewer.rs` serialise every viewer response and the
+SSE stream, then check that none of them contains the proxy key, the admin token, a provider key,
+base-URL credentials, prompt or response text, or upstream error text.

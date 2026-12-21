@@ -1,6 +1,8 @@
 //! `9aihub` — one local endpoint for every AI coding tool.
 #![forbid(unsafe_code)]
 
+mod share;
+
 use std::io::{BufRead, IsTerminal, Write};
 use std::time::Duration;
 
@@ -68,6 +70,23 @@ enum Cmd {
     },
     /// List providers and configured accounts
     Providers,
+    /// Share a read-only dashboard link (phone / another machine). Creates the
+    /// viewer token if missing; tunnels are optional and never bundled
+    Share {
+        /// Revoke the viewer token: every shared link stops working
+        #[arg(long)]
+        revoke: bool,
+        /// Replace the viewer token (old links stop working)
+        #[arg(long)]
+        rotate: bool,
+        /// Public host name viewers use (e.g. a tunnel or tailnet name); only
+        /// the dashboard and the viewer API are served on it
+        #[arg(long, value_name = "HOST")]
+        host: Option<String>,
+        /// Start (cloudflare) or explain (tailscale) a tunnel to this hub
+        #[arg(long, value_enum)]
+        tunnel: Option<share::Tunnel>,
+    },
     /// Diagnose configuration, port, database, secrets and client connections
     Doctor {
         /// Also send a tiny test request through each enabled account (needs a running server)
@@ -126,6 +145,23 @@ async fn run(cli: Cli) -> Result<()> {
             base_url,
         } => add_key(&paths, &provider, label, base_url).await,
         Cmd::Providers => providers(&paths).await,
+        Cmd::Share {
+            revoke,
+            rotate,
+            host,
+            tunnel,
+        } => {
+            share::share(
+                &paths,
+                share::ShareArgs {
+                    revoke,
+                    rotate,
+                    host,
+                    tunnel,
+                },
+            )
+            .await
+        }
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }
@@ -243,7 +279,8 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
         v.dedup();
         v
     };
-    let ui = std::env::var_os(hub_server::UI_DIR_ENV).is_some();
+    let ui = hub_server::ui_embedded()
+        || std::env::var_os(hub_server::UI_DIR_ENV).is_some_and(|v| !v.is_empty());
     let version = env!("CARGO_PKG_VERSION");
     println!();
     println!("  9AIHub v{version} — one local endpoint for every AI coding tool");
@@ -265,7 +302,8 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
         );
     }
     if ui {
-        println!("  Dashboard  {base}/?token=<admin token>   (9aihub key --show)");
+        println!("  Dashboard  {base}/   (sign in with the admin token: 9aihub key --show)");
+        println!("             read-only link for a phone or another machine: 9aihub share");
     } else {
         println!(
             "  Dashboard  open the 9AIHub desktop app (or set {}=<dist dir>)",
@@ -827,6 +865,18 @@ mod tests {
         assert!(matches!(c.cmd, Some(Cmd::Serve { port: Some(0), .. })));
         let c = Cli::try_parse_from(["9aihub"]).expect("parse");
         assert!(c.cmd.is_none());
+        let c = Cli::try_parse_from(["9aihub", "share", "--tunnel", "cloudflare"]).expect("parse");
+        assert!(matches!(
+            c.cmd,
+            Some(Cmd::Share {
+                tunnel: Some(share::Tunnel::Cloudflare),
+                revoke: false,
+                ..
+            })
+        ));
+        let c = Cli::try_parse_from(["9aihub", "share", "--revoke"]).expect("parse");
+        assert!(matches!(c.cmd, Some(Cmd::Share { revoke: true, .. })));
+        assert!(Cli::try_parse_from(["9aihub", "share", "--tunnel", "ngrok"]).is_err());
         let c =
             Cli::try_parse_from(["9aihub", "add-key", "openai", "--label", "work"]).expect("parse");
         assert!(matches!(c.cmd, Some(Cmd::AddKey { .. })));

@@ -18,6 +18,7 @@ import { useClients, useProfiles, useProviders, useStats, useStatus } from "@/li
 import type { Range, RequestLog, SeriesPoint } from "@/lib/types";
 import { clientLabel, fmtCompact, fmtInt, fmtMs, fmtRelative, fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useIsViewer } from "@/lib/session";
 import { Badge, Button, Card, CardHeader, ErrorState, PageHeader, Segmented, Skeleton, StatusDot } from "@/components/ui/primitives";
 import { ProviderAvatar, StatusCode } from "@/components/common";
 import { KpiCard } from "@/components/overview/KpiCard";
@@ -33,12 +34,13 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
   const providers = useProviders();
   const clients = useClients();
   const status = useStatus();
+  const viewer = useIsViewer();
 
   const hasAccounts = (providers.data ?? []).some((p) => p.accounts.length > 0);
   const hasClient = (clients.data ?? []).some((c) => c.connected);
   const hasRequest = (requests.data?.length ?? 0) > 0 || (today.data?.stats.requests ?? 0) > 0;
   const onboardingReady = providers.isSuccess && clients.isSuccess && requests.isSuccess;
-  const showOnboarding = onboardingReady && !(hasAccounts && hasClient && hasRequest);
+  const showOnboarding = !viewer && onboardingReady && !(hasAccounts && hasClient && hasRequest);
 
   const s = stats.data?.stats;
   const timeline: SeriesPoint[] = useMemo(
@@ -66,7 +68,9 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
     <>
       <PageHeader
         title="Overview"
-        description="Everything flowing through your local router, at a glance."
+        description={
+          viewer ? "A live, read-only view of this hub's traffic." : "Everything flowing through your local router, at a glance."
+        }
         actions={
           <>
             {status.data && (
@@ -92,7 +96,7 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
       {stats.isError ? (
         <ErrorState error={stats.error} onRetry={() => stats.refetch()} className="mb-3" />
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           <KpiCard
             label="Requests"
             icon={<Activity />}
@@ -214,7 +218,7 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
             title="Provider health"
             actions={
               <Button size="sm" variant="ghost" onClick={() => navigate("providers")}>
-                Manage <ArrowRight />
+                {viewer ? "Details" : "Manage"} <ArrowRight />
               </Button>
             }
           />
@@ -273,8 +277,8 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <ActiveProfile />
-        <Card className="lg:col-span-2">
+        {!viewer && <ActiveProfile />}
+        <Card className={viewer ? "lg:col-span-3" : "lg:col-span-2"}>
           <CardHeader
             title="Recent requests"
             actions={

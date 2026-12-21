@@ -1,0 +1,186 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "<environment_context><cwd>/repo</cwd></environment_context>"
+        },
+        {
+          "text": "Run the tests and fix the failure."
+        },
+        {
+          "inlineData": {
+            "data": "iVBORw0KGgo=",
+            "mimeType": "image/png"
+          }
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "text": "Running the tests."
+        },
+        {
+          "functionCall": {
+            "args": {
+              "command": [
+                "bash",
+                "-lc",
+                "cargo test"
+              ],
+              "workdir": "/repo"
+            },
+            "name": "shell"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "shell",
+            "response": {
+              "content": "test result: FAILED. 1 passed; 1 failed"
+            }
+          }
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "functionCall": {
+            "args": {
+              "input": "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-1\n+2\n*** End Patch\n"
+            },
+            "name": "apply_patch"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "apply_patch",
+            "response": {
+              "content": "Success. Updated src/lib.rs"
+            }
+          }
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "functionCall": {
+            "args": {
+              "q": "tokio"
+            },
+            "name": "mcp__docs__search"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "mcp__docs__search",
+            "response": {
+              "content": "3 results"
+            }
+          }
+        },
+        {
+          "text": "Thanks, continue."
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 8192
+    }
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You are Codex, a coding agent.\n\n<permissions instructions>sandbox: workspace-write</permissions instructions>"
+      }
+    ]
+  },
+  "toolConfig": {
+    "functionCallingConfig": {
+      "mode": "AUTO"
+    }
+  },
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "description": "Runs a shell command and returns its output.",
+          "name": "shell",
+          "parameters": {
+            "properties": {
+              "command": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "workdir": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "description": "Use the `apply_patch` tool to edit files.",
+          "name": "apply_patch",
+          "parameters": {
+            "properties": {
+              "input": {
+                "description": "Raw input for this freeform tool, as plain text (not JSON-encoded). It must match this lark grammar exactly:\nstart: begin_patch hunk+ end_patch\nbegin_patch: \"*** Begin Patch\" LF",
+                "type": "string"
+              }
+            },
+            "required": [
+              "input"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "description": "Search docs.",
+          "name": "mcp__docs__search",
+          "parameters": {
+            "properties": {
+              "q": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "q"
+            ],
+            "type": "object"
+          }
+        }
+      ]
+    }
+  ]
+}

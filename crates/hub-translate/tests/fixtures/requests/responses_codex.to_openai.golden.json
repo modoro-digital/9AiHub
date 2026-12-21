@@ -1,0 +1,159 @@
+{
+  "messages": [
+    {
+      "content": "You are Codex, a coding agent.\n\n<permissions instructions>sandbox: workspace-write</permissions instructions>",
+      "role": "system"
+    },
+    {
+      "content": "<environment_context><cwd>/repo</cwd></environment_context>",
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Run the tests and fix the failure.",
+          "type": "text"
+        },
+        {
+          "image_url": {
+            "url": "data:image/png;base64,iVBORw0KGgo="
+          },
+          "type": "image_url"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": "Running the tests.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":[\"bash\",\"-lc\",\"cargo test\"],\"workdir\":\"/repo\"}",
+            "name": "shell"
+          },
+          "id": "call_shell_1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "test result: FAILED. 1 passed; 1 failed",
+      "role": "tool",
+      "tool_call_id": "call_shell_1"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"input\":\"*** Begin Patch\\n*** Update File: src/lib.rs\\n@@\\n-1\\n+2\\n*** End Patch\\n\"}",
+            "name": "apply_patch"
+          },
+          "id": "call_patch_1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Success. Updated src/lib.rs",
+      "role": "tool",
+      "tool_call_id": "call_patch_1"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"q\":\"tokio\"}",
+            "name": "mcp__docs__search"
+          },
+          "id": "call_mcp_1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "3 results",
+      "role": "tool",
+      "tool_call_id": "call_mcp_1"
+    },
+    {
+      "content": "Thanks, continue.",
+      "role": "user"
+    }
+  ],
+  "model": "gpt-4o",
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "description": "Runs a shell command and returns its output.",
+        "name": "shell",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "workdir": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Use the `apply_patch` tool to edit files.",
+        "name": "apply_patch",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "input": {
+              "description": "Raw input for this freeform tool, as plain text (not JSON-encoded). It must match this lark grammar exactly:\nstart: begin_patch hunk+ end_patch\nbegin_patch: \"*** Begin Patch\" LF",
+              "type": "string"
+            }
+          },
+          "required": [
+            "input"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Search docs.",
+        "name": "mcp__docs__search",
+        "parameters": {
+          "properties": {
+            "q": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "q"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { emitFlow } from "./flow";
+import { currentRole } from "./connection";
 import {
   api,
   subscribeEvents,
@@ -31,9 +32,12 @@ export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.stat
 export const useStats = (r: Range) =>
   useQuery({ queryKey: qk.stats(r), queryFn: () => api.stats(r), refetchInterval: 30_000 });
 export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: api.providers });
-export const useProfiles = () => useQuery({ queryKey: qk.profiles, queryFn: api.profiles });
-export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settings });
-export const useClients = () => useQuery({ queryKey: qk.clients, queryFn: api.clients });
+/** Admin-only endpoints are never called from a read-only (viewer) session. */
+const adminOnly = () => currentRole() !== "viewer";
+
+export const useProfiles = () => useQuery({ queryKey: qk.profiles, queryFn: api.profiles, enabled: adminOnly() });
+export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settings, enabled: adminOnly() });
+export const useClients = () => useQuery({ queryKey: qk.clients, queryFn: api.clients, enabled: adminOnly() });
 export const useClientDetails = (id: string | null) =>
   useQuery({ queryKey: qk.client(id ?? ""), queryFn: () => api.clientDetails(id!), enabled: !!id });
 export const useBreakdown = (r: Range, by: Dimension) =>
@@ -45,7 +49,9 @@ export const useBreakdown = (r: Range, by: Dimension) =>
   });
 export const useTopology = (w = "15m") =>
   useQuery({ queryKey: qk.topology(w), queryFn: () => api.topology(w), refetchInterval: 10_000 });
-export const useModels = () => useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000 });
+export const useModels = () =>
+  useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000, enabled: adminOnly() });
+export const useShare = () => useQuery({ queryKey: ["share"] as const, queryFn: api.share, enabled: adminOnly() });
 
 /** Request log. Polls only while the SSE stream is down. */
 export function useRequests(live: boolean) {

@@ -19,7 +19,7 @@ you changed `default_profile`.
 | Client | id | Setup | Model mapping (`--map` keys) | Detected by |
 |---|---|---|---|---|
 | Claude Code | `claude-code` | auto | `opus`, `sonnet`, `haiku`, `subagent`, `model` | `~/.claude`, `~/.claude.json`, `claude` |
-| Codex CLI | `codex` | manual (auto in v0.2) | – | `~/.codex`, `codex` |
+| Codex CLI | `codex` | auto | `model` | `~/.codex`, `codex` |
 | OpenCode | `opencode` | auto | `model`, `small_model` | `~/.config/opencode`, `~/.local/share/opencode`, `opencode` |
 | Qwen Code | `qwen-code` | auto | `model` | `~/.qwen`, `qwen` |
 | Factory Droid | `droid` | auto | `primary`, `fast`, `strong` | `~/.factory`, `droid` |
@@ -124,14 +124,12 @@ the provider's `models`.
 Sources: [OpenCode providers](https://opencode.ai/v1/docs/providers),
 [V1 → V2 migration](https://opencode.ai/docs/migrate-v1)
 
-## Codex CLI (manual in v0.1, auto in v0.2)
+## Codex CLI (auto)
 
 Codex CLI only talks to custom providers over the **OpenAI Responses API**
-(`wire_api = "responses"`; Chat Completions support was removed). 9AIHub v0.1 serves
-`/v1/chat/completions` and `/v1/messages`, not `/v1/responses`, so Codex can't use it yet.
-
-The writer is already implemented and tested; it will be switched on together with `/v1/responses`
-in v0.2. It will add to `~/.codex/config.toml`:
+(`wire_api = "responses"`; Chat Completions support was removed). 9AIHub serves it at
+`POST /v1/responses` and routes every request to any provider (Anthropic, Gemini, OpenAI-compatible,
+local), with fallback and Squeeze. `9aihub connect codex` adds to `~/.codex/config.toml`:
 
 ```toml
 model_provider = "9aihub"
@@ -144,8 +142,41 @@ wire_api = "responses"
 experimental_bearer_token = "sk-hub-…"
 ```
 
+Top-level keys go above the first `[table]`; comments and other tables are kept. The key is inlined
+with `experimental_bearer_token` (a documented `ModelProviderInfo` field, sent as
+`Authorization: Bearer`), so you don't have to export an `env_key` variable before starting Codex.
+Restart `codex` after connecting.
+
+Model mapping: `model` sets Codex's top-level `model`, the model every request asks 9AIHub for
+(`9aihub connect codex --map model=hub/best`). Without it, the hub's default model is used.
+`disconnect` removes `model_provider`, the `[model_providers.9aihub]` table and restores your
+previous `model`.
+
+What 9AIHub's `/v1/responses` supports (stateless, the subset Codex and common SDKs use):
+
+- `input` as a string or items: messages (`input_text`, `output_text`, `input_image`), `function_call`
+  / `function_call_output`, Codex's freeform `custom_tool_call` / `custom_tool_call_output`
+  (e.g. `apply_patch`), and `reasoning` items. Signed thinking from Anthropic models is returned in
+  the reasoning item's `encrypted_content` and restored on the next turn; OpenAI's encrypted
+  reasoning is dropped (other providers can't read it). `instructions`, `tools` (`function`,
+  `custom`, `namespace`), `tool_choice`, `max_output_tokens`, `temperature`, `top_p`,
+  `reasoning.effort` and `stream` are honoured.
+- Streaming emits `response.created`, `response.in_progress`, `response.output_item.added` / `.done`,
+  `response.content_part.*`, `response.output_text.delta` / `.done`, `response.reasoning_text.*`,
+  `response.function_call_arguments.*`, `response.custom_tool_call_input.*`, then
+  `response.completed` (or `response.incomplete` / `response.failed`), each with a
+  `sequence_number`.
+- Not supported: `previous_response_id`, `conversation`, `background` and `item_reference`
+  (400: send the full conversation, as Codex does with `store = false`); `GET`/`DELETE
+  /v1/responses/{id}`. Hosted tools (`web_search`, `file_search`, `computer_use`,
+  `code_interpreter`, ...) are dropped and named in the `x-9aihub-warning` response header.
+  `store`, `include`, `prompt_cache_key`, `parallel_tool_calls` and `text` are accepted and ignored.
+
 Sources: [Codex advanced config](https://developers.openai.com/codex/config-advanced),
-[config sample](https://developers.openai.com/codex/config-sample)
+[config reference](https://developers.openai.com/codex/config-reference),
+[`ModelProviderInfo`](https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs),
+[Responses API](https://platform.openai.com/docs/api-reference/responses),
+[streaming events](https://platform.openai.com/docs/api-reference/responses-streaming)
 
 ## Cline (manual)
 

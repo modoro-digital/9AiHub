@@ -6,7 +6,7 @@ use hub_ir::{StopReason, StreamEvent, Usage, WireFormat};
 use serde_json::{json, Value};
 
 use crate::util::{ensure_object, now_unix, parse_args, short_id};
-use crate::{anthropic, gemini, openai};
+use crate::{anthropic, gemini, openai, responses};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OpenKind {
@@ -32,6 +32,8 @@ pub(crate) struct EncoderState {
     tool_idx: HashMap<usize, usize>,
     /// Gemini: buffered tool calls (name, args) by IR index.
     gem_tools: HashMap<usize, (String, String)>,
+    /// OpenAI Responses: item state and sequence numbers.
+    responses: responses::StreamState,
 }
 
 fn anthropic_frame(ty: &str, data: &Value) -> String {
@@ -43,6 +45,10 @@ fn data_frame(data: &Value) -> String {
 }
 
 impl EncoderState {
+    pub(crate) fn set_responses_context(&mut self, ctx: responses::ResponsesContext) {
+        self.responses.ctx = ctx;
+    }
+
     pub(crate) fn encode(&mut self, format: WireFormat, ev: &StreamEvent) -> Vec<String> {
         if self.stopped {
             return Vec::new();
@@ -66,6 +72,7 @@ impl EncoderState {
             self.started = true;
             self.id = match format {
                 WireFormat::OpenaiChat => format!("chatcmpl-{}", short_id()),
+                WireFormat::OpenaiResponses => format!("resp_{}", short_id()),
                 _ => format!("msg_{}", short_id()),
             };
             self.created = now_unix();
@@ -75,6 +82,15 @@ impl EncoderState {
             WireFormat::AnthropicMessages => self.encode_anthropic(ev, &mut out),
             WireFormat::OpenaiChat => self.encode_openai(ev, &mut out),
             WireFormat::Gemini => self.encode_gemini(ev, &mut out),
+            WireFormat::OpenaiResponses => {
+                let usage = self.usage;
+                if self
+                    .responses
+                    .encode(ev, &self.id, &self.model, usage.as_ref(), &mut out)
+                {
+                    self.stopped = true;
+                }
+            }
         }
         out
     }

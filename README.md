@@ -44,7 +44,7 @@ is setup in one command, routing you can explain, and costs you can see.
   OpenCode    ─┤  OpenAI Chat or    │                                                             │
   Cline       ─┼─ Anthropic ───────▶│  decode ─▶ Squeeze ─▶ Router ─▶ translate ─▶ upstream call   │
   Cursor      ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
-  Codex (v0.2)─┘                    │                          │                                  │
+  Codex CLI   ─┘  or Responses      │                          │                                  │
                                     │        ledger: tokens · cost · savings · route reason      │
                                     └──────────────────────────┼──────────────────────────────────┘
                                                                │  profile hub/balanced
@@ -54,7 +54,7 @@ is setup in one command, routing you can explain, and costs you can see.
         Anthropic · OpenAI · Gemini · OpenRouter   DeepSeek · Haiku · Luna · …     Ollama
 ```
 
-1. Your tool sends a normal OpenAI Chat Completions or Anthropic Messages request.
+1. Your tool sends a normal OpenAI Chat Completions, OpenAI Responses or Anthropic Messages request.
 2. 9AIHub decodes it into one internal format, Squeezes the tool results, and picks an ordered list
    of candidates from your profile.
 3. It translates the request to the provider's wire format (OpenAI, Anthropic or Gemini), streams the
@@ -195,6 +195,14 @@ and a ⌘K command palette. Closing the window keeps the router running in the t
 
 Details: [docs/desktop.md](docs/desktop.md).
 
+### Web dashboard and read-only sharing
+
+`9aihub serve` also serves the dashboard at `http://127.0.0.1:31391/`. `9aihub share` prints a
+**view-only link** for your phone or another computer: live flow, usage and provider health, but no
+keys, prompts or settings. Add `--tunnel cloudflare` or `--tunnel tailscale` to reach it from another
+network (using tools you have installed; nothing is bundled). Revoke it any time with
+`9aihub share --revoke`. Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
+
 ## Supported clients
 
 | Client | Setup | How |
@@ -207,14 +215,15 @@ Details: [docs/desktop.md](docs/desktop.md).
 | **Continue** | Manual | A `provider: openai` model with `apiBase` in `~/.continue/config.yaml`. |
 | **Zed** | Manual | `language_models.openai_compatible` in Zed's settings; key in the Agent Panel. |
 | **Crush**, **Goose**, **Aider** | Manual | Custom completions provider (`crushrc`), OpenAI provider with `OPENAI_HOST` (`goose configure`), or `openai-api-base` + `openai/<model>` (aider). |
-| **Codex CLI** | Manual (auto in v0.2) | Codex only talks to custom providers over the OpenAI **Responses API**. 9AIHub v0.1 serves Chat Completions and Messages, so Codex waits for `/v1/responses` in v0.2. |
+| **Codex CLI** | Auto + model mapping | Adds a `[model_providers.9aihub]` provider with `wire_api = "responses"` plus `model_provider` and `model` to `~/.codex/config.toml`. Codex talks to 9AIHub's OpenAI **Responses API** (`/v1/responses`), which routes to any provider. |
 | **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
 
 `connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
 a file it can't parse, and records exactly what it changed so `disconnect` restores only that.
 Per-client details and sources: [docs/clients.md](docs/clients.md).
 
-Any other tool that speaks OpenAI Chat Completions or Anthropic Messages works too: point it at
+Any other tool that speaks OpenAI Chat Completions, the OpenAI Responses API (stateless) or Anthropic
+Messages works too: point it at
 `http://127.0.0.1:31391/v1` (OpenAI) or `http://127.0.0.1:31391` (Anthropic) with your `sk-hub-…` key.
 
 ## Supported providers
@@ -320,6 +329,8 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
 - **Metadata-only logs.** The ledger stores model, tokens, cost, latency, status and route reason,
   not your prompts or completions. Upstream error text is capped at 300 characters and anything that
   looks like a key is redacted.
+- **Read-only sharing is opt-in.** The viewer token (`sk-hub-view-…`) only reads redacted
+  metadata on `/view/api/*`, is rate-limited and is revoked with `9aihub share --revoke`.
 - **No telemetry.** 9AIHub talks to the providers you configure and nothing else.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
@@ -344,9 +355,7 @@ and carry a per-vendor ToS note.
 ## Roadmap
 
 **v0.2**
-- OpenAI **Responses API** (`/v1/responses`), then automatic Codex CLI setup
 - **CLI Bridge** for official vendor CLIs (opt-in, experimental)
-- **Headless web dashboard**: the desktop UI served by the binary, for servers and Docker
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
 Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.

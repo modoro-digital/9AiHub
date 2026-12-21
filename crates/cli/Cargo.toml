@@ -10,6 +10,10 @@ rust-version.workspace = true
 name = "9aihub"
 path = "src/main.rs"
 
+[features]
+# Serve the web dashboard from the binary (see crates/hub-server `embed-ui`).
+embed-ui = ["hub-server/embed-ui"]
+
 [dependencies]
 hub-server.workspace = true
 hub-store.workspace = true

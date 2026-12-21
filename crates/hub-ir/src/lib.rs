@@ -22,6 +22,9 @@ pub enum WireFormat {
     AnthropicMessages,
     /// Google Gemini `generateContent` / `streamGenerateContent`.
     Gemini,
+    /// OpenAI `POST /v1/responses` (Responses API; used by Codex CLI).
+    /// Client-side only: no upstream provider is called in this format.
+    OpenaiResponses,
 }
 
 impl WireFormat {
@@ -30,6 +33,7 @@ impl WireFormat {
             WireFormat::OpenaiChat => "openai-chat",
             WireFormat::AnthropicMessages => "anthropic-messages",
             WireFormat::Gemini => "gemini",
+            WireFormat::OpenaiResponses => "openai-responses",
         }
     }
 }

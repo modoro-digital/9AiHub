@@ -19,6 +19,8 @@ fn config() -> Config {
         router: router(),
         squeeze: SqueezeConfig::default(),
         retention_days: 30,
+        viewer_token: None,
+        view_hosts: Vec::new(),
     }
 }
 
@@ -880,4 +882,47 @@ fn rollup_tracks_replace_prune_and_backfills_v1_databases() {
     assert_eq!(st.input_tokens, 500);
     assert_eq!(st.p50_latency_ms, 120);
     assert_eq!(s.daily_series(1).unwrap()[0].requests, 1);
+}
+
+#[test]
+fn viewer_token_is_optional_and_never_a_privileged_credential() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut cfg = Config::load_or_create(&path).unwrap();
+    assert!(cfg.viewer_token.is_none(), "sharing is off by default");
+    assert!(!std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("viewer_token"));
+    assert!(cfg.ensure_viewer_token());
+    assert!(!cfg.ensure_viewer_token());
+    let t = cfg.viewer_token.clone().unwrap();
+    assert!(t.starts_with(VIEWER_TOKEN_PREFIX));
+    assert_eq!(t.len(), VIEWER_TOKEN_PREFIX.len() + 32);
+    assert!(cfg.add_view_host("https://Abc-Def.trycloudflare.com/"));
+    assert!(!cfg.add_view_host("abc-def.trycloudflare.com:443"));
+    cfg.save(&path).unwrap();
+    let back = Config::load_or_create(&path).unwrap();
+    assert_eq!(back.viewer_token.as_deref(), Some(t.as_str()));
+    assert_eq!(
+        back.view_hosts,
+        vec!["abc-def.trycloudflare.com".to_string()]
+    );
+    // A viewer token equal to the admin token is dropped on load.
+    let mut bad = back.clone();
+    bad.viewer_token = Some(bad.admin_token.clone());
+    bad.save(&path).unwrap();
+    assert!(Config::load_or_create(&path)
+        .unwrap()
+        .viewer_token
+        .is_none());
+}
+
+#[test]
+fn host_normalisation() {
+    assert_eq!(
+        normalize_host("https://user@Hub.Example.:8443/x?y"),
+        "hub.example"
+    );
+    assert_eq!(normalize_host("[::1]:80"), "::1");
+    assert_eq!(normalize_host("host.ts.net"), "host.ts.net");
 }

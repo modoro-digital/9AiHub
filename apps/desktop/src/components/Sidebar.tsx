@@ -1,13 +1,24 @@
-import { Activity, Cable, ChartColumn, LayoutDashboard, Layers, MessageSquare, Moon, Search, Server, Settings, Sun } from "lucide-react";
+import { Activity, Cable, ChartColumn, Eye, LayoutDashboard, Layers, LogOut, MessageSquare, Moon, Search, Server, Settings, Sun } from "lucide-react";
 import type { ComponentType } from "react";
 import { navigate, type Route } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { cn, modKey } from "@/lib/utils";
 import { useStatus } from "@/lib/queries";
-import { IS_MOCK } from "@/lib/connection";
+import { IS_MOCK, isTauri } from "@/lib/connection";
+import { useIsViewer, useSignOut } from "@/lib/session";
+import type { Role } from "@/lib/types";
 import { Kbd, StatusDot } from "./ui/primitives";
+import { Logo } from "./Logo";
 
-export const NAV: { id: Route; label: string; icon: ComponentType<{ className?: string }> }[] = [
+export { Logo };
+
+export interface NavItem {
+  id: Route;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+export const NAV: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "live", label: "Live", icon: Activity },
@@ -18,58 +29,94 @@ export const NAV: { id: Route; label: string; icon: ComponentType<{ className?: 
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-export function Logo({ className }: { className?: string }) {
+/** Pages a read-only viewer can open (everything else writes or needs secrets). */
+export const VIEWER_ROUTES: readonly Route[] = ["overview", "live", "usage", "providers"];
+
+export function navFor(role: Role): NavItem[] {
+  return role === "viewer"
+    ? NAV.filter((n) => VIEWER_ROUTES.includes(n.id)).map((n) => (n.id === "providers" ? { ...n, label: "Provider health" } : n))
+    : NAV;
+}
+
+/** Small pill shown wherever the UI is in read-only mode. */
+export function ViewOnlyBadge({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <defs>
-        <linearGradient id="lg9" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#9d8ff8" />
-          <stop offset="1" stopColor="#5b45e0" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="15" fill="url(#lg9)" />
-      <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" fill="none" stroke="white" strokeOpacity=".18" />
-      <text
-        x="32"
-        y="45.5"
-        textAnchor="middle"
-        fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-        fontSize="38"
-        fontWeight="700"
-        fill="#fff"
-      >
-        9
-      </text>
-    </svg>
+    <span
+      className={cn(
+        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full border whitespace-nowrap border-accent/30 bg-accent-soft px-2 text-[10.5px] font-semibold tracking-wide text-accent uppercase",
+        className,
+      )}
+      title="Read-only: nothing can be changed from this dashboard"
+    >
+      <Eye className="size-3" aria-hidden /> View only
+    </span>
+  );
+}
+
+function ThemeButton({ className }: { className?: string }) {
+  const { resolved, toggle } = useTheme();
+  return (
+    <button
+      onClick={toggle}
+      aria-label={`Switch to ${resolved === "dark" ? "light" : "dark"} mode`}
+      title="Toggle theme"
+      className={cn(
+        "grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-fg",
+        className,
+      )}
+    >
+      {resolved === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </button>
+  );
+}
+
+function SignOutButton({ className }: { className?: string }) {
+  const signOut = useSignOut();
+  if (isTauri()) return null;
+  return (
+    <button
+      onClick={signOut}
+      aria-label="Sign out"
+      title="Sign out"
+      className={cn(
+        "grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-fg",
+        className,
+      )}
+    >
+      <LogOut className="size-4" />
+    </button>
   );
 }
 
 export function Sidebar({
+  items,
   route,
   live,
   liveCount,
   onOpenPalette,
 }: {
+  items: NavItem[];
   route: Route;
   live: boolean;
   liveCount: number;
   onOpenPalette: () => void;
 }) {
-  const { resolved, toggle } = useTheme();
   const status = useStatus();
+  const viewer = useIsViewer();
   const online = status.isSuccess;
 
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col border-r border-line bg-surface/40">
+    <aside className="hidden w-[232px] shrink-0 flex-col border-r border-line bg-surface/40 md:flex">
       <div className="flex h-14 items-center gap-2.5 px-4">
         <Logo className="size-7 rounded-[8px] shadow-[0_2px_8px_-2px_rgb(109_85_240/0.6)]" />
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="text-[14px] font-semibold tracking-[-0.01em]">9AIHub</span>
-          <span className="text-[11px] text-faint">
-            {status.data ? `v${status.data.version}` : "local router"}
+          <span className="truncate text-[11px] text-faint">
+            {status.data?.version ? `v${status.data.version}` : "local router"}
             {IS_MOCK && " · mock"}
           </span>
         </div>
+        {viewer && <ViewOnlyBadge className="ml-auto" />}
       </div>
 
       <div className="px-3 pb-2">
@@ -89,7 +136,7 @@ export function Sidebar({
 
       <nav aria-label="Main" className="flex-1 px-3 py-2">
         <ul className="space-y-0.5">
-          {NAV.map((n, i) => {
+          {items.map((n, i) => {
             const active = route === n.id;
             const Icon = n.icon;
             return (
@@ -132,22 +179,81 @@ export function Sidebar({
           <StatusDot state={online ? "ok" : status.isLoading ? "idle" : "error"} pulse={online} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="text-[12px] font-medium text-fg">
-              {online ? "Router running" : status.isLoading ? "Connecting…" : "Router offline"}
+              {online ? (viewer ? "Hub online" : "Router running") : status.isLoading ? "Connecting…" : "Router offline"}
             </p>
             <p className="truncate font-mono text-[11px] text-faint">
-              {status.data ? `${status.data.host}:${status.data.port}` : "127.0.0.1:31391"}
+              {viewer ? "read-only link" : status.data?.host ? `${status.data.host}:${status.data.port}` : "127.0.0.1:31391"}
             </p>
           </div>
-          <button
-            onClick={toggle}
-            aria-label={`Switch to ${resolved === "dark" ? "light" : "dark"} mode`}
-            title="Toggle theme"
-            className="grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            {resolved === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
+          <SignOutButton />
+          <ThemeButton />
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Phone layout: compact top bar + bottom tab bar (replaces the sidebar below `md`). */
+export function MobileTopBar({ live }: { live: boolean }) {
+  const viewer = useIsViewer();
+  const status = useStatus();
+  return (
+    <header className="sticky top-0 z-30 flex h-13 shrink-0 items-center gap-2.5 border-b border-line bg-bg/85 px-4 backdrop-blur md:hidden">
+      <Logo className="size-7 rounded-[8px]" />
+      <span className="text-[14px] font-semibold tracking-[-0.01em]">9AIHub</span>
+      {viewer && <ViewOnlyBadge />}
+      <span className="ml-auto flex items-center gap-1">
+        <span className="mr-1 flex items-center gap-1.5 text-[11.5px] text-faint" aria-live="polite">
+          <StatusDot state={status.isSuccess ? "ok" : status.isLoading ? "idle" : "error"} pulse={live} />
+          {status.isSuccess ? (live ? "Live" : "Online") : status.isLoading ? "…" : "Offline"}
+        </span>
+        <SignOutButton />
+        <ThemeButton />
+      </span>
+    </header>
+  );
+}
+
+export function MobileNav({ items, route }: { items: NavItem[]; route: Route }) {
+  // Keep the bar to five tabs; the rest stay reachable from the palette.
+  const tabs = items.filter((n) => n.id !== "chat").slice(0, 5);
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <ul className="mx-auto flex max-w-md">
+        {tabs.map((n) => {
+          const active = route === n.id;
+          const Icon = n.icon;
+          return (
+            <li key={n.id} className="flex-1">
+              <a
+                href={`#/${n.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(n.id);
+                }}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-14 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",
+                  active ? "text-accent" : "text-faint hover:text-fg",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid h-6 w-11 place-items-center rounded-full transition-colors",
+                    active && "bg-accent-soft",
+                  )}
+                >
+                  <Icon className="size-[18px]" />
+                </span>
+                <span className="max-w-[72px] truncate">{n.label.replace("Provider health", "Health").replace("Connect tools", "Connect")}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

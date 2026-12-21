@@ -48,8 +48,49 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
 
+      # The web dashboard (ADR-007) is embedded in the CLI binary with the
+      # `embed-ui` feature, so build apps/desktop/dist first.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Build web UI
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          test -f dist/index.html
+
       - name: Build
-        run: cargo build --release --locked -p nineaihub --target ${{ matrix.target }}
+        run: cargo build --release --locked -p nineaihub --features embed-ui --target ${{ matrix.target }}
+
+      # Fail the release if the dashboard did not make it into the binary
+      # (cross-compiled macOS x64 binaries cannot run on the arm64 runner).
+      - name: Check embedded UI
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          bin="target/${{ matrix.target }}/release/9aihub"
+          [ -f "$bin.exe" ] && bin="$bin.exe"
+          "$bin" serve --port 31499 &
+          pid=$!
+          ok=1
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:31499/ | grep -qi '<div id="root"'; then ok=0; break; fi
+            sleep 1
+          done
+          kill $pid || true
+          exit $ok
+        env:
+          NINEAIHUB_HOME: ${{ runner.temp }}/9aihub-check
+          NINEAIHUB_SECRETS: file
 
       - name: Package (tar.gz)
         if: matrix.archive == 'tar.gz'
