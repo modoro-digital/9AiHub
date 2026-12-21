@@ -35,7 +35,8 @@ pub struct Profile {
     pub tiers: Vec<Tier>,
 }
 
-/// Built-in profiles: `best`, `balanced`, `cheap`.
+/// Built-in profiles: `best`, `balanced`, `cheap`, and `subscription` (CLI bridges
+/// first, ADR-009; the other three never include bridges).
 ///
 /// Every target is a `provider/model` pair listed in the built-in registry
 /// (enforced by tests). Model ids were verified on 2026-12-21; see `/providers`.
@@ -59,6 +60,14 @@ pub fn default_profiles() -> Vec<Profile> {
         "openrouter/openai/gpt-6-luna",
     ];
     let local_targets = ["ollama/qwen3-coder", "ollama/qwen3.5"];
+    let balanced_primary = [
+        "anthropic/claude-sonnet-5-5",
+        "openai/gpt-6.2-sol",
+        "gemini/gemini-helium",
+        "openrouter/anthropic/claude-sonnet-5.5",
+        "openrouter/openai/gpt-6.2-sol",
+        "openrouter/google/gemini-helium",
+    ];
     vec![
         Profile {
             id: "best".into(),
@@ -90,17 +99,26 @@ pub fn default_profiles() -> Vec<Profile> {
             id: "balanced".into(),
             description: "Strong mid-size models, then cheap providers, then local models.".into(),
             tiers: vec![
+                tier("primary", &balanced_primary),
+                tier("cheap", &cheap_targets),
+                tier("local", &local_targets),
+            ],
+        },
+        Profile {
+            id: "subscription".into(),
+            description: "Your subscriptions via their official CLIs first (CLI Bridge, opt-in, \
+                          text-only, local requests only), then the balanced tiers."
+                .into(),
+            tiers: vec![
                 tier(
-                    "primary",
+                    "subscription",
                     &[
-                        "anthropic/claude-sonnet-5-5",
-                        "openai/gpt-6.2-sol",
-                        "gemini/gemini-helium",
-                        "openrouter/anthropic/claude-sonnet-5.5",
-                        "openrouter/openai/gpt-6.2-sol",
-                        "openrouter/google/gemini-helium",
+                        "claude-cli/default",
+                        "codex-cli/default",
+                        "gemini-cli/default",
                     ],
                 ),
+                tier("primary", &balanced_primary),
                 tier("cheap", &cheap_targets),
                 tier("local", &local_targets),
             ],
@@ -167,6 +185,9 @@ pub struct RouteRequest {
     pub needs_tools: bool,
     pub needs_vision: bool,
     pub approx_input_tokens: u64,
+    /// The request came straight from this computer (loopback peer, no proxy headers).
+    /// CLI-bridge providers (ADR-009) are only planned when this is true.
+    pub local: bool,
 }
 
 /// One concrete upstream try, in order.
@@ -361,6 +382,8 @@ impl Health {
 struct Spend {
     day: String,
     by_tier: HashMap<(String, String), f64>,
+    /// Estimated cost of in-flight requests per budgeted tier (see [`Router::reserve`]).
+    reserved: HashMap<(String, String), f64>,
 }
 
 #[derive(Debug)]
@@ -656,15 +679,12 @@ impl Router {
                 _ => "direct".to_string(),
             };
             if let (Some(p), Some(t), Some(budget)) = (&g.profile, &g.tier, g.budget) {
-                let spent = st
-                    .spend
-                    .by_tier
-                    .get(&(p.clone(), t.clone()))
-                    .copied()
-                    .unwrap_or(0.0);
-                if spent >= budget {
+                let key = (p.clone(), t.clone());
+                let spent = st.spend.by_tier.get(&key).copied().unwrap_or(0.0);
+                let reserved = st.spend.reserved.get(&key).copied().unwrap_or(0.0);
+                if spent + reserved >= budget {
                     skip(
-                        format!("{label} daily budget ${budget:.2} exhausted (${spent:.2} spent)"),
+                        budget_exhausted_msg(&label, budget, spent, reserved),
                         &mut skipped_since_last,
                     );
                     continue;
@@ -687,11 +707,22 @@ impl Router {
                     );
                     continue;
                 }
+                if provider.is_bridge() && !req.local {
+                    // ADR-009: subscriptions are personal; never through tunnels/remote peers.
+                    // TODO(remote-accounts): also refuse bridges for hub-issued user keys.
+                    skip(
+                        format!("{target}: subscription bridges are local-only"),
+                        &mut skipped_since_last,
+                    );
+                    continue;
+                }
                 let model = info
                     .map(|m| m.id.clone())
                     .unwrap_or_else(|| model_id.clone());
                 if let Some(m) = info {
-                    if req.needs_tools && !m.has(Capability::Tools) {
+                    // Bridges never get client tools; the server applies the bridge's
+                    // tools policy (skip / ignore) per attempt.
+                    if req.needs_tools && !m.has(Capability::Tools) && !provider.is_bridge() {
                         skip(
                             format!("{target} lacks tool support"),
                             &mut skipped_since_last,
@@ -892,6 +923,113 @@ impl Router {
         }
     }
 
+    /// Estimated cost of one request: `input_tokens` plus an output allowance of
+    /// [`OUTPUT_ALLOWANCE_TOKENS`] capped by `max_tokens`. Unknown models cost 0.
+    pub fn estimate_cost(
+        &self,
+        provider: &str,
+        model: &str,
+        input_tokens: u64,
+        max_tokens: Option<u32>,
+    ) -> f64 {
+        let output = max_tokens
+            .map(u64::from)
+            .unwrap_or(OUTPUT_ALLOWANCE_TOKENS)
+            .min(OUTPUT_ALLOWANCE_TOKENS);
+        self.registry().cost(
+            provider,
+            model,
+            &hub_ir::Usage {
+                input_tokens,
+                output_tokens: output,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Reserve `est_usd` against the attempt's profile-tier daily budget before
+    /// dispatching it, so concurrent requests cannot all pass the budget check and
+    /// overshoot together. `Err` (with a route-reason message) when spend plus
+    /// in-flight reservations already reach the budget.
+    ///
+    /// Overshoot is bounded: a tier admits requests only while
+    /// `spent + reserved < budget`, so the excess is at most one request's cost
+    /// plus estimation error. Settle with [`BudgetReservation::settle`]; dropping the
+    /// reservation (failed attempt, client gone) releases it.
+    pub fn reserve(
+        self: &Arc<Self>,
+        attempt: &Attempt,
+        est_usd: f64,
+        day: &str,
+    ) -> Result<BudgetReservation, String> {
+        let mut res = BudgetReservation {
+            router: self.clone(),
+            key: None,
+            usd: 0.0,
+            day: day.to_string(),
+            done: false,
+        };
+        let (Some(p), Some(t)) = (&attempt.profile, &attempt.tier) else {
+            return Ok(res);
+        };
+        let key = (p.clone(), t.clone());
+        let mut st = self.state.lock();
+        roll_day(&mut st.spend, day);
+        let budget = st
+            .config
+            .profiles
+            .iter()
+            .find(|pr| &pr.id == p)
+            .and_then(|pr| pr.tiers.iter().find(|tr| &tr.name == t))
+            .and_then(|tr| tr.daily_budget_usd);
+        if let Some(budget) = budget {
+            let spent = st.spend.by_tier.get(&key).copied().unwrap_or(0.0);
+            let reserved = st.spend.reserved.get(&key).copied().unwrap_or(0.0);
+            if spent + reserved >= budget {
+                res.done = true;
+                return Err(budget_exhausted_msg(
+                    &format!("{p}/{t}"),
+                    budget,
+                    spent,
+                    reserved,
+                ));
+            }
+            let est = if est_usd.is_finite() && est_usd > 0.0 {
+                est_usd
+            } else {
+                0.0
+            };
+            *st.spend.reserved.entry(key.clone()).or_insert(0.0) += est;
+            res.usd = est;
+        }
+        res.key = Some(key);
+        Ok(res)
+    }
+
+    fn unreserve(st: &mut State, key: &(String, String), usd: f64, day: &str) {
+        // A day rollover already cleared every reservation.
+        if usd <= 0.0 || st.spend.day != day {
+            return;
+        }
+        if let Some(r) = st.spend.reserved.get_mut(key) {
+            *r -= usd;
+            if *r <= 1e-12 {
+                st.spend.reserved.remove(key);
+            }
+        }
+    }
+
+    /// Cost currently reserved by in-flight requests for a profile tier.
+    pub fn tier_reserved(&self, profile: &str, tier: &str) -> f64 {
+        self.state
+            .lock()
+            .spend
+            .reserved
+            .get(&(profile.to_string(), tier.to_string()))
+            .copied()
+            .unwrap_or(0.0)
+    }
+
     /// Record spend against the attempt's profile tier for `day` (YYYY-MM-DD).
     /// A new `day` resets all tier spend counters.
     pub fn record_spend(&self, attempt: &Attempt, usd: f64, day: &str) {
@@ -957,6 +1095,76 @@ fn roll_day(spend: &mut Spend, day: &str) {
     if spend.day != day {
         spend.day = day.to_string();
         spend.by_tier.clear();
+        spend.reserved.clear();
+    }
+}
+
+fn budget_exhausted_msg(label: &str, budget: f64, spent: f64, reserved: f64) -> String {
+    if reserved > 0.0 {
+        format!(
+            "{label} daily budget ${budget:.2} exhausted (${spent:.2} spent, \
+             ${reserved:.2} reserved by in-flight requests)"
+        )
+    } else {
+        format!("{label} daily budget ${budget:.2} exhausted (${spent:.2} spent)")
+    }
+}
+
+/// Output tokens assumed for a budget reservation when `max_tokens` is larger or unset.
+pub const OUTPUT_ALLOWANCE_TOKENS: u64 = 1024;
+
+/// An in-flight cost reservation against a profile tier's daily budget
+/// ([`Router::reserve`]). Dropping it without [`BudgetReservation::settle`] releases it.
+pub struct BudgetReservation {
+    router: Arc<Router>,
+    /// `(profile, tier)`; None for direct (non-profile) attempts.
+    key: Option<(String, String)>,
+    usd: f64,
+    day: String,
+    done: bool,
+}
+
+impl std::fmt::Debug for BudgetReservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BudgetReservation")
+            .field("key", &self.key)
+            .field("usd", &self.usd)
+            .field("day", &self.day)
+            .finish()
+    }
+}
+
+impl BudgetReservation {
+    /// Estimated cost held by this reservation (0 for unbudgeted tiers).
+    pub fn reserved_usd(&self) -> f64 {
+        self.usd
+    }
+
+    /// Replace the estimate with the actual cost, recorded for `day`.
+    pub fn settle(mut self, actual_usd: f64, day: &str) {
+        self.done = true;
+        let mut st = self.router.state.lock();
+        if let Some(key) = &self.key {
+            Router::unreserve(&mut st, key, self.usd, &self.day);
+        }
+        roll_day(&mut st.spend, day);
+        if let Some(key) = &self.key {
+            if actual_usd.is_finite() && actual_usd > 0.0 {
+                *st.spend.by_tier.entry(key.clone()).or_insert(0.0) += actual_usd;
+            }
+        }
+    }
+}
+
+impl Drop for BudgetReservation {
+    fn drop(&mut self) {
+        if self.done {
+            return;
+        }
+        if let Some(key) = &self.key {
+            let mut st = self.router.state.lock();
+            Router::unreserve(&mut st, key, self.usd, &self.day);
+        }
     }
 }
 
@@ -1746,7 +1954,7 @@ mod tests {
         let reg = Registry::builtin();
         let profiles = default_profiles();
         let names: Vec<&str> = profiles.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(names, vec!["best", "balanced", "cheap"]);
+        assert_eq!(names, vec!["best", "balanced", "subscription", "cheap"]);
         for p in &profiles {
             assert!(!p.tiers.is_empty());
             for t in &p.tiers {
@@ -1826,5 +2034,194 @@ mod tests {
         assert!(r.registry().get("newp").is_some());
         let p = r.plan(&req("newp/new-model"), now).expect("plan");
         assert_eq!(ids(&p), vec!["n1:newp/new-model"]);
+    }
+
+    fn bridge_registry() -> Arc<Registry> {
+        let mut reg = (*registry()).clone();
+        let mut b = provider("subcli", true, vec![model("default", 1000, &[])]);
+        b.kind = hub_registry::ProviderKind::CliBridge;
+        b.base_url = String::new();
+        b.models[0].input_per_mtok = 0.0;
+        b.models[0].output_per_mtok = 0.0;
+        reg.insert(b);
+        Arc::new(reg)
+    }
+
+    fn bridge_router() -> Router {
+        let r = Router::new(
+            bridge_registry(),
+            RouterConfig {
+                profiles: vec![Profile {
+                    id: "sub".into(),
+                    description: String::new(),
+                    tiers: vec![
+                        Tier {
+                            name: "subscription".into(),
+                            targets: vec!["subcli/default".into()],
+                            daily_budget_usd: None,
+                        },
+                        Tier {
+                            name: "api".into(),
+                            targets: vec!["beta/beta-mid".into()],
+                            daily_budget_usd: None,
+                        },
+                    ],
+                }],
+                default_profile: "sub".into(),
+                model_map: BTreeMap::new(),
+            },
+        );
+        r.set_accounts(vec![
+            acct("s1", "subcli", "Sub"),
+            acct("b1", "beta", "Beta key"),
+        ]);
+        r
+    }
+
+    #[test]
+    fn bridges_are_local_only_and_tools_do_not_skip_them_in_the_router() {
+        let r = bridge_router();
+        let now = Instant::now();
+        let local = RouteRequest {
+            model: "hub/sub".into(),
+            local: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            ids(&r.plan(&local, now).expect("plan")),
+            vec!["s1:subcli/default", "b1:beta/beta-mid"]
+        );
+        // Tools: the router keeps the bridge; the server applies its tools policy.
+        let tools = RouteRequest {
+            needs_tools: true,
+            ..local.clone()
+        };
+        assert_eq!(r.plan(&tools, now).expect("plan")[0].provider, "subcli");
+        // Not from this computer (tunnel, LAN peer): the bridge is skipped with a reason.
+        let remote = RouteRequest {
+            local: false,
+            ..local
+        };
+        let p = r.plan(&remote, now).expect("plan");
+        assert_eq!(ids(&p), vec!["b1:beta/beta-mid"]);
+        assert!(
+            p[0].reason
+                .contains("subcli/default: subscription bridges are local-only"),
+            "{}",
+            p[0].reason
+        );
+        // Vision still skips bridges (no vision capability).
+        let vision = RouteRequest {
+            model: "hub/sub".into(),
+            local: true,
+            needs_vision: true,
+            ..Default::default()
+        };
+        assert_eq!(r.plan(&vision, now).expect("plan")[0].provider, "beta");
+    }
+
+    #[test]
+    fn estimate_cost_caps_output_allowance_by_max_tokens() {
+        let r = router();
+        // alpha-big: $1/M in, $2/M out.
+        let full = r.estimate_cost("alpha", "alpha-big", 1_000_000, None);
+        assert!((full - (1.0 + 2.0 * OUTPUT_ALLOWANCE_TOKENS as f64 / 1e6)).abs() < 1e-9);
+        let capped = r.estimate_cost("alpha", "alpha-big", 1_000_000, Some(10));
+        assert!((capped - (1.0 + 20.0 / 1e6)).abs() < 1e-9);
+        assert_eq!(r.estimate_cost("alpha", "nope", 1000, None), 0.0);
+    }
+
+    #[test]
+    fn reservation_blocks_tier_until_released_or_settled() {
+        let r = Arc::new(router());
+        let now = Instant::now();
+        let day = "2026-12-21";
+        let plan = r.plan(&req("hub/main"), now).expect("plan");
+        let a = &plan[0];
+        assert_eq!(a.tier.as_deref(), Some("primary"));
+        let res = r.reserve(a, 1.5, day).expect("first reservation fits");
+        assert!((r.tier_reserved("main", "primary") - 1.5).abs() < 1e-9);
+        // Reserved spend counts against the budget for planning and reserving.
+        let p = r.plan(&req("hub/main"), now).expect("plan");
+        assert_eq!(p[0].tier.as_deref(), Some("cheap"));
+        assert!(
+            p[0].reason.contains("reserved by in-flight requests"),
+            "{}",
+            p[0].reason
+        );
+        assert!(r.reserve(a, 0.1, day).is_err());
+        // A failed attempt releases its reservation.
+        drop(res);
+        assert_eq!(r.tier_reserved("main", "primary"), 0.0);
+        let res = r.reserve(a, 0.4, day).expect("fits again");
+        res.settle(0.25, day);
+        assert_eq!(r.tier_reserved("main", "primary"), 0.0);
+        assert!((r.tier_spend("main", "primary") - 0.25).abs() < 1e-9);
+        // Unbudgeted and direct attempts always pass and still record spend.
+        let cheap = &plan[2];
+        assert_eq!(cheap.tier.as_deref(), Some("cheap"));
+        r.reserve(cheap, 99.0, day)
+            .expect("no budget")
+            .settle(0.5, day);
+        assert!((r.tier_spend("main", "cheap") - 0.5).abs() < 1e-9);
+        assert_eq!(r.tier_reserved("main", "cheap"), 0.0);
+        // A new day clears reservations.
+        let res = r.reserve(a, 0.5, day).expect("fits");
+        r.roll_day("2026-12-22");
+        assert_eq!(r.tier_reserved("main", "primary"), 0.0);
+        res.settle(0.5, "2026-12-22");
+        assert_eq!(r.tier_reserved("main", "primary"), 0.0);
+        assert!((r.tier_spend("main", "primary") - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn parallel_requests_overshoot_budget_by_at_most_one_request() {
+        const N: usize = 32;
+        let r = Arc::new(router());
+        let day = "2026-12-21";
+        let budget = 1.0; // main/primary
+        let input = 100_000;
+        let est = r.estimate_cost("alpha", "alpha-big", input, Some(4096));
+        assert!(est > 0.05 && est < 0.2, "{est}");
+        let barrier = Arc::new(std::sync::Barrier::new(N));
+        let admitted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let handles: Vec<_> = (0..N)
+            .map(|_| {
+                let (r, barrier, admitted) = (r.clone(), barrier.clone(), admitted.clone());
+                std::thread::spawn(move || {
+                    // (The test catalog's context windows are tiny; the estimate uses
+                    // `input` directly.)
+                    let rr = req("hub/main");
+                    barrier.wait();
+                    let plan = r.plan(&rr, Instant::now()).expect("plan");
+                    for a in &plan {
+                        let e = r.estimate_cost(&a.provider, &a.model, input, Some(4096));
+                        let Ok(res) = r.reserve(a, e, day) else {
+                            continue;
+                        };
+                        if a.tier.as_deref() == Some("primary") {
+                            admitted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        }
+                        // "Upstream call", then reconcile with the actual cost.
+                        std::thread::sleep(Duration::from_millis(20));
+                        res.settle(e, day);
+                        break;
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("thread");
+        }
+        let spent = r.tier_spend("main", "primary");
+        let admitted = admitted.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            spent <= budget + est + 1e-9,
+            "overshoot: spent {spent} > {budget} + {est}"
+        );
+        assert!(spent >= budget - est, "budget was used: {spent}");
+        assert!(admitted < N, "later requests fell through to the next tier");
+        assert_eq!(r.tier_reserved("main", "primary"), 0.0, "nothing leaks");
+        assert!(r.tier_spend("main", "cheap") > 0.0);
     }
 }

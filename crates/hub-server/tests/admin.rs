@@ -209,7 +209,7 @@ async fn profiles_validation_and_persistence() {
         .iter()
         .map(|p| p["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, vec!["best", "balanced", "cheap"]);
+    assert_eq!(ids, vec!["best", "balanced", "subscription", "cheap"]);
 
     let tier = json!({"name": "t1", "targets": ["openai/gpt-6-luna"]});
     let bad = [
@@ -239,7 +239,7 @@ async fn profiles_validation_and_persistence() {
     assert_eq!(r.status(), 200);
     let saved: Value = r.json().await.unwrap();
     assert_eq!(saved["default_profile"], "cheap");
-    assert_eq!(saved["profiles"].as_array().unwrap().len(), 4);
+    assert_eq!(saved["profiles"].as_array().unwrap().len(), 5);
 
     let cfg = std::fs::read_to_string(hub.dir.path().join("config.toml")).unwrap();
     assert!(cfg.contains("local-only"));

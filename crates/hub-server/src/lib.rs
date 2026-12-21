@@ -7,6 +7,7 @@
 
 mod admin;
 mod auth;
+mod bridge;
 mod custom;
 mod events;
 mod proxy;
@@ -30,6 +31,7 @@ use hub_router::Router;
 use hub_store::{Account, Config, SecretStore, Store};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+pub use bridge::account_id as bridge_account_id;
 pub use state::{AppState, HubEvent};
 pub use util::mask_key;
 pub use viewer::{viewer_link, VIEW_HOSTS_ENV};
@@ -432,6 +434,9 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             post(admin::disconnect_client),
         )
         .route("/api/models", get(admin::models))
+        .route("/api/bridges", get(bridge::list))
+        .route("/api/bridges/{id}", patch(bridge::patch))
+        .route("/api/bridges/{id}/test", post(bridge::test))
         .route(
             "/api/share",
             get(viewer::get_share)

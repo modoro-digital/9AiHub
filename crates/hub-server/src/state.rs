@@ -42,6 +42,8 @@ pub struct AppState {
     pub(crate) provider_files: parking_lot::Mutex<()>,
     /// Per-token rate limit of the read-only viewer API.
     pub(crate) view_limiter: crate::viewer::RateLimiter,
+    /// CLI Bridge run slots (ADR-009).
+    pub(crate) bridges: crate::bridge::Bridges,
 }
 
 impl AppState {
@@ -88,6 +90,7 @@ impl AppState {
             shutdown_tx,
             provider_files: parking_lot::Mutex::new(()),
             view_limiter: crate::viewer::RateLimiter::default(),
+            bridges: crate::bridge::Bridges::default(),
         })
     }
 
@@ -142,10 +145,12 @@ impl AppState {
         self.config.read().viewer_token.clone()
     }
 
-    /// Re-read accounts from the store and push them into the router.
+    /// Re-read accounts from the store, add one synthetic account per enabled CLI
+    /// bridge (ADR-009), and push them into the router.
     pub fn reload_accounts(&self) {
         match self.store.list_accounts() {
-            Ok(list) => {
+            Ok(mut list) => {
+                list.extend(crate::bridge::accounts(self));
                 self.router
                     .set_accounts(list.iter().map(Account::to_ref).collect());
                 let mut map = self.accounts.write();

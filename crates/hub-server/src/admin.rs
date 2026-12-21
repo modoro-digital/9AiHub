@@ -172,7 +172,8 @@ pub(crate) fn provider_list(st: &AppState, viewer: bool) -> Response {
         .collect();
     let accounts = st.accounts();
     let registry = st.registry();
-    let mut provs: Vec<&Provider> = registry.providers().collect();
+    // CLI bridges have their own API (`/api/bridges`) and UI section.
+    let mut provs: Vec<&Provider> = registry.providers().filter(|p| !p.is_bridge()).collect();
     provs.sort_by_key(|p| {
         (
             TIER_ORDER
@@ -278,6 +279,16 @@ pub async fn add_account(
             format!("unknown provider: {provider_id}"),
         );
     };
+    if provider.is_bridge() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "{} is a CLI bridge: enable it with `9aihub bridge enable {provider_id}` or \
+                 PATCH /api/bridges/{provider_id}",
+                provider.name
+            ),
+        );
+    }
     let api_key = body
         .api_key
         .map(|k| k.trim().to_string())

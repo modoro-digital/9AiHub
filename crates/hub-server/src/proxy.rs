@@ -14,12 +14,14 @@ use axum::extract::rejection::BytesRejection;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use futures::{Stream, StreamExt};
 use hub_ir::{ChatRequest, ChatResponse, ContentPart, StreamEvent, Usage, WireFormat};
 use hub_registry::AuthKind;
-use hub_router::{classify, Attempt, ErrorClass, Outcome, RouteError, RouteRequest};
-use hub_store::RequestLog;
+use hub_router::{
+    classify, Attempt, BudgetReservation, ErrorClass, Outcome, RouteError, RouteRequest,
+};
+use hub_store::{RequestLog, BILLING_SUBSCRIPTION};
 use hub_translate::{
     decode_request, decode_response, encode_error, encode_request, encode_response,
     encode_responses_response, ResponsesContext, SseParser, StreamDecoder, StreamEncoder,
@@ -27,6 +29,7 @@ use hub_translate::{
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::auth::RequestOrigin;
 use crate::state::AppState;
 use crate::upstream::{self, Target};
 use crate::util;
@@ -42,29 +45,57 @@ const MAX_MODEL_CHARS: usize = 256;
 /// Error recorded when the upstream stream hits EOF without a terminal event.
 pub(crate) const TRUNCATED_MSG: &str = "upstream stream ended unexpectedly";
 
+fn origin_local(origin: Option<Extension<RequestOrigin>>) -> bool {
+    origin.is_some_and(|o| o.0.local)
+}
+
 pub async fn anthropic_messages(
     State(st): State<Arc<AppState>>,
+    origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::AnthropicMessages, headers, body).await
+    handle(
+        st,
+        WireFormat::AnthropicMessages,
+        origin_local(origin),
+        headers,
+        body,
+    )
+    .await
 }
 
 pub async fn openai_chat(
     State(st): State<Arc<AppState>>,
+    origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::OpenaiChat, headers, body).await
+    handle(
+        st,
+        WireFormat::OpenaiChat,
+        origin_local(origin),
+        headers,
+        body,
+    )
+    .await
 }
 
 /// `POST /v1/responses` (OpenAI Responses API, stateless; used by Codex CLI).
 pub async fn openai_responses(
     State(st): State<Arc<AppState>>,
+    origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::OpenaiResponses, headers, body).await
+    handle(
+        st,
+        WireFormat::OpenaiResponses,
+        origin_local(origin),
+        headers,
+        body,
+    )
+    .await
 }
 
 /// `POST /v1/messages/count_tokens`: local estimate (no upstream call).
@@ -174,6 +205,9 @@ struct Ctx {
     squeeze_saved: u64,
     /// Responses API request facts (freeform/namespaced tools, dropped hosted tools).
     responses: Option<Arc<ResponsesContext>>,
+    /// Budget reservation of the committed attempt; settled in [`Ctx::complete`],
+    /// released if the context is dropped first.
+    reservation: Option<BudgetReservation>,
     done: bool,
 }
 
@@ -294,7 +328,14 @@ impl Ctx {
                 now,
             ),
         }
-        st.router.record_spend(a, cost, &util::today());
+        let today = util::today();
+        match self.reservation.take() {
+            Some(r) => r.settle(cost, &today),
+            None => st.router.record_spend(a, cost, &today),
+        }
+        if registry.get(&a.provider).is_some_and(|p| p.is_bridge()) {
+            self.log.billing = Some(BILLING_SUBSCRIPTION.to_string());
+        }
         let input_price = registry
             .get(&a.provider)
             .and_then(|p| p.model(&a.model))
@@ -371,6 +412,7 @@ fn class_label(c: ErrorClass) -> &'static str {
 async fn handle(
     st: Arc<AppState>,
     fmt: WireFormat,
+    local: bool,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
@@ -392,6 +434,7 @@ async fn handle(
         },
         squeeze_saved: 0,
         responses: None,
+        reservation: None,
         done: false,
     };
 
@@ -459,6 +502,7 @@ async fn handle(
         needs_tools: !req.tools.is_empty(),
         needs_vision: req.has_images(),
         approx_input_tokens: req.approx_input_tokens(),
+        local,
     };
     st.router.roll_day(&util::today());
     let attempts = match st.router.plan_or_cooling(&route_req, Instant::now()) {
@@ -519,6 +563,7 @@ async fn run_attempts(
     let mut failures: Vec<Failure> = Vec::new();
 
     let registry = st.registry();
+    let approx_input = req.approx_input_tokens();
     for (i, a) in attempts.iter().enumerate() {
         let n = i + 1;
         let Some(provider) = registry.get(&a.provider) else {
@@ -536,6 +581,80 @@ async fn run_attempts(
                 overloaded: false,
             });
         };
+        // Reserve the estimated cost against the tier budget before dispatching, so
+        // parallel requests cannot all pass the budget check. Dropped (released) on
+        // every fallback path below; settled with the actual cost on completion.
+        let est = st
+            .router
+            .estimate_cost(&a.provider, &a.model, approx_input, req.max_tokens);
+        let mut reservation = match st.router.reserve(a, est, &util::today()) {
+            Ok(r) => Some(r),
+            Err(msg) => {
+                fail_with(&mut failures, &msg, ErrorClass::Transient);
+                continue;
+            }
+        };
+        if provider.is_bridge() {
+            let started = match crate::bridge::start(&st, provider, a, &req).await {
+                Ok(s) => s,
+                Err(skip) => {
+                    if skip.report {
+                        report_failure(&st, a, skip.class, None, &skip.message);
+                    }
+                    tracing::info!(
+                        route = %format!("{}/{}", a.provider, a.model),
+                        class = class_label(skip.class),
+                        "bridge attempt failed"
+                    );
+                    let msg = if skip.report {
+                        format!(
+                            "{} ({})",
+                            class_label(skip.class),
+                            util::scrub(&skip.message)
+                        )
+                    } else {
+                        util::scrub(&skip.message)
+                    };
+                    fail_with(&mut failures, &msg, skip.class);
+                    continue;
+                }
+            };
+            if !req.stream {
+                let resp_ir = match crate::bridge::collect(started, &a.model).await {
+                    Ok(r) => r,
+                    Err(skip) => {
+                        if skip.report {
+                            report_failure(&st, a, skip.class, None, &skip.message);
+                        }
+                        let msg = format!(
+                            "{} ({})",
+                            class_label(skip.class),
+                            util::scrub(&skip.message)
+                        );
+                        fail_with(&mut failures, &msg, skip.class);
+                        continue;
+                    }
+                };
+                ctx.set_attempt(a, n);
+                ctx.log.route_reason = explain(&a.reason, &failures);
+                ctx.reservation = reservation.take();
+                let usage = resp_ir.usage;
+                let body = ctx.encode_client_response(&resp_ir);
+                ctx.complete(a, usage, None, None, Some("subscription via official CLI"));
+                let mut out = Json(body).into_response();
+                route_headers_with(&mut out, a, n, warning.as_deref());
+                return out;
+            }
+            ctx.set_attempt(a, n);
+            ctx.log.route_reason = explain(&a.reason, &failures);
+            ctx.reservation = reservation.take();
+            let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(64);
+            tokio::spawn(pump_bridge(ctx, a.clone(), started, tx));
+            let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
+            let mut out = sse_response(body);
+            route_headers_with(&mut out, a, n, warning.as_deref());
+            return out;
+        }
         let secret = st.secret(&account.id);
         if provider.auth != AuthKind::None && secret.is_none() {
             fail_with(&mut failures, "no API key stored", ErrorClass::Credential);
@@ -669,6 +788,7 @@ async fn run_attempts(
             }
             ctx.set_attempt(a, n);
             ctx.log.route_reason = explain(&a.reason, &failures);
+            ctx.reservation = reservation.take();
             let usage = resp_ir.usage;
             if json_reply {
                 // Re-emit the complete answer as a stream in the client's format.
@@ -719,6 +839,7 @@ async fn run_attempts(
 
         ctx.set_attempt(a, n);
         ctx.log.route_reason = explain(&a.reason, &failures);
+        ctx.reservation = reservation.take();
         let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(64);
         let attempt = a.clone();
         tokio::spawn(pump(
@@ -1173,6 +1294,76 @@ async fn pump(
         ..
     } = ps;
     ctx.complete(&attempt, usage, ttft_ms, error, note);
+}
+
+/// Stream a committed CLI-bridge run to the client. A client disconnect drops the
+/// session, which kills the CLI's process group (ADR-009).
+async fn pump_bridge(
+    ctx: Ctx,
+    attempt: Attempt,
+    started: crate::bridge::Started,
+    tx: mpsc::Sender<Result<Bytes, Infallible>>,
+) {
+    let crate::bridge::Started {
+        mut session,
+        pre,
+        mut ended,
+    } = started;
+    let mut ps = PumpState {
+        enc: ctx.stream_encoder(),
+        usage: Usage::default(),
+        ttft_ms: None,
+        error: None,
+        started: ctx.started,
+    };
+    let mut client_gone = !send_frames(&tx, ps.frames(&pre)).await;
+    while !ended && !client_gone {
+        let next = tokio::select! {
+            n = session.next() => n,
+            _ = tx.closed() => { client_gone = true; break; }
+        };
+        let evs = match next {
+            Some(Ok(ev)) => {
+                ended = matches!(ev, StreamEvent::Stop { .. });
+                vec![ev]
+            }
+            Some(Err(e)) => {
+                ended = true;
+                let msg = util::scrub(&e.message);
+                ps.error = Some(StreamErr {
+                    message: msg.clone(),
+                    class: crate::bridge::class_of(e.kind),
+                });
+                vec![StreamEvent::error(msg)]
+            }
+            None => {
+                ended = true;
+                vec![StreamEvent::error(TRUNCATED_MSG)]
+            }
+        };
+        if !send_frames(&tx, ps.frames(&evs)).await {
+            client_gone = true;
+        }
+    }
+    if !client_gone {
+        let tail = ps.enc.finish();
+        let _ = send_frames(&tx, tail).await;
+    }
+    drop(tx);
+    // Kills and reaps the CLI if it is still running.
+    drop(session);
+    let note = if client_gone {
+        "subscription via official CLI · client closed the stream early"
+    } else {
+        "subscription via official CLI"
+    };
+    let PumpState {
+        usage,
+        ttft_ms,
+        error,
+        ..
+    } = ps;
+    ctx.complete(&attempt, usage, ttft_ms, error, Some(note));
 }
 
 /// `GET /v1/models` (OpenAI list format).

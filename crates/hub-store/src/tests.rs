@@ -21,6 +21,7 @@ fn config() -> Config {
         retention_days: 30,
         viewer_token: None,
         view_hosts: Vec::new(),
+        bridges: Default::default(),
     }
 }
 
@@ -60,6 +61,7 @@ fn log(id: &str, ts_ms: i64, provider: &str, status: u16, cost: f64) -> RequestL
         attempts: 1,
         route_reason: "profile balanced tier 1".into(),
         error: None,
+        billing: None,
     }
 }
 
@@ -311,7 +313,7 @@ fn store_migrations_idempotent_on_reopen() {
     let v: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, 3);
     let jm: String = conn
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
@@ -925,4 +927,45 @@ fn host_normalisation() {
     );
     assert_eq!(normalize_host("[::1]:80"), "::1");
     assert_eq!(normalize_host("host.ts.net"), "host.ts.net");
+}
+
+#[test]
+fn billing_column_roundtrips_and_bridges_default_off() {
+    let s = Store::open_in_memory().unwrap();
+    let mut l = log("sub1", now_ms(), "claude-cli", 200, 0.0);
+    l.billing = Some(crate::BILLING_SUBSCRIPTION.into());
+    s.insert_request(&l).unwrap();
+    s.insert_request(&log("api1", now_ms() + 1, "openai", 200, 0.5))
+        .unwrap();
+    let rows = s.recent_requests(10).unwrap();
+    let sub = rows.iter().find(|r| r.id == "sub1").unwrap();
+    assert_eq!(sub.billing.as_deref(), Some("subscription"));
+    assert_eq!(sub.cost_usd, 0.0);
+    assert!(rows
+        .iter()
+        .find(|r| r.id == "api1")
+        .unwrap()
+        .billing
+        .is_none());
+    // Serialized logs omit billing for API requests.
+    let v = serde_json::to_value(rows.iter().find(|r| r.id == "api1").unwrap()).unwrap();
+    assert!(v.get("billing").is_none());
+
+    let cfg = Config::parse("").unwrap();
+    assert!(cfg.bridges.is_empty());
+    assert!(
+        !cfg.bridge("claude-cli").enabled,
+        "bridges are off by default"
+    );
+    let cfg = Config::parse(
+        "[bridges.claude-cli]\nenabled = true\nmax_concurrency = 1\ntools = \"ignore\"\n",
+    )
+    .unwrap();
+    let b = cfg.bridge("claude-cli");
+    assert!(b.enabled);
+    assert_eq!(b.max_concurrency, 1);
+    assert_eq!(b.tools, hub_bridge::ToolsPolicy::Ignore);
+    assert_eq!(b.timeout_secs, hub_bridge::DEFAULT_TIMEOUT_SECS);
+    let text = toml::to_string_pretty(&cfg).unwrap();
+    assert_eq!(Config::parse(&text).unwrap().bridge("claude-cli"), b);
 }

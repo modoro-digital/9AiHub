@@ -131,6 +131,16 @@ fn proxy_error(path: &str, status: StatusCode, msg: &str) -> Response {
         .into_response()
 }
 
+/// Where a `/v1/*` request came from, set by [`require_key`] for the proxy.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RequestOrigin {
+    /// Loopback peer and no reverse-proxy/tunnel headers. CLI bridges (ADR-009)
+    /// serve only such requests.
+    // TODO(remote-accounts): when hub-issued user keys exist, also require the
+    // local owner's key here, so remote users can never reach a subscription.
+    pub local: bool,
+}
+
 pub async fn require_key(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     let is_api = path == "/api" || path.starts_with("/api/");
@@ -200,6 +210,11 @@ pub async fn require_key(State(state): State<Arc<AppState>>, req: Request, next:
     let ok = bearer(&req).is_some_and(|t| ct_eq(t, &key))
         || x_api_key(&req).is_some_and(|t| ct_eq(t, &key));
     if ok {
+        let origin = RequestOrigin {
+            local: peer_is_loopback(&req) && !proxied(&req),
+        };
+        let mut req = req;
+        req.extensions_mut().insert(origin);
         return next.run(req).await;
     }
     proxy_error(

@@ -152,6 +152,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     CREATE INDEX IF NOT EXISTS idx_requests_ok_profile
         ON requests(profile, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
     "#,
+    // v3: how a request was paid for (`subscription` for CLI-bridge requests, ADR-009).
+    r#"
+    ALTER TABLE requests ADD COLUMN billing TEXT;
+    "#,
 ];
 
 /// Today in the system time zone.
@@ -218,6 +222,7 @@ fn row_to_log(r: &Row<'_>) -> rusqlite::Result<RequestLog> {
         attempts: u32::try_from(r.get::<_, i64>("attempts")?).unwrap_or(0),
         route_reason: r.get("route_reason")?,
         error: r.get("error")?,
+        billing: r.get("billing")?,
     })
 }
 
@@ -238,9 +243,9 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
             id, ts_ms, day, client_format, client, requested_model, provider, model,
             account_id, profile, tier, status, stream, latency_ms, ttft_ms,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error
+            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error, billing
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
     )?
     .execute(params![
         log.id,
@@ -268,6 +273,7 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
         i64::from(log.attempts),
         log.route_reason,
         log.error,
+        log.billing,
     ])?;
     Ok(())
 }

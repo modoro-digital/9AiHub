@@ -1052,6 +1052,7 @@ dependencies = [
  "axum",
  "bytes",
  "futures",
+ "hub-bridge",
  "hub-connect",
  "hub-ir",
  "hub-registry",
@@ -1095,6 +1096,7 @@ name = "hub-store"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "hub-bridge",
  "hub-router",
  "hub-squeeze",
  "jiff",
