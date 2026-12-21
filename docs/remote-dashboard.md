@@ -6,12 +6,16 @@ change anything, and they never see keys, prompts or replies.
 
 Sharing is **off by default**. It stays off until you turn it on.
 
+> **Since ADR-008, view-only links work only on this computer and its local network.** Through a
+> tunnel, a reverse proxy or the public host name they get `403`, because nothing on the internet is
+> anonymous any more. To watch the hub from elsewhere, turn on
+> [public access](remote-access.md) and sign in with an account (create basic accounts for others).
+
 ## Quick start
 
 ```sh
 9aihub serve                       # in one terminal
 9aihub share                       # creates the viewer token and prints the link
-9aihub share --tunnel cloudflare   # optional: a public https link through Cloudflare
 ```
 
 `9aihub share` prints something like:
@@ -31,51 +35,18 @@ rotate it or revoke it.
 
 ## Reaching the hub from another network
 
-The hub only listens on `127.0.0.1`. To reach it from elsewhere, put a tunnel in front of it.
-9AIHub never bundles or downloads tunnel software. It only uses tools you have installed yourself.
+Use [public access](remote-access.md): your own domain through a Cloudflare Tunnel (or a quick
+`trycloudflare.com` address), with accounts for the dashboard and hub keys for the API.
+`9aihub share --tunnel cloudflare` now starts a quick public-access tunnel, and the dashboard there
+asks for a sign-in. It no longer prints a view-only link, because those links don't work through tunnels.
 
-### Cloudflare quick tunnel (public `https://….trycloudflare.com` URL)
+On your local network, a view-only link works when the hub listens on a LAN address
+(`host = "0.0.0.0"` in `config.toml`, plus the address in `NINEAIHUB_ALLOWED_HOSTS`). Record
+other names the LAN uses with `9aihub share --host <name>`.
 
-```sh
-9aihub share --tunnel cloudflare
-```
-
-This needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
-on your `PATH` (`brew install cloudflared`, `winget install --id Cloudflare.cloudflared`). The
-command:
-
-1. runs `cloudflared tunnel --url http://127.0.0.1:<port>`;
-2. reads the `trycloudflare.com` address from its output;
-3. records that host name as a **view host**;
-4. prints the full viewer link.
-
-Press Ctrl-C to stop the tunnel. Quick-tunnel addresses change on every run.
-
-### Tailscale (your tailnet only)
-
-```sh
-9aihub share --tunnel tailscale
-```
-
-This reads your machine's tailnet name (`tailscale status --json`), records it as a view host and
-prints the command to run:
-
-```sh
-tailscale serve --bg http://127.0.0.1:31391
-```
-
-It also prints the link, `https://<machine>.<tailnet>.ts.net/#/?view=…`. Only devices on your
-tailnet can open it. Stop serving with `tailscale serve reset`.
-
-### Any other reverse proxy
-
-Record the public host name, then point your proxy at `http://127.0.0.1:<port>`:
-
-```sh
-9aihub share --host dashboard.example.com
-# or, without touching the config file:
-NINEAIHUB_VIEW_HOSTS=dashboard.example.com 9aihub serve
-```
+`9aihub share --tunnel tailscale` still prints the `tailscale serve` command. Tailscale Serve adds
+forwarding headers, though, so the hub treats those requests as remote: everybody signs in, and the
+tailnet name is served only while public access is on.
 
 ## Rotate and revoke
 
@@ -107,15 +78,15 @@ There are three secrets, and each works only on its own routes:
 | Secret | Routes | Through a tunnel? |
 |---|---|---|
 | Proxy key `sk-hub-…` | `/v1/*` | Host allowlist only (unchanged) |
-| Admin token `sk-hub-admin-…` | `/api/*` | **No.** Loopback peers only; any `Forwarded`/`X-Forwarded-*`/`X-Real-IP` header gets `403` |
-| Viewer token `sk-hub-view-…` | `/view/api/*` | Yes |
+| Admin token `sk-hub-admin-…` | `/api/*` | **No.** Loopback peers only; any `Forwarded`/`X-Forwarded-*`/`X-Real-IP` header gets `403`. Remotely, the owner signs in with an account ([remote-access.md](remote-access.md)). |
+| Viewer token `sk-hub-view-…` | `/view/api/*` | **No** (since ADR-008): local and LAN only |
 
 - **Separate API.** The viewer API (`/view/api/*`) only has `GET` endpoints, and every response is
   redacted on the server. Neither the admin token nor the proxy key works there, and the viewer
   token doesn't work on `/api/*` or `/v1/*`.
-- **Host allowlist.** A view host (from `view_hosts` in `config.toml` or `NINEAIHUB_VIEW_HOSTS`) is
-  accepted only for `/view/*` and the static dashboard. `/api/*`, `/v1/*` and `/health` keep the
-  normal allowlist, so they return `421` on a tunnel host name. Other host names are still refused,
+- **Host allowlist.** Extra host names (`view_hosts` in `config.toml`, `NINEAIHUB_VIEW_HOSTS`, the
+  public host name) pass the allowlist only while public access is on, and requests on them count as
+  public: sign-in or a hub key is required, and `/view/*` answers `403`. Other host names get `421`,
   which defends against DNS rebinding.
 - **Token in the fragment.** The token rides after `#`, so browsers never send it to the hub, the
   tunnel or their logs. The UI sends it as `Authorization: Bearer`.
