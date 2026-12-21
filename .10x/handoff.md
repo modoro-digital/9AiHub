@@ -1,6 +1,3 @@
 # Handoff
-
-**From:** Brainstorming (all roles) → **To:** CTO + PM (Phase 1), after user approval.
-
-Read `.10x/specs/2026-12-21-9aihub-mvp-design.md`. Open questions in §13 must be answered first,
-especially §9.1 (subscription ToS risk) which changes the Tier 1 value proposition.
+**From:** Planning → **To:** SDE agents (Wave 1).
+Contracts in `decisions/architect/9aihub-mvp.md`; ADR-001..005. Each agent owns only its crate; public signatures in the skeleton are fixed (may add, not change). Lead owns hub-ir and root Cargo.toml.

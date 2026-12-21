@@ -1,9 +1,14 @@
 # Status
+**Phase:** 4 — Implementation (Phases 1–3 complete 2026-12-21)
+**Approved:** user "ok làm đi" 2026-12-21 (MIT, desktop in MVP, port 31391, CLI Bridge deferred)
 
-**Phase:** 0 — Brainstorming (design drafted, awaiting user approval)
-**Updated:** 2026-12-21
-
-- [x] Explore context (empty repo; 9Router studied as reference, no code copied)
-- [x] Draft design spec: `.10x/specs/2026-12-21-9aihub-mvp-design.md`
-- [ ] User approves design + open questions (§13)
-- [ ] Phase 1 Strategy (CTO + PM decision files)
+## Tasks
+- [ ] W0 skeleton + hub-ir
+- [ ] W1-A hub-translate
+- [ ] W1-B hub-squeeze
+- [ ] W1-C hub-registry + hub-router
+- [ ] W1-D hub-store
+- [ ] W1-E hub-connect
+- [ ] W1-F desktop app
+- [ ] W2 hub-server + CLI
+- [ ] W3 QA + security, CI + docs
