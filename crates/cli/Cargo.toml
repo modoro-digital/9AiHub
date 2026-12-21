@@ -1,0 +1,24 @@
+[package]
+name = "nineaihub"
+description = "9AIHub — one local endpoint for every AI coding tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "9aihub"
+path = "src/main.rs"
+
+[dependencies]
+hub-server.workspace = true
+hub-store.workspace = true
+hub-connect.workspace = true
+hub-registry.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true

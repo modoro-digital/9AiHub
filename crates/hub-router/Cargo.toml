@@ -1,0 +1,18 @@
+[package]
+name = "hub-router"
+description = "Model resolution, profiles, health and fallback policy for 9AIHub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hub-ir.workspace = true
+hub-registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true

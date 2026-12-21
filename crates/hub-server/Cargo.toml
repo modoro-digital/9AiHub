@@ -1,0 +1,36 @@
+[package]
+name = "hub-server"
+description = "9AIHub proxy server and admin API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hub-ir.workspace = true
+hub-translate.workspace = true
+hub-squeeze.workspace = true
+hub-registry.workspace = true
+hub-router.workspace = true
+hub-store.workspace = true
+hub-connect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+futures.workspace = true
+bytes.workspace = true
+axum.workspace = true
+tower-http.workspace = true
+reqwest.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+wiremock.workspace = true
+tempfile.workspace = true

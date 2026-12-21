@@ -1,0 +1,27 @@
+[package]
+name = "hub-store"
+description = "Config, SQLite usage ledger and secret storage for 9AIHub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+rusqlite.workspace = true
+keyring.workspace = true
+dirs.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+rand.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+hub-router.workspace = true
+hub-squeeze.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
