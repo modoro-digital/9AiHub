@@ -537,3 +537,56 @@ mod tests {
         assert!(!flow_of(&bad).ok);
     }
 }
+
+/// `GET /api/usage/keys?range=…`: usage per hub-issued key (ADR-008), from
+/// the per-key hourly rollup. Keys without traffic in the range are included
+/// with zeros so the table can list every key.
+pub async fn by_key(State(st): St, Query(q): Query<RangeQuery>) -> Response {
+    let range = q.range.as_deref().unwrap_or("today");
+    let store = st.store.clone();
+    let first = match blocking(move || store.first_day()).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let Some(spec) = resolve(range, crate::util::now_ms(), first) else {
+        return bad_range();
+    };
+    let store = st.store.clone();
+    let res = blocking(move || {
+        let usage = store.key_usage_since(spec.since_ms)?;
+        let keys = store.list_keys(None)?;
+        let users: std::collections::HashMap<String, String> = store
+            .list_users()?
+            .into_iter()
+            .map(|u| (u.id, u.username))
+            .collect();
+        Ok((usage, keys, users))
+    })
+    .await;
+    let (usage, keys, users) = match res {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let mut rows: Vec<serde_json::Value> = keys
+        .iter()
+        .map(|k| {
+            let u = usage.get(&k.id).copied().unwrap_or_default();
+            serde_json::json!({
+                "key_id": k.id,
+                "name": k.name,
+                "prefix": k.prefix,
+                "username": k.user_id.as_ref().and_then(|id| users.get(id)),
+                "revoked": k.revoked_at_ms.is_some(),
+                "usage": u,
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        let t = |v: &serde_json::Value| {
+            v["usage"]["input_tokens"].as_u64().unwrap_or(0)
+                + v["usage"]["output_tokens"].as_u64().unwrap_or(0)
+        };
+        t(b).cmp(&t(a))
+    });
+    Json(serde_json::json!({ "range": range, "rows": rows })).into_response()
+}
