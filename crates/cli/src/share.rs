@@ -235,7 +235,7 @@ async fn tailscale(paths: &Paths, cfg: &Config) -> Result<()> {
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| tailscale_dns_name(&String::from_utf8_lossy(&o.stdout)));
-    let state = enable(paths, false, dns.as_deref()).await?;
+    enable(paths, false, dns.as_deref()).await?;
     println!("Run this to serve the hub over HTTPS on your tailnet (Tailscale handles TLS):");
     println!();
     println!("  tailscale serve --bg {}", local_base_url(cfg));
@@ -244,16 +244,15 @@ async fn tailscale(paths: &Paths, cfg: &Config) -> Result<()> {
     println!("Only devices on your tailnet can reach it. `tailscale funnel` would make it public:");
     println!("prefer `9aihub share --tunnel cloudflare` for a throwaway public link.");
     println!();
-    match (&dns, &state.token) {
-        (Some(name), Some(token)) => {
-            println!("Viewer link (read-only):");
-            println!();
-            println!("  {}", hub_server::viewer_link(&https_origin(name), token));
-        }
-        _ => {
+    // ADR-008: `tailscale serve` adds forwarding headers, so the hub treats it as
+    // public: view-only links get 403 there and everybody signs in.
+    println!("Through Tailscale the hub is treated as remote (ADR-008): view-only links don't work there.");
+    println!("Sign in with an account instead (`9aihub user add <name>`; the owner with `--owner`).");
+    match &dns {
+        Some(name) => println!("Recorded {name}; it is served while public access is on (`9aihub public status`)."),
+        None => {
             println!("Could not read this machine's tailnet name (is Tailscale signed in?).");
             println!("Once you know it, record it: 9aihub share --host <machine>.<tailnet>.ts.net");
-            print_links(cfg, &state);
         }
     }
     Ok(())
