@@ -199,11 +199,16 @@ Details: [docs/desktop.md](docs/desktop.md).
 
 | Client | Setup | How |
 |---|---|---|
-| **Claude Code** | Auto | Sets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`. Claude Code keeps its own `claude-*` model names; 9AIHub routes them. |
-| **OpenCode** | Auto | Adds a `9aihub` provider (`@ai-sdk/openai-compatible`) and default model to `~/.config/opencode/opencode.json`. |
-| **Cline** | Manual | Settings → API Provider *OpenAI Compatible*, base URL `http://127.0.0.1:31391/v1`, your `sk-hub-…` key. Cline stores this in VS Code storage, so we can't write it. |
-| **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended; use Cline, OpenCode or Claude Code instead. |
+| **Claude Code** | Auto + model mapping | Sets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`. Optionally maps the Opus / Sonnet / Haiku tiers, subagents and the startup model to any 9AIHub target (`9aihub connect claude-code --map opus=hub/best --map haiku=hub/cheap`). |
+| **OpenCode** | Auto + model mapping | Adds a `9aihub` provider (`@ai-sdk/openai-compatible`), `model` and optionally `small_model` to `~/.config/opencode/opencode.json`. |
+| **Qwen Code** | Auto + model mapping | Adds a `modelProviders.openai` entry, selects the OpenAI auth type and sets `model.name` in `~/.qwen/settings.json`. |
+| **Factory Droid** | Auto + model mapping | Adds up to three `9AIHub · <model>` entries to `customModels` in `~/.factory/settings.json`. |
+| **Cline**, **Roo Code**, **Kilo Code** | Manual | OpenAI Compatible provider with base URL `http://127.0.0.1:31391/v1` and your `sk-hub-…` key. These extensions keep settings in editor storage, so we can't write them. |
+| **Continue** | Manual | A `provider: openai` model with `apiBase` in `~/.continue/config.yaml`. |
+| **Zed** | Manual | `language_models.openai_compatible` in Zed's settings; key in the Agent Panel. |
+| **Crush**, **Goose**, **Aider** | Manual | Custom completions provider (`crushrc`), OpenAI provider with `OPENAI_HOST` (`goose configure`), or `openai-api-base` + `openai/<model>` (aider). |
 | **Codex CLI** | Manual (auto in v0.2) | Codex only talks to custom providers over the OpenAI **Responses API**. 9AIHub v0.1 serves Chat Completions and Messages, so Codex waits for `/v1/responses` in v0.2. |
+| **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
 
 `connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
 a file it can't parse, and records exactly what it changed so `disconnect` restores only that.

@@ -136,3 +136,28 @@ export function monogram(id: string, name?: string): { text: string; hue: number
 
 /** Logos for the CLI Bridge preview card. */
 export const CLI_ICONS = { claudeCode: i_claudecode, codex: i_codex, geminiCli: i_geminicli };
+
+// ---- Coding tools (Connect screen). Same source; unknown ids use monogram tiles.
+import i_cline from "@lobehub/icons-static-svg/icons/cline.svg?raw";
+import i_cursor from "@lobehub/icons-static-svg/icons/cursor.svg?raw";
+import i_goose from "@lobehub/icons-static-svg/icons/goose.svg?raw";
+import i_kilocode from "@lobehub/icons-static-svg/icons/kilocode.svg?raw";
+import i_opencode from "@lobehub/icons-static-svg/icons/opencode.svg?raw";
+import i_roocode from "@lobehub/icons-static-svg/icons/roocode.svg?raw";
+
+const CLIENT_ICONS: Record<string, string> = {
+  "claude-code": i_claudecode,
+  codex: i_codex,
+  opencode: i_opencode,
+  "qwen-code": i_qwen,
+  cline: i_cline,
+  "kilo-code": i_kilocode,
+  "roo-code": i_roocode,
+  goose: i_goose,
+  cursor: i_cursor,
+};
+
+/** Logo SVG for a coding tool id (hub-connect client id), or null. */
+export function clientIcon(id: string): string | null {
+  return CLIENT_ICONS[id] ?? null;
+}

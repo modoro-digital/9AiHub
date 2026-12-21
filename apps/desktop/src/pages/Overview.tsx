@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   Cable,
   Check,
   CircleDollarSign,
+  DatabaseZap,
   KeyRound,
   Send,
   Sparkles,
@@ -15,18 +15,21 @@ import {
 import { navigate } from "@/lib/router";
 import { dispatchAction } from "@/lib/actions";
 import { useClients, useProfiles, useProviders, useStats, useStatus } from "@/lib/queries";
-import type { RequestLog } from "@/lib/types";
+import type { Range, RequestLog, SeriesPoint } from "@/lib/types";
 import { clientLabel, fmtCompact, fmtInt, fmtMs, fmtRelative, fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, CardHeader, ErrorState, PageHeader, Segmented, Skeleton, StatusDot } from "@/components/ui/primitives";
-import { SavingsChart, Sparkline } from "@/components/SavingsChart";
 import { ProviderAvatar, StatusCode } from "@/components/common";
+import { KpiCard } from "@/components/overview/KpiCard";
+import { LiveFlow } from "@/components/overview/LiveFlow";
+import { InsightsPanel } from "@/components/overview/InsightsPanel";
+import { SavingsTimeline } from "@/components/overview/SavingsTimeline";
+import { CACHE_COLOR, pctText, RANGE_OPTIONS, rangeLong } from "@/components/overview/shared";
 
 export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog[]> }) {
-  const [range, setRange] = useState<"7d" | "30d">("7d");
+  const [range, setRange] = useState<Range>("today");
+  const stats = useStats(range);
   const today = useStats("today");
-  const series = useStats(range);
-  const week = useStats("7d");
   const providers = useProviders();
   const clients = useClients();
   const status = useStatus();
@@ -37,9 +40,27 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
   const onboardingReady = providers.isSuccess && clients.isSuccess && requests.isSuccess;
   const showOnboarding = onboardingReady && !(hasAccounts && hasClient && hasRequest);
 
-  const s = today.data?.stats;
-  const spark = week.data?.series ?? [];
-  const prev = spark.length >= 2 ? spark[spark.length - 2] : undefined;
+  const s = stats.data?.stats;
+  const timeline: SeriesPoint[] = useMemo(
+    () =>
+      stats.data?.timeline ??
+      (stats.data?.series ?? []).map((p) => ({
+        ts_ms: new Date(`${p.date}T00:00:00`).getTime(),
+        requests: p.requests,
+        errors: 0,
+        input_tokens: 0,
+        output_tokens: 0,
+        cached_tokens: 0,
+        cost_usd: p.cost_usd,
+        saved_tokens: p.saved_tokens,
+        saved_usd: p.saved_usd,
+      })),
+    [stats.data],
+  );
+  const col = (k: keyof SeriesPoint) => timeline.map((p) => p[k] as number);
+  const loading = stats.isLoading;
+  const cached = s?.cached_tokens ?? 0;
+  const inputAll = (s?.input_tokens ?? 0) + cached;
 
   return (
     <>
@@ -47,12 +68,20 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
         title="Overview"
         description="Everything flowing through your local router, at a glance."
         actions={
-          status.data && (
-            <Badge tone="outline" className="h-7 gap-1.5 rounded-lg px-2.5 text-[12px]">
-              <span className="text-faint">Profile</span>
-              <span className="font-mono text-fg">hub/{status.data.default_profile}</span>
-            </Badge>
-          )
+          <>
+            {status.data && (
+              <Badge tone="outline" className="h-7 gap-1.5 rounded-lg px-2.5 text-[12px]">
+                <span className="text-faint">Profile</span>
+                <span className="font-mono text-fg">hub/{status.data.default_profile}</span>
+              </Badge>
+            )}
+            <Segmented
+              label="Overview range"
+              value={range}
+              onChange={setRange}
+              options={RANGE_OPTIONS.filter((o) => o.value !== "90d" && o.value !== "all")}
+            />
+          </>
         }
       />
 
@@ -60,79 +89,122 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
         <Onboarding hasAccounts={hasAccounts} hasClient={hasClient} hasRequest={hasRequest} />
       )}
 
-      {today.isError ? (
-        <ErrorState error={today.error} onRetry={() => today.refetch()} className="mb-5" />
+      {stats.isError ? (
+        <ErrorState error={stats.error} onRetry={() => stats.refetch()} className="mb-3" />
       ) : (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Kpi
-            label="Requests today"
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <KpiCard
+            label="Requests"
             icon={<Activity />}
-            loading={today.isLoading}
+            loading={loading}
             value={s ? fmtInt(s.requests) : ""}
-            sub={s && s.requests ? `${fmtMs(s.avg_latency_ms)} avg · ${s.errors} errors` : "No traffic yet"}
-            delta={prev && s ? pct(s.requests, prev.requests) : undefined}
-            spark={spark.map((p) => p.requests)}
+            sub={
+              s && s.requests
+                ? `${fmtMs(s.p50_latency_ms ?? s.avg_latency_ms)} p50 · ${pctText(s.error_rate ?? s.errors / s.requests)} errors`
+                : "No traffic yet"
+            }
+            spark={col("requests")}
+            color="var(--c-accent)"
+            highlight
           />
-          <Kpi
-            label="Tokens saved by Squeeze"
+          <KpiCard
+            label="Tokens saved"
             icon={<Sparkles />}
-            loading={today.isLoading}
+            loading={loading}
             value={s ? fmtCompact(s.saved_tokens) : ""}
-            sub={s && s.input_tokens ? `${((s.saved_tokens / (s.input_tokens + s.saved_tokens)) * 100).toFixed(1)}% of input` : "Compresses tool output"}
-            spark={spark.map((p) => p.saved_tokens)}
-            sparkColor="var(--c-series-2)"
-            accent
+            unit="tok"
+            sub={s && s.input_tokens ? `Squeeze · ${pctText(s.saved_tokens / (s.input_tokens + s.saved_tokens))} of input` : "Compresses tool output"}
+            spark={col("saved_tokens")}
+            color="var(--c-series-2)"
           />
-          <Kpi
-            label="Saved today"
+          <KpiCard
+            label="Saved"
             icon={<CircleDollarSign />}
-            loading={today.isLoading}
+            loading={loading}
             value={s ? fmtUsd(s.saved_usd) : ""}
-            sub={series.data ? `${fmtUsd(series.data.stats.saved_usd)} last ${range === "7d" ? "7" : "30"} days` : "vs. direct baseline"}
-            spark={spark.map((p) => p.saved_usd)}
-            sparkColor="var(--c-series-2)"
-            valueClass={s && s.saved_usd > 0 ? "text-good" : undefined}
+            tone={s && s.saved_usd > 0 ? "good" : undefined}
+            sub={s && s.cost_usd + s.saved_usd > 0 ? `${pctText(s.saved_usd / (s.cost_usd + s.saved_usd), 0)} below direct pricing` : "vs. a direct baseline"}
+            spark={col("saved_usd")}
+            color="var(--c-good)"
           />
-          <Kpi
-            label="Spent today"
+          <KpiCard
+            label="Spent"
             icon={<Wallet />}
-            loading={today.isLoading}
+            loading={loading}
             value={s ? fmtUsd(s.cost_usd) : ""}
             sub={s ? `${fmtCompact(s.input_tokens)} in · ${fmtCompact(s.output_tokens)} out` : ""}
-            spark={spark.map((p) => p.cost_usd)}
-            sparkColor="var(--c-series-1)"
+            spark={col("cost_usd")}
+            color="var(--c-series-1)"
+          />
+          <KpiCard
+            label="Cached tokens"
+            icon={<DatabaseZap />}
+            loading={loading}
+            value={s ? fmtCompact(cached) : ""}
+            unit="tok"
+            sub={inputAll ? `${pctText(cached / inputAll, 0)} of prompt served from cache` : "Prompt-cache reads + writes"}
+            spark={col("cached_tokens")}
+            color={CACHE_COLOR}
           />
         </div>
       )}
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="flex flex-col overflow-hidden lg:col-span-2">
           <CardHeader
-            title="Savings vs. spend"
-            description="USD per day. Savings = Squeeze + cheaper fallbacks vs. a direct baseline."
+            title={
+              <span className="flex items-center gap-2">
+                Live flow
+                <span className="flex items-center gap-1.5 text-[11.5px] font-normal text-faint">
+                  <StatusDot state="ok" pulse /> last 15 min
+                </span>
+              </span>
+            }
+            description="Your tools on the left, providers on the right. Every request travels through the hub."
             actions={
-              <Segmented
-                label="Chart range"
-                value={range}
-                onChange={setRange}
-                options={[
-                  { value: "7d", label: "7D" },
-                  { value: "30d", label: "30D" },
-                ]}
-              />
+              <div className="hidden items-center gap-3 text-[11.5px] text-faint sm:flex" aria-label="Legend">
+                <LegendDot color="var(--c-accent)" label="OK" />
+                <LegendDot color="var(--c-warn)" label="Fallback" />
+                <LegendDot color="var(--c-bad)" label="Error" />
+              </div>
             }
           />
+          <div className="flex flex-1 items-center px-5 pt-5 pb-5">
+            <LiveFlow />
+          </div>
+        </Card>
+
+        <Card className="flex flex-col overflow-hidden">
+          <CardHeader
+            title="Insights"
+            description={`For ${rangeLong(range)}`}
+            actions={
+              <Button size="sm" variant="ghost" onClick={() => navigate("usage")}>
+                Usage <ArrowRight />
+              </Button>
+            }
+          />
+          <div className="mt-2 flex-1">
+            {stats.isError ? null : <InsightsPanel insights={stats.data?.insights} stats={s} loading={loading} />}
+          </div>
+        </Card>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Savings ledger"
+            description="Squeeze + cheaper fallbacks vs. paying the requested model directly."
+          />
           <div className="flex items-center gap-4 px-5 pt-3 text-[12px] text-muted">
-            <Legend color="var(--c-series-2)" label="Saved" value={series.data ? fmtUsd(series.data.stats.saved_usd) : "–"} />
-            <Legend color="var(--c-series-1)" label="Spent" value={series.data ? fmtUsd(series.data.stats.cost_usd) : "–"} />
+            <Legend color="var(--c-good)" label="Saved" value={s ? fmtUsd(s.saved_usd) : "–"} />
+            <Legend color="var(--c-series-1)" label="Spent" value={s ? fmtUsd(s.cost_usd) : "–"} />
           </div>
           <div className="px-3 pt-2 pb-3">
-            {series.isLoading ? (
-              <Skeleton className="m-2 h-[230px]" />
-            ) : series.isError ? (
-              <ErrorState error={series.error} onRetry={() => series.refetch()} className="m-2" />
+            {loading ? (
+              <Skeleton className="m-2 h-[210px]" />
             ) : (
-              <SavingsChart data={series.data?.series ?? []} />
+              <SavingsTimeline data={timeline} bucket={stats.data?.bucket ?? "day"} height={220} />
             )}
           </div>
         </Card>
@@ -157,37 +229,42 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
               <ErrorState error={providers.error} onRetry={() => providers.refetch()} className="m-3" />
             ) : (
               <ul>
-                {providers.data!.map((p) => {
-                  const total = p.accounts.length;
-                  const ok = p.accounts.filter((a) => a.health.state === "ok").length;
-                  const cd = p.accounts.filter((a) => a.health.state === "cooldown").length;
-                  const stat = today.data?.stats.by_provider.find((b) => b.provider === p.id);
-                  return (
-                    <li key={p.id} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-surface-2/50">
-                      <ProviderAvatar id={p.id} name={p.name} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] text-fg">{p.name}</p>
-                      </div>
-                      <span className="text-[11.5px] text-faint tabular">
-                        {stat ? `${fmtCompact(stat.requests)} req` : ""}
-                      </span>
-                      <span className="flex w-[64px] items-center justify-end gap-1" aria-label={`${ok} of ${total} accounts healthy`}>
-                        {total === 0 ? (
-                          <span className="text-[11.5px] text-faint">No key</span>
-                        ) : (
-                          p.accounts.map((a) => (
+                {[...providers.data!]
+                  .filter((p) => p.accounts.length > 0)
+                  .sort(
+                    (a, b) =>
+                      (s?.by_provider.find((x) => x.provider === b.id)?.requests ?? 0) -
+                      (s?.by_provider.find((x) => x.provider === a.id)?.requests ?? 0),
+                  )
+                  .slice(0, 7)
+                  .map((p) => {
+                    const total = p.accounts.length;
+                    const ok = p.accounts.filter((a) => a.health.state === "ok").length;
+                    const cd = p.accounts.filter((a) => a.health.state === "cooldown").length;
+                    const stat = s?.by_provider.find((b) => b.provider === p.id);
+                    return (
+                      <li key={p.id} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-surface-2/50">
+                        <ProviderAvatar id={p.id} name={p.name} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] text-fg">{p.name}</p>
+                        </div>
+                        <span className="text-[11.5px] text-faint tabular">{stat ? `${fmtCompact(stat.requests)} req` : ""}</span>
+                        <span className="flex w-[64px] items-center justify-end gap-1" aria-label={`${ok} of ${total} accounts healthy`}>
+                          {p.accounts.map((a) => (
                             <span key={a.id} title={`${a.label}: ${a.health.state}`}>
                               <StatusDot
                                 state={a.health.state === "ok" ? "ok" : a.health.state === "cooldown" ? "cooldown" : "disabled"}
                               />
                             </span>
-                          ))
-                        )}
-                      </span>
-                      {cd > 0 && <span className="sr-only">{cd} cooling down</span>}
-                    </li>
-                  );
-                })}
+                          ))}
+                        </span>
+                        {cd > 0 && <span className="sr-only">{cd} cooling down</span>}
+                      </li>
+                    );
+                  })}
+                {providers.data!.every((p) => p.accounts.length === 0) && (
+                  <li className="px-3 py-8 text-center text-[12.5px] text-faint">No provider keys yet.</li>
+                )}
               </ul>
             )}
           </div>
@@ -245,6 +322,15 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
   );
 }
 
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="size-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 0 3px color-mix(in oklab, ${color} 18%, transparent)` }} />
+      {label}
+    </span>
+  );
+}
+
 function HealthSummary({ accounts }: { accounts: string[] }) {
   if (!accounts.length) return null;
   const ok = accounts.filter((s) => s === "ok").length;
@@ -265,11 +351,6 @@ function HealthSummary({ accounts }: { accounts: string[] }) {
   );
 }
 
-function pct(a: number, b: number): number | undefined {
-  if (!b) return undefined;
-  return ((a - b) / b) * 100;
-}
-
 function Legend({ color, label, value }: { color: string; label: string; value: string }) {
   return (
     <span className="flex items-center gap-2">
@@ -277,73 +358,6 @@ function Legend({ color, label, value }: { color: string; label: string; value: 
       {label}
       <span className="font-medium text-fg tabular">{value}</span>
     </span>
-  );
-}
-
-function Kpi({
-  label,
-  icon,
-  value,
-  sub,
-  delta,
-  spark,
-  sparkColor,
-  loading,
-  accent,
-  valueClass,
-}: {
-  label: string;
-  icon: ReactNode;
-  value: string;
-  sub?: string;
-  delta?: number;
-  spark?: number[];
-  sparkColor?: string;
-  loading?: boolean;
-  accent?: boolean;
-  valueClass?: string;
-}) {
-  return (
-    <Card
-      className={cn(
-        "relative overflow-hidden px-4 pt-3.5 pb-4",
-        accent && "bg-[radial-gradient(120%_120%_at_100%_0%,var(--c-accent-soft),transparent_55%)]",
-      )}
-    >
-      <div className="flex items-center gap-2 text-[12.5px] text-muted [&_svg]:size-3.5 [&_svg]:text-faint">
-        {icon}
-        <span className="truncate">{label}</span>
-      </div>
-      {loading ? (
-        <>
-          <Skeleton className="mt-3 h-7 w-24" />
-          <Skeleton className="mt-2 h-3.5 w-32" />
-        </>
-      ) : (
-        <>
-          <div className="mt-2 flex items-end justify-between gap-2">
-            <div className="flex items-baseline gap-2">
-              <span className={cn("text-[26px] leading-none font-semibold tracking-[-0.02em] text-fg tabular", valueClass)}>
-                {value}
-              </span>
-              {delta !== undefined && Number.isFinite(delta) && (
-                <span
-                  className={cn(
-                    "inline-flex items-center text-[11.5px] font-medium tabular",
-                    delta >= 0 ? "text-good" : "text-faint",
-                  )}
-                >
-                  <ArrowUpRight className={cn("size-3", delta < 0 && "rotate-90")} aria-hidden />
-                  {Math.abs(delta).toFixed(0)}%
-                </span>
-              )}
-            </div>
-            {spark && spark.some((v) => v > 0) && <Sparkline values={spark} color={sparkColor} />}
-          </div>
-          {sub && <p className="mt-2 truncate text-[12px] text-faint">{sub}</p>}
-        </>
-      )}
-    </Card>
   );
 }
 

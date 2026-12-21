@@ -5,6 +5,7 @@ import { navigate, useRoute } from "./lib/router";
 import { useHubEvents, useRequests } from "./lib/queries";
 import { OverviewPage } from "./pages/Overview";
 import { LivePage } from "./pages/Live";
+import { UsagePage } from "./pages/Usage";
 import { ProvidersPage } from "./pages/Providers";
 import { ProfilesPage } from "./pages/Profiles";
 import { ConnectPage } from "./pages/Connect";
@@ -58,6 +59,7 @@ export function App() {
         <div key={route} hidden={route === "chat"} className="mx-auto w-full max-w-[1180px] animate-fade-in px-8 py-7">
           {route === "overview" && <OverviewPage requests={requests} />}
           {route === "live" && <LivePage requests={requests} live={live} />}
+          {route === "usage" && <UsagePage />}
           {route === "providers" && <ProvidersPage />}
           {route === "profiles" && <ProfilesPage />}
           {route === "connect" && <ConnectPage />}

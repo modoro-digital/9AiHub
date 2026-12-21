@@ -6,7 +6,7 @@
 //   hub-registry(ModelInfo, Capability)
 //   hub-squeeze (SqueezeConfig)
 
-export type Range = "today" | "7d" | "30d";
+export type Range = "today" | "24h" | "7d" | "30d" | "90d" | "all";
 
 export interface Status {
   version: string;
@@ -79,12 +79,31 @@ export interface Stats {
   saved_usd: number;
   avg_latency_ms: number;
   by_provider: ProviderStat[];
+  // Added with the usage analytics API (missing on older servers).
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  /** cache_read_tokens + cache_write_tokens */
+  cached_tokens?: number;
+  /** Over successful requests; 0 when none. */
+  p50_latency_ms?: number;
+  p95_latency_ms?: number;
+  /** errors / requests (0..1) */
+  error_rate?: number;
+  /** Requests with attempts > 1. */
+  fallbacks?: number;
+  fallback_rate?: number;
 }
 
 export interface StatsResponse {
   range: Range;
   stats: Stats;
+  /** Legacy daily series (days ending today). */
   series: DailyPoint[];
+  since_ms?: number;
+  /** Granularity of `timeline`: hourly for today/24h, daily otherwise. */
+  bucket?: "hour" | "day";
+  timeline?: SeriesPoint[];
+  insights?: Insights;
 }
 
 /** hub-router::AccountHealth */
@@ -235,6 +254,44 @@ export interface ClientInfo {
   mode: "auto" | "manual" | (string & {});
   config_path: string | null;
   instructions: string;
+  /** One-line description (missing on older servers). */
+  description?: string;
+  /** Official setup docs. */
+  docs_url?: string;
+  /** Has model settings that can be mapped to 9AIHub targets. */
+  mappable?: boolean;
+}
+
+/** hub-connect::ModelSlot: a client model setting (e.g. Claude Code's Opus tier). */
+export interface ModelSlot {
+  /** Key for `model_overrides`, e.g. "opus". */
+  key: string;
+  label: string;
+  description: string;
+  /** Where it lives, e.g. "env.ANTHROPIC_DEFAULT_OPUS_MODEL". */
+  setting: string;
+  /** Used when unset (null: the tool decides). */
+  default: string | null;
+  /** Value currently in the tool's config. */
+  value: string | null;
+  /** Set by 9AIHub (restored on disconnect). */
+  managed: boolean;
+}
+
+/** GET /api/clients/{id} (hub-connect::ClientDetails) */
+export interface ClientDetails extends ClientInfo {
+  /** "anthropic" | "openai" */
+  protocol: "anthropic" | "openai" | (string & {});
+  /** URL the tool is pointed at. */
+  endpoint: string;
+  slots: ModelSlot[];
+  /** Overrides 9AIHub currently applies (slot key → model). */
+  model_overrides: Record<string, string>;
+}
+
+/** Body of POST /api/clients/{id}/connect and /preview */
+export interface ConnectOptions {
+  model_overrides?: Record<string, string>;
 }
 
 /** hub-connect::ConnectReport */
@@ -266,4 +323,116 @@ export interface Connection {
   api_key: string;
   /** Admin token for the dashboard (`/api/*`). Never shown or written into tool configs. */
   admin_token: string;
+}
+
+/* ---------------- Usage analytics (docs/admin-api.md#usage-analytics) ---------------- */
+
+/** hub-store::SeriesPoint */
+export interface SeriesPoint {
+  /** Bucket start (unix ms). */
+  ts_ms: number;
+  requests: number;
+  errors: number;
+  input_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  cost_usd: number;
+  saved_tokens: number;
+  saved_usd: number;
+}
+
+/** hub-store::Insight */
+export interface Insight {
+  key: string;
+  provider?: string;
+  requests: number;
+  /** Share of all requests in range (0..1). */
+  share: number;
+  p50_ms?: number;
+  saved_tokens: number;
+  saved_usd: number;
+}
+
+/** hub-store::Insights */
+export interface Insights {
+  fastest_provider: Insight | null;
+  most_used_provider: Insight | null;
+  most_used_model: Insight | null;
+  most_used_client: Insight | null;
+  biggest_saver: Insight | null;
+}
+
+export type Dimension = "provider" | "model" | "client" | "profile";
+
+/** hub-store::BreakdownRow */
+export interface BreakdownRow {
+  key: string;
+  /** by=model only */
+  provider?: string;
+  requests: number;
+  errors: number;
+  fallbacks: number;
+  input: number;
+  output: number;
+  cached: number;
+  cost_usd: number;
+  saved_tokens: number;
+  saved_usd: number;
+  p50_ms: number | null;
+}
+
+export interface BreakdownResponse {
+  range: Range;
+  by: Dimension;
+  rows: BreakdownRow[];
+}
+
+export interface TopoNode {
+  /** `client:<id>`, `hub` or `provider:<id>` */
+  id: string;
+  kind: "client" | "hub" | "provider";
+  key: string;
+  requests: number;
+  errors: number;
+  fallbacks: number;
+  tokens: number;
+  last_seen_ms: number;
+  models?: { model: string; requests: number }[];
+}
+
+export interface TopoEdge {
+  source: string;
+  target: string;
+  requests: number;
+  errors: number;
+  fallbacks: number;
+  tokens: number;
+  last_seen_ms: number;
+}
+
+/** GET /api/topology */
+export interface Topology {
+  window: string;
+  window_s: number;
+  since_ms: number;
+  generated_ms: number;
+  nodes: TopoNode[];
+  edges: TopoEdge[];
+}
+
+/** `event: flow` on /api/events */
+export interface FlowEvent {
+  id: string;
+  ts_ms: number;
+  client: string;
+  requested_model: string;
+  provider: string | null;
+  model: string | null;
+  status: number;
+  ok: boolean;
+  fallback: boolean;
+  attempts: number;
+  latency_ms: number;
+  tokens: number;
+  cost_usd: number;
 }

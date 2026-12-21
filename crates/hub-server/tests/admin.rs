@@ -331,10 +331,46 @@ async fn models_and_clients() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        ids,
-        vec!["claude-code", "codex", "opencode", "cline", "cursor"]
-    );
+    assert_eq!(ids, hub_connect::SUPPORTED.to_vec());
+    assert!(clients[0]["description"].as_str().unwrap().len() > 10);
+    assert_eq!(clients[0]["mappable"], true);
+
+    // Details: model slots for Claude Code (read-only; nothing is written).
+    let r = hub.get("/api/clients/claude-code").await;
+    assert_eq!(r.status(), 200);
+    let d: Value = r.json().await.unwrap();
+    assert_eq!(d["id"], "claude-code");
+    assert_eq!(d["protocol"], "anthropic");
+    let slots: Vec<&str> = d["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(slots, vec!["opus", "sonnet", "haiku", "subagent", "model"]);
+    assert_eq!(hub.get("/api/clients/nope").await.status(), 404);
+
+    // Preview renders the mapping without touching any file.
+    let r = hub
+        .post(
+            "/api/clients/claude-code/preview",
+            json!({"model_overrides": {"opus": "hub/best"}}),
+        )
+        .await;
+    assert_eq!(r.status(), 200);
+    let v: Value = r.json().await.unwrap();
+    assert!(v["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("\"ANTHROPIC_DEFAULT_OPUS_MODEL\": \"hub/best\""));
+    // Unknown slot: 400 before any file is read or written.
+    let r = hub
+        .post(
+            "/api/clients/claude-code/connect",
+            json!({"model_overrides": {"gpt": "hub/best"}}),
+        )
+        .await;
+    assert_eq!(r.status(), 400);
     // Manual clients answer 409 with instructions (no file is touched).
     let r = hub.post("/api/clients/cursor/connect", json!({})).await;
     assert_eq!(r.status(), 409);

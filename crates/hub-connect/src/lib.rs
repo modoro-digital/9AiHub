@@ -2,6 +2,9 @@
 //!
 //! CONTRACT: [`Env`], [`HubEndpoint`], [`ClientInfo`], [`ConnectReport`],
 //! [`clients`], [`connect`], [`disconnect`], [`SUPPORTED`].
+//! Additive: [`ConnectOptions`] + [`connect_with`] (per-client model
+//! mapping), [`client_details`] / [`ClientDetails`] / [`ModelSlot`],
+//! [`preview_instructions`].
 //!
 //! Safety model (see `.10x/decisions/senior-engineer/9aihub-mvp.md`):
 //! * the first time we modify a file it is copied to `<file>.9aihub.bak`;
@@ -18,6 +21,7 @@ mod fsutil;
 mod ojson;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +30,9 @@ pub enum ConnectError {
     UnknownClient(String),
     #[error("{0} must be configured manually: {1}")]
     Manual(String, String),
+    /// Bad [`ConnectOptions`] (unknown model setting, malformed model id).
+    #[error("{0}")]
+    Invalid(String),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("cannot parse {path}: {message}")]
@@ -35,7 +42,22 @@ pub enum ConnectError {
 pub type Result<T> = std::result::Result<T, ConnectError>;
 
 /// Client ids, in display order.
-pub const SUPPORTED: &[&str] = &["claude-code", "codex", "opencode", "cline", "cursor"];
+pub const SUPPORTED: &[&str] = &[
+    "claude-code",
+    "codex",
+    "opencode",
+    "qwen-code",
+    "droid",
+    "cline",
+    "kilo-code",
+    "roo-code",
+    "continue",
+    "zed",
+    "crush",
+    "goose",
+    "aider",
+    "cursor",
+];
 
 /// Injectable environment (home dir, PATH) so tests never touch the real home.
 #[derive(Debug, Clone)]
@@ -98,6 +120,59 @@ pub struct ClientInfo {
     pub config_path: Option<String>,
     /// Copy-paste setup instructions (always present; used for manual clients).
     pub instructions: String,
+    /// One-line description of the tool.
+    #[serde(default)]
+    pub description: String,
+    /// Official docs for the settings 9AIHub writes or shows.
+    #[serde(default)]
+    pub docs_url: String,
+    /// The tool has model settings that can be mapped to 9AIHub targets
+    /// (see [`ClientDetails::slots`]).
+    #[serde(default)]
+    pub mappable: bool,
+}
+
+/// A model setting of a client (e.g. Claude Code's Opus tier) that can be
+/// pointed at any 9AIHub target (`hub/best`, `zai/glm-5.4`, ...).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelSlot {
+    /// Key for [`ConnectOptions::model_overrides`], e.g. `opus`.
+    pub key: String,
+    pub label: String,
+    pub description: String,
+    /// Where it lives in the client's config, e.g. `env.ANTHROPIC_DEFAULT_OPUS_MODEL`.
+    pub setting: String,
+    /// Model used when no override is given (`None`: the client decides).
+    pub default: Option<String>,
+    /// Value currently in the client's config, if any.
+    pub value: Option<String>,
+    /// 9AIHub set this value (it is recorded in the sidecar and restored on
+    /// disconnect).
+    pub managed: bool,
+}
+
+/// [`ClientInfo`] plus model mapping details, for one client.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClientDetails {
+    #[serde(flatten)]
+    pub info: ClientInfo,
+    /// `anthropic` (Messages API at the hub root) or `openai` (`/v1`).
+    pub protocol: String,
+    /// The URL the tool is pointed at.
+    pub endpoint: String,
+    pub slots: Vec<ModelSlot>,
+    /// Overrides 9AIHub currently applies (slot key -> model).
+    pub model_overrides: BTreeMap<String, String>,
+}
+
+/// Options for [`connect_with`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConnectOptions {
+    /// Slot key ([`ModelSlot::key`]) -> 9AIHub model id. Empty values are
+    /// ignored. A re-connect applies exactly this set: overrides set by an
+    /// earlier connect and missing now are undone (previous value restored).
+    #[serde(default)]
+    pub model_overrides: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -115,8 +190,34 @@ pub fn clients(env: &Env, hub: &HubEndpoint) -> Vec<ClientInfo> {
         .collect()
 }
 
+/// Connect with default models (no overrides). Same as [`connect_with`] with
+/// [`ConnectOptions::default`].
 pub fn connect(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ConnectReport> {
-    clients_impl::connect(env, client, hub)
+    clients_impl::connect(env, client, hub, &ConnectOptions::default())
+}
+
+/// Connect, mapping the client's model settings per `opts`.
+pub fn connect_with(
+    env: &Env,
+    client: &str,
+    hub: &HubEndpoint,
+    opts: &ConnectOptions,
+) -> Result<ConnectReport> {
+    clients_impl::connect(env, client, hub, opts)
+}
+
+/// One client with its model settings and current values.
+pub fn client_details(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ClientDetails> {
+    clients_impl::details(env, client, hub)
+}
+
+/// Copy-paste instructions with `opts` applied; nothing is written.
+pub fn preview_instructions(
+    client: &str,
+    hub: &HubEndpoint,
+    opts: &ConnectOptions,
+) -> Result<String> {
+    clients_impl::preview(client, hub, opts)
 }
 
 pub fn disconnect(env: &Env, client: &str) -> Result<ConnectReport> {

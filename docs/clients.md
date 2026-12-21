@@ -2,17 +2,38 @@
 
 `crates/hub-connect` knows where each supported tool keeps its settings. For **auto** clients,
 `9aihub connect <client>` edits the config file for you; for **manual** clients it prints the exact
-values to paste. The desktop app's **Connect** page does the same with one click.
+values to paste. The desktop app's **Connect tools** page does the same with one click, and lets
+you map each tool's model settings to any 9AIHub target.
 
 ```bash
-9aihub clients                 # detected / connected / auto or manual, per client
-9aihub connect <client>        # claude-code | opencode | codex | cline | cursor
+9aihub clients                                  # detected / connected / auto or manual, per client
+9aihub connect <client>                         # see the table below for ids
+9aihub connect claude-code --map opus=hub/best --map haiku=hub/cheap
 9aihub disconnect <client>
 ```
 
 Throughout this page, `<base>` is `http://127.0.0.1:31391`, `<key>` is your local `sk-hub-…` proxy
 key (`9aihub key --show`; never use the `sk-hub-admin-…` admin token in a tool), and `<model>` is the default model handed to clients, `hub/balanced` unless
 you changed `default_profile`.
+
+| Client | id | Setup | Model mapping (`--map` keys) | Detected by |
+|---|---|---|---|---|
+| Claude Code | `claude-code` | auto | `opus`, `sonnet`, `haiku`, `subagent`, `model` | `~/.claude`, `~/.claude.json`, `claude` |
+| Codex CLI | `codex` | manual (auto in v0.2) | – | `~/.codex`, `codex` |
+| OpenCode | `opencode` | auto | `model`, `small_model` | `~/.config/opencode`, `~/.local/share/opencode`, `opencode` |
+| Qwen Code | `qwen-code` | auto | `model` | `~/.qwen`, `qwen` |
+| Factory Droid | `droid` | auto | `primary`, `fast`, `strong` | `~/.factory`, `droid` |
+| Cline | `cline` | manual | – | `~/.cline`, extension `saoudrizwan.claude-dev` |
+| Kilo Code | `kilo-code` | manual | – | extension `kilocode.kilo-code`, `kilo` |
+| Roo Code | `roo-code` | manual | – | extension `rooveterinaryinc.roo-cline` |
+| Continue | `continue` | manual | – | `~/.continue`, extension `continue.continue` |
+| Zed | `zed` | manual | – | `~/.config/zed`, `zed` / `zeditor` |
+| Crush | `crush` | manual | – | `~/.config/crush`, `crush` |
+| Goose | `goose` | manual | – | `~/.config/goose`, `goose` |
+| Aider | `aider` | manual | – | `~/.aider.conf.yml`, `aider` |
+| Cursor | `cursor` | not supported | – | `~/.cursor`, `cursor` |
+
+Extensions are looked up in `~/.vscode/extensions` and `~/.cursor/extensions`.
 
 ## How `connect` keeps your config safe
 
@@ -23,6 +44,18 @@ you changed `default_profile`.
   values, without clobbering edits you made in the meantime.
 - A file that doesn't parse is **never** overwritten; you get an error instead.
 - Running `connect` twice is a no-op.
+- Model mappings are recorded the same way. Each `connect` applies exactly the mapping you pass:
+  an override from an earlier connect that is missing now is undone (its previous value restored),
+  and `disconnect` restores everything.
+
+## Model mapping
+
+Without mappings, tools send their own model names and the router resolves them (`model_map`, the
+registry, or the default profile). A mapping writes the tool's own model setting so it asks 9AIHub
+for the target you picked: a routing profile (`hub/best`, `hub/cheap`, …) or a concrete
+`provider/model` (`zai/glm-4.6`, `openai/gpt-5`, …). In the desktop app, open a tool on the
+Connect page; each row is one setting, the **Test** panel sends a tiny request per mapped model
+through the proxy, and **Manual config** shows the exact file content for the current mapping.
 
 ## Claude Code (auto)
 
@@ -41,9 +74,22 @@ you changed `default_profile`.
 - `ANTHROPIC_AUTH_TOKEN` is sent as `Authorization: Bearer`. It takes precedence over a saved
   claude.ai login for requests, so traffic goes through 9AIHub using **your provider API keys**,
   never your subscription.
-- 9AIHub deliberately does **not** set `ANTHROPIC_MODEL`. Claude Code keeps sending its own
+- Without mappings, 9AIHub does **not** set any model variable. Claude Code keeps sending its own
   `claude-*` model names; the router resolves them (via `model_map`, the registry, or the default
-  profile). Use `model_map` to send them anywhere you like.
+  profile).
+- Model mapping sets these documented variables in the same `env` block
+  ([model configuration](https://code.claude.com/docs/en/model-config)):
+
+  | `--map` key | Variable | Effect |
+  |---|---|---|
+  | `opus` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | what the `opus` alias (and plan mode) uses |
+  | `sonnet` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | what the `sonnet` alias uses |
+  | `haiku` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | what the `haiku` alias and background tasks use |
+  | `subagent` | `CLAUDE_CODE_SUBAGENT_MODEL` | model for subagents |
+  | `model` | `ANTHROPIC_MODEL` | model sessions start on |
+
+  Claude Code may say it doesn't recognize a non-Claude model id and assume a context window; see
+  [Correct the window for a gateway or custom model ID](https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id).
 - After connecting, restart running `claude` sessions; `/status` should show the 9AIHub base URL.
 - If `env.ANTHROPIC_API_KEY` is also set in that file, Claude Code may warn about two credentials.
   Remove it if requests fail with 401.
@@ -70,6 +116,10 @@ Source: [Claude Code LLM gateway docs](https://code.claude.com/docs/en/llm-gatew
 
 9AIHub writes OpenCode's V1 provider shape, which V2 still reads. Add more entries under `models`
 (any `hub/*` profile or `provider/model`) to pick them in OpenCode's model list.
+
+Model mapping: `model` replaces the default model and `small_model` sets OpenCode's model for
+lightweight tasks such as titles ([config](https://opencode.ai/v1/docs/config)); both are added to
+the provider's `models`.
 
 Sources: [OpenCode providers](https://opencode.ai/v1/docs/providers),
 [V1 → V2 migration](https://opencode.ai/docs/migrate-v1)
@@ -128,6 +178,152 @@ Use **Cline**, **OpenCode** or **Claude Code** instead: they call 9AIHub directl
 
 Source: [Cursor forum: custom OpenAI-compatible API](https://forum.cursor.com/t/how-to-use-a-custom-openai-compatible-api-in-cursor-setup-limits-and-tips/171497)
 
+## Qwen Code (auto)
+
+**File:** `~/.qwen/settings.json`
+
+```json
+{
+  "security": { "auth": { "selectedType": "openai" } },
+  "env": { "NINEAIHUB_PROXY_KEY": "sk-hub-…" },
+  "modelProviders": {
+    "openai": [
+      {
+        "id": "hub/balanced",
+        "name": "9AIHub hub/balanced",
+        "baseUrl": "http://127.0.0.1:31391/v1",
+        "envKey": "NINEAIHUB_PROXY_KEY"
+      }
+    ]
+  },
+  "model": { "name": "hub/balanced" }
+}
+```
+
+Your other `modelProviders` entries are kept; 9AIHub adds or replaces only its own entry (matched by
+`id`) and restores `selectedType` and `model.name` on disconnect. The key lives in the settings
+`env` block, Qwen Code's lowest-priority key source. Map `model` to choose the default.
+
+Sources: [Model providers](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/),
+[Authentication](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/)
+
+## Factory Droid (auto)
+
+**File:** `~/.factory/settings.json`, array `customModels`
+
+```json
+{
+  "customModels": [
+    {
+      "id": "9aihub-primary",
+      "model": "hub/balanced",
+      "displayName": "9AIHub · hub/balanced",
+      "provider": "anthropic",
+      "baseUrl": "http://127.0.0.1:31391",
+      "apiKey": "sk-hub-…"
+    }
+  ]
+}
+```
+
+`primary` is always added (default model); map `fast` and `strong` to add two more entries. Pick
+them with `/model` in droid. Entries you added yourself are untouched.
+
+Source: [Custom models (BYOK)](https://docs.factory.ai/model-independence/byok)
+
+## Kilo Code (manual)
+
+Settings → Providers → Custom provider: Provider ID `9aihub`, Provider API **OpenAI Compatible**,
+Base URL `<base>/v1`, API key `<key>`, model `<model>` (add any `hub/*` profile or
+`provider/model`). Source: [Kilo Code: OpenAI compatible](https://kilo.ai/docs/providers/openai-compatible)
+
+## Roo Code (manual)
+
+Settings (gear) → API Provider **OpenAI Compatible**, Base URL `<base>/v1`, API Key `<key>`, Model
+`<model>`. Source: [Roo Code: OpenAI compatible](https://docs.roocode.com/providers/openai-compatible)
+
+## Continue (manual)
+
+`~/.continue/config.yaml` (add only the `models` entry if the file exists):
+
+```yaml
+name: 9AIHub
+version: 1.0.0
+schema: v1
+models:
+  - name: 9AIHub hub/balanced
+    provider: openai
+    model: hub/balanced
+    apiBase: http://127.0.0.1:31391/v1
+    apiKey: sk-hub-…
+    roles:
+      - chat
+      - edit
+      - apply
+```
+
+9AIHub reads (never writes) this file to report Continue as connected.
+Source: [Continue: OpenAI provider](https://docs.continue.dev/customize/model-providers/top-level/openai)
+
+## Zed (manual)
+
+In Zed's `settings.json`:
+
+```json
+"language_models": {
+  "openai_compatible": {
+    "9AIHub": {
+      "api_url": "http://127.0.0.1:31391/v1",
+      "available_models": [
+        { "name": "hub/balanced", "display_name": "9AIHub hub/balanced", "max_tokens": 128000 }
+      ]
+    }
+  }
+}
+```
+
+Then paste `<key>` for the 9AIHub provider in the Agent Panel settings (Zed keeps keys in the system
+keychain). Zed's settings file allows comments, so 9AIHub doesn't edit it.
+Source: [Zed: use API access](https://zed.dev/docs/ai/use-api-access)
+
+## Crush (manual)
+
+`~/.config/crush/crushrc`:
+
+```bash
+provider add 9aihub --type completions --base-url "http://127.0.0.1:31391/v1" --api-key "sk-hub-…"
+model add 9aihub/hub/balanced --name "9AIHub hub/balanced" --context-window 128000 --default-max-tokens 8192
+```
+
+Then pick the model with ctrl+l. Source: [Crush README: custom providers](https://github.com/charmbracelet/crush#custom-providers)
+
+## Goose (manual)
+
+`goose configure` → Configure Providers → **OpenAI**: `OPENAI_API_KEY` = `<key>`, `OPENAI_HOST` =
+`<base>`, base path `v1/chat/completions` (the default), model `<model>`. Or set
+`GOOSE_PROVIDER=openai GOOSE_MODEL=<model> OPENAI_HOST=<base> OPENAI_API_KEY=<key>`.
+Source: [Goose providers](https://block.github.io/goose/docs/getting-started/providers)
+
+## Aider (manual)
+
+`~/.aider.conf.yml` (or a repo's `.aider.conf.yml`):
+
+```yaml
+openai-api-base: http://127.0.0.1:31391/v1
+openai-api-key: sk-hub-…
+model: openai/hub/balanced
+```
+
+The `openai/` prefix tells aider the endpoint is OpenAI-compatible.
+Sources: [OpenAI compatible APIs](https://aider.chat/docs/llms/openai-compat.html),
+[.aider.conf.yml](https://aider.chat/docs/config/aider_conf.html)
+
+## Not supported
+
+- **Gemini CLI** only speaks Google's Gemini API; 9AIHub serves OpenAI Chat Completions and
+  Anthropic Messages, so there is nothing to point it at.
+- **Amp** documents no setting for a custom model endpoint.
+
 ## Any other tool
 
 If it speaks OpenAI Chat Completions or Anthropic Messages, it works:
@@ -141,8 +337,7 @@ If it speaks OpenAI Chat Completions or Anthropic Messages, it works:
 
 ## Detection
 
-`9aihub clients` reports a tool as *detected* when its config directory or binary exists:
-`~/.claude`/`~/.claude.json`/`claude` on `PATH`; `~/.codex`/`codex`; `~/.config/opencode`/`opencode`;
-the Cline extension (`saoudrizwan.claude-dev`) in `~/.vscode/extensions` or `~/.cursor/extensions`;
-`~/.cursor`/`cursor`. *Connected* is only reported for auto clients, by checking that their config
-points at this hub.
+A tool is *detected* when one of the paths or binaries in the table above exists. *Connected* means
+the auto client's config points at this hub, or, for Continue, Zed, Crush, Goose and Aider, that
+their config file mentions this hub's address (read-only check). Cline, Kilo Code, Roo Code and
+Cursor keep settings in app storage that 9AIHub doesn't read, so they never show as connected.

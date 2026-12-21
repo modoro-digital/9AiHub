@@ -20,9 +20,16 @@ pub enum J {
 }
 
 impl J {
+    /// Look up `key` in an object. On an array, `key` may be a selector
+    /// `[field=value]` (see [`selector`]) that matches the first object
+    /// element whose string `field` equals `value`.
     pub fn get(&self, key: &str) -> Option<&J> {
         match self {
             J::Obj(m) => m.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            J::Arr(a) => {
+                let (f, v) = selector(key)?;
+                a.iter().find(|e| e.matches(f, v))
+            }
             _ => None,
         }
     }
@@ -30,12 +37,17 @@ impl J {
     pub fn get_mut(&mut self, key: &str) -> Option<&mut J> {
         match self {
             J::Obj(m) => m.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
+            J::Arr(a) => {
+                let (f, v) = selector(key)?;
+                a.iter_mut().find(|e| e.matches(f, v))
+            }
             _ => None,
         }
     }
 
-    /// Insert or replace (in place, keeping position). Returns false if `self`
-    /// is not an object.
+    /// Insert or replace (in place, keeping position). On an array with a
+    /// selector key, replaces the matching element or appends. Returns false
+    /// if `self` is neither (or the key is not a selector for an array).
     pub fn insert(&mut self, key: &str, value: J) -> bool {
         match self {
             J::Obj(m) => {
@@ -43,6 +55,16 @@ impl J {
                     slot.1 = value;
                 } else {
                     m.push((key.to_string(), value));
+                }
+                true
+            }
+            J::Arr(a) => {
+                let Some((f, v)) = selector(key) else {
+                    return false;
+                };
+                match a.iter_mut().find(|e| e.matches(f, v)) {
+                    Some(slot) => *slot = value,
+                    None => a.push(value),
                 }
                 true
             }
@@ -56,8 +78,21 @@ impl J {
                 let idx = m.iter().position(|(k, _)| k == key)?;
                 Some(m.remove(idx).1)
             }
+            J::Arr(a) => {
+                let (f, v) = selector(key)?;
+                let idx = a.iter().position(|e| e.matches(f, v))?;
+                Some(a.remove(idx))
+            }
             _ => None,
         }
+    }
+
+    fn matches(&self, field: &str, value: &str) -> bool {
+        self.get(field).and_then(J::as_str) == Some(value)
+    }
+
+    pub fn is_arr(&self) -> bool {
+        matches!(self, J::Arr(_))
     }
 
     pub fn as_str(&self) -> Option<&str> {
@@ -70,6 +105,16 @@ impl J {
     pub fn is_obj(&self) -> bool {
         matches!(self, J::Obj(_))
     }
+}
+
+/// Parse an array-element selector `[field=value]`.
+pub fn selector(key: &str) -> Option<(&str, &str)> {
+    key.strip_prefix('[')?.strip_suffix(']')?.split_once('=')
+}
+
+/// Build a selector key for [`J::get`] and friends.
+pub fn select(field: &str, value: &str) -> String {
+    format!("[{field}={value}]")
 }
 
 impl From<&serde_json::Value> for J {
@@ -180,5 +225,26 @@ mod tests {
         let text = r#"{"zeta":1,"alpha":{"y":true,"b":[1,2.5,"x",null]}}"#;
         let j: J = serde_json::from_str(text).unwrap();
         assert_eq!(serde_json::to_string(&j).unwrap(), text);
+    }
+
+    #[test]
+    fn array_selectors() {
+        let mut j: J = serde_json::from_str(r#"[{"id":"a","v":1},{"id":"b","v":2}]"#).unwrap();
+        assert_eq!(
+            j.get("[id=b]").and_then(|e| e.get("v")),
+            Some(&J::Num(2.into()))
+        );
+        assert!(j.get("id").is_none());
+        assert!(j.insert("[id=c]", serde_json::from_str(r#"{"id":"c"}"#).unwrap()));
+        assert!(j.insert(
+            "[id=a]",
+            serde_json::from_str(r#"{"id":"a","v":9}"#).unwrap()
+        ));
+        assert!(j.remove("[id=b]").is_some());
+        assert_eq!(
+            serde_json::to_string(&j).unwrap(),
+            r#"[{"id":"a","v":9},{"id":"c"}]"#
+        );
+        assert!(!j.insert("plain", J::Null));
     }
 }

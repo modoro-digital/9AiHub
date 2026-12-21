@@ -1,6 +1,6 @@
 //! SQLite usage ledger and account table.
 
-use crate::{Account, DailyPoint, ProviderStat, RequestLog, Result, Stats, Store, StoreError};
+use crate::{Account, DailyPoint, RequestLog, Result, Stats, Store, StoreError};
 use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan};
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 /// Schema migrations; index `i` brings the schema to `user_version = i + 1`.
 /// Never edit an entry once released: append a new one.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     // v1: request ledger + accounts.
     r#"
     CREATE TABLE IF NOT EXISTS requests (
@@ -54,6 +54,104 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX IF NOT EXISTS idx_accounts_provider ON accounts(provider);
     "#,
+    // v2: analytics. An hourly rollup kept in sync by triggers (so range
+    // totals, breakdowns and series read a few hundred rows instead of the
+    // whole ledger), plus partial indexes over successful requests that let
+    // latency percentiles walk an index in latency order.
+    // NULL dimension values are stored as '' in the rollup (primary keys
+    // treat NULLs as distinct).
+    r#"
+    CREATE TABLE IF NOT EXISTS usage_hourly (
+        hour_ms            INTEGER NOT NULL,
+        day                TEXT NOT NULL,
+        provider           TEXT NOT NULL,
+        model              TEXT NOT NULL,
+        client             TEXT NOT NULL,
+        profile            TEXT NOT NULL,
+        requests           INTEGER NOT NULL DEFAULT 0,
+        errors             INTEGER NOT NULL DEFAULT 0,
+        fallbacks          INTEGER NOT NULL DEFAULT 0,
+        input_tokens       INTEGER NOT NULL DEFAULT 0,
+        output_tokens      INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+        cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd           REAL NOT NULL DEFAULT 0,
+        saved_tokens       INTEGER NOT NULL DEFAULT 0,
+        saved_usd          REAL NOT NULL DEFAULT 0,
+        latency_sum        INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (hour_ms, day, provider, model, client, profile)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_usage_hourly_day ON usage_hourly(day);
+
+    INSERT INTO usage_hourly
+    SELECT (ts_ms / 3600000) * 3600000, day,
+           COALESCE(provider, ''), COALESCE(model, ''), COALESCE(client, ''), COALESCE(profile, ''),
+           COUNT(*),
+           SUM(CASE WHEN status >= 400 OR error IS NOT NULL THEN 1 ELSE 0 END),
+           SUM(CASE WHEN attempts > 1 THEN 1 ELSE 0 END),
+           SUM(input_tokens), SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens),
+           SUM(cost_usd), SUM(squeeze_saved_tokens), SUM(saved_usd), SUM(latency_ms)
+    FROM requests
+    GROUP BY 1, 2, 3, 4, 5, 6;
+
+    CREATE TRIGGER IF NOT EXISTS requests_rollup_insert AFTER INSERT ON requests BEGIN
+        INSERT INTO usage_hourly VALUES (
+            (NEW.ts_ms / 3600000) * 3600000, NEW.day,
+            COALESCE(NEW.provider, ''), COALESCE(NEW.model, ''),
+            COALESCE(NEW.client, ''), COALESCE(NEW.profile, ''),
+            1,
+            CASE WHEN NEW.status >= 400 OR NEW.error IS NOT NULL THEN 1 ELSE 0 END,
+            CASE WHEN NEW.attempts > 1 THEN 1 ELSE 0 END,
+            NEW.input_tokens, NEW.output_tokens, NEW.cache_read_tokens, NEW.cache_write_tokens,
+            NEW.cost_usd, NEW.squeeze_saved_tokens, NEW.saved_usd, NEW.latency_ms)
+        ON CONFLICT (hour_ms, day, provider, model, client, profile) DO UPDATE SET
+            requests = requests + excluded.requests,
+            errors = errors + excluded.errors,
+            fallbacks = fallbacks + excluded.fallbacks,
+            input_tokens = input_tokens + excluded.input_tokens,
+            output_tokens = output_tokens + excluded.output_tokens,
+            cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
+            cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
+            cost_usd = cost_usd + excluded.cost_usd,
+            saved_tokens = saved_tokens + excluded.saved_tokens,
+            saved_usd = saved_usd + excluded.saved_usd,
+            latency_sum = latency_sum + excluded.latency_sum;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS requests_rollup_delete AFTER DELETE ON requests BEGIN
+        UPDATE usage_hourly SET
+            requests = requests - 1,
+            errors = errors - (CASE WHEN OLD.status >= 400 OR OLD.error IS NOT NULL THEN 1 ELSE 0 END),
+            fallbacks = fallbacks - (CASE WHEN OLD.attempts > 1 THEN 1 ELSE 0 END),
+            input_tokens = input_tokens - OLD.input_tokens,
+            output_tokens = output_tokens - OLD.output_tokens,
+            cache_read_tokens = cache_read_tokens - OLD.cache_read_tokens,
+            cache_write_tokens = cache_write_tokens - OLD.cache_write_tokens,
+            cost_usd = cost_usd - OLD.cost_usd,
+            saved_tokens = saved_tokens - OLD.squeeze_saved_tokens,
+            saved_usd = saved_usd - OLD.saved_usd,
+            latency_sum = latency_sum - OLD.latency_ms
+        WHERE hour_ms = (OLD.ts_ms / 3600000) * 3600000 AND day = OLD.day
+          AND provider = COALESCE(OLD.provider, '') AND model = COALESCE(OLD.model, '')
+          AND client = COALESCE(OLD.client, '') AND profile = COALESCE(OLD.profile, '');
+        DELETE FROM usage_hourly
+        WHERE hour_ms = (OLD.ts_ms / 3600000) * 3600000 AND day = OLD.day
+          AND provider = COALESCE(OLD.provider, '') AND model = COALESCE(OLD.model, '')
+          AND client = COALESCE(OLD.client, '') AND profile = COALESCE(OLD.profile, '')
+          AND requests <= 0;
+    END;
+
+    CREATE INDEX IF NOT EXISTS idx_requests_ok_latency
+        ON requests(latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_requests_ok_provider
+        ON requests(provider, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_requests_ok_model
+        ON requests(provider, model, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_requests_ok_client
+        ON requests(client, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_requests_ok_profile
+        ON requests(profile, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
+    "#,
 ];
 
 /// Today in the system time zone.
@@ -90,7 +188,7 @@ fn to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
-fn to_u64(v: i64) -> u64 {
+pub(crate) fn to_u64(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
@@ -134,7 +232,45 @@ fn row_to_account(r: &Row<'_>) -> rusqlite::Result<Account> {
     })
 }
 
-const ERROR_COND: &str = "(status >= 400 OR error IS NOT NULL)";
+fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
+    conn.prepare_cached(
+        "INSERT OR REPLACE INTO requests (
+            id, ts_ms, day, client_format, client, requested_model, provider, model,
+            account_id, profile, tier, status, stream, latency_ms, ttft_ms,
+            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+    )?
+    .execute(params![
+        log.id,
+        log.ts_ms,
+        local_day(log.ts_ms),
+        log.client_format,
+        log.client,
+        log.requested_model,
+        log.provider,
+        log.model,
+        log.account_id,
+        log.profile,
+        log.tier,
+        i64::from(log.status),
+        i64::from(log.stream),
+        to_i64(log.latency_ms),
+        log.ttft_ms.map(to_i64),
+        to_i64(log.input_tokens),
+        to_i64(log.output_tokens),
+        to_i64(log.cache_read_tokens),
+        to_i64(log.cache_write_tokens),
+        log.cost_usd,
+        to_i64(log.squeeze_saved_tokens),
+        log.saved_usd,
+        i64::from(log.attempts),
+        log.route_reason,
+        log.error,
+    ])?;
+    Ok(())
+}
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
@@ -154,6 +290,9 @@ impl Store {
     fn init(mut conn: Connection) -> Result<Self> {
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        // `INSERT OR REPLACE` must fire the rollup's delete trigger for the
+        // replaced row, or usage_hourly would count it twice.
+        conn.pragma_update(None, "recursive_triggers", "ON")?;
         migrate(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -162,43 +301,7 @@ impl Store {
 
     pub fn insert_request(&self, log: &RequestLog) -> Result<()> {
         let conn = self.conn.lock();
-        conn.execute(
-            "INSERT OR REPLACE INTO requests (
-                id, ts_ms, day, client_format, client, requested_model, provider, model,
-                account_id, profile, tier, status, stream, latency_ms, ttft_ms,
-                input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                      ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
-            params![
-                log.id,
-                log.ts_ms,
-                local_day(log.ts_ms),
-                log.client_format,
-                log.client,
-                log.requested_model,
-                log.provider,
-                log.model,
-                log.account_id,
-                log.profile,
-                log.tier,
-                i64::from(log.status),
-                i64::from(log.stream),
-                to_i64(log.latency_ms),
-                log.ttft_ms.map(to_i64),
-                to_i64(log.input_tokens),
-                to_i64(log.output_tokens),
-                to_i64(log.cache_read_tokens),
-                to_i64(log.cache_write_tokens),
-                log.cost_usd,
-                to_i64(log.squeeze_saved_tokens),
-                log.saved_usd,
-                i64::from(log.attempts),
-                log.route_reason,
-                log.error,
-            ],
-        )?;
-        Ok(())
+        insert_log(&conn, log)
     }
 
     /// Newest first.
@@ -211,59 +314,20 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// Totals for requests at or after `since_ms` (see [`Store::summary_since`]).
     pub fn stats_since(&self, since_ms: i64) -> Result<Stats> {
-        let conn = self.conn.lock();
-        let mut stats = conn.query_row(
-            &format!(
-                "SELECT COUNT(*),
-                        COALESCE(SUM(CASE WHEN {ERROR_COND} THEN 1 ELSE 0 END), 0),
-                        COALESCE(SUM(input_tokens), 0),
-                        COALESCE(SUM(output_tokens), 0),
-                        COALESCE(SUM(cost_usd), 0.0),
-                        COALESCE(SUM(squeeze_saved_tokens), 0),
-                        COALESCE(SUM(saved_usd), 0.0),
-                        COALESCE(AVG(latency_ms), 0.0)
-                 FROM requests WHERE ts_ms >= ?1"
-            ),
-            [since_ms],
-            |r| {
-                Ok(Stats {
-                    requests: to_u64(r.get(0)?),
-                    errors: to_u64(r.get(1)?),
-                    input_tokens: to_u64(r.get(2)?),
-                    output_tokens: to_u64(r.get(3)?),
-                    cost_usd: r.get(4)?,
-                    saved_tokens: to_u64(r.get(5)?),
-                    saved_usd: r.get(6)?,
-                    avg_latency_ms: r.get(7)?,
-                    by_provider: Vec::new(),
-                })
-            },
-        )?;
-        let mut stmt = conn.prepare_cached(&format!(
-            "SELECT provider,
-                    COUNT(*) AS n,
-                    COALESCE(SUM(CASE WHEN {ERROR_COND} THEN 1 ELSE 0 END), 0),
-                    COALESCE(SUM(input_tokens), 0),
-                    COALESCE(SUM(output_tokens), 0),
-                    COALESCE(SUM(cost_usd), 0.0)
-             FROM requests
-             WHERE ts_ms >= ?1 AND provider IS NOT NULL
-             GROUP BY provider
-             ORDER BY n DESC, provider ASC"
-        ))?;
-        let rows = stmt.query_map([since_ms], |r| {
-            Ok(ProviderStat {
-                provider: r.get(0)?,
-                requests: to_u64(r.get(1)?),
-                errors: to_u64(r.get(2)?),
-                input_tokens: to_u64(r.get(3)?),
-                output_tokens: to_u64(r.get(4)?),
-                cost_usd: r.get(5)?,
-            })
-        })?;
-        stats.by_provider = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(stats)
+        Ok(self.summary_since(since_ms)?.0)
+    }
+
+    /// Insert many logs in one transaction (imports, benchmarks).
+    pub fn insert_requests(&self, logs: &[RequestLog]) -> Result<()> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
+        for log in logs {
+            insert_log(&tx, log)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Last `days` local days (oldest first, today last), zero-filled.
@@ -281,11 +345,11 @@ impl Store {
         {
             let conn = self.conn.lock();
             let mut stmt = conn.prepare_cached(
-                "SELECT day, COUNT(*),
+                "SELECT day, SUM(requests),
                         COALESCE(SUM(cost_usd), 0.0),
-                        COALESCE(SUM(squeeze_saved_tokens), 0),
+                        COALESCE(SUM(saved_tokens), 0),
                         COALESCE(SUM(saved_usd), 0.0)
-                 FROM requests WHERE day >= ?1 GROUP BY day",
+                 FROM usage_hourly WHERE day >= ?1 GROUP BY day",
             )?;
             let rows = stmt.query_map([&start_s], |r| {
                 Ok(DailyPoint {

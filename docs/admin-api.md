@@ -31,9 +31,11 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | /api/status | – | `{version, host, port, base_url, uptime_s, default_profile, squeeze_enabled, secrets_backend, api_key}` (`api_key` = the proxy key, for the Connect screen) |
-| GET | /api/stats?range=today\|7d\|30d | – | `{range, stats: Stats, series: DailyPoint[]}` |
+| GET | /api/stats?range=today\|24h\|7d\|30d\|90d\|all | – | `{range, since_ms, stats: Stats, series: DailyPoint[], bucket: "hour"\|"day", timeline: SeriesPoint[], insights: Insights}`. See [Usage analytics](#usage-analytics) |
+| GET | /api/usage/breakdown?range=…&by=provider\|model\|client\|profile | – | `{range, by, rows: BreakdownRow[]}` |
+| GET | /api/topology?window=15m | – | `{window, window_s, since_ms, generated_ms, nodes: TopoNode[], edges: TopoEdge[]}` |
 | GET | /api/requests?limit=100 | – | `RequestLog[]` newest first |
-| GET | /api/events | – | SSE: `event: request` data RequestLog; `event: health` data AccountHealth[] (every 5s) |
+| GET | /api/events | – | SSE: `event: request` data RequestLog; `event: flow` data FlowEvent (right after each `request`); `event: health` data AccountHealth[] (every 5s) |
 | GET | /api/providers | – | `ProviderView[]` = `{id,name,wire,base_url,tier,key_url,docs,auth_kind,open_catalog,custom,models:ModelInfo[],accounts:AccountView[]}` (`custom: true` for endpoints created with `POST /api/custom-providers`); `AccountView = Account & {health: AccountHealth}` |
 | POST | /api/custom-providers | `{name, wire: "openai-chat"\|"anthropic-messages", base_url, models: [{id, context?, input_per_mtok?, output_per_mtok?, caps?}], api_key?}` | `{provider: Provider, account: Account}` (201). See [Custom endpoints](#custom-endpoints) |
 | DELETE | /api/custom-providers/{id} | – | 204. Only `custom-*` ids (else `400`); `404` if unknown; `409` while a profile or `model_map` still targets it |
@@ -45,10 +47,96 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | PUT | /api/profiles | `{default_profile, profiles: Profile[]}` | same |
 | GET | /api/settings | – | `{squeeze: SqueezeConfig, retention_days, model_map}` |
 | PUT | /api/settings | same shape | same |
-| GET | /api/clients | – | `ClientInfo[]` |
-| POST | /api/clients/{id}/connect | – | `ConnectReport` |
+| GET | /api/clients | – | `ClientInfo[]` = `{id, name, detected, connected, mode, config_path, instructions, description, docs_url, mappable}` |
+| GET | /api/clients/{id} | – | `ClientDetails` = `ClientInfo & {protocol: "anthropic"\|"openai", endpoint, slots: ModelSlot[], model_overrides}`; `ModelSlot = {key, label, description, setting, default, value, managed}`. `404` for unknown ids |
+| POST | /api/clients/{id}/connect | optional `{model_overrides: {<slot key>: <model>}}` | `ConnectReport`. Applies exactly this mapping (dropped overrides are undone). `400` for an unknown slot key or malformed model id, `409` with instructions for manual clients |
+| POST | /api/clients/{id}/preview | optional `{model_overrides}` | `{instructions}`: the copy-paste config with that mapping; nothing is written |
 | POST | /api/clients/{id}/disconnect | – | `ConnectReport` |
 | GET | /api/models | – | flat `[{id: "provider/model", provider, name?, context, max_output?, input_per_mtok, output_per_mtok, caps, available}]` plus `hub/<profile>` entries. See [Models](#models) |
+
+## Usage analytics
+
+### Ranges
+
+`range` (default `today`) is one of:
+
+| range | window (`since_ms`) | `series` (DailyPoint[]) | `bucket` / `timeline` |
+|---|---|---|---|
+| `today` | local midnight → now | 1 day | `hour`: midnight → current hour |
+| `24h` | now − 24 h → now | 2 days | `hour`: 24 buckets ending with the current hour |
+| `7d` / `30d` / `90d` | local midnight N−1 days ago → now | N days | `day`: N buckets |
+| `all` | everything | first logged day → today (≤ 3660) | `day`: same days |
+
+Anything else is `400`. `series` keeps its old shape for older clients; new clients read `timeline`.
+Hourly buckets are UTC hours, so they line up with local hours in whole-hour time zones.
+
+### `GET /api/stats`
+
+`Stats` (all old fields unchanged) gains:
+
+| Field | Meaning |
+|---|---|
+| `cache_read_tokens`, `cache_write_tokens` | Prompt-cache tokens reported by upstreams |
+| `cached_tokens` | `cache_read_tokens + cache_write_tokens` |
+| `p50_latency_ms`, `p95_latency_ms` | Nearest-rank percentiles over **successful** requests (`status < 400`, no error); `0` when none |
+| `error_rate` | `errors / requests` (0..1) |
+| `fallbacks`, `fallback_rate` | Requests with `attempts > 1`, and their share |
+
+`saved_tokens` is what Squeeze removed; `saved_usd` is Squeeze plus cheaper fallbacks vs. a direct baseline.
+
+`SeriesPoint = {ts_ms, requests, errors, input_tokens, output_tokens, cached_tokens, cost_usd, saved_tokens, saved_usd}`
+(`ts_ms` = bucket start; zero-filled, oldest first).
+
+`Insights` (each field `Insight | null`):
+
+| Field | Definition |
+|---|---|
+| `fastest_provider` | Lowest p50 latency among providers with ≥ 5 successful requests in range (`p50_ms` set) |
+| `most_used_provider` | Most requests |
+| `most_used_model` | Most requests per (provider, model); `key` = model, `provider` = provider |
+| `most_used_client` | Most requests among detected clients (tools) |
+| `biggest_saver` | Detected client with the largest `saved_usd` (> 0) |
+
+`Insight = {key, provider?, requests, share (0..1 of all requests in range), p50_ms?, saved_tokens, saved_usd}`.
+Ties go to the alphabetically first key.
+
+### `GET /api/usage/breakdown`
+
+`by` (default `provider`): `provider`, `model`, `client` or `profile`; anything else is `400`.
+Rows are sorted by `requests` (desc), then `key`:
+
+`BreakdownRow = {key, provider?, requests, errors, fallbacks, input, output, cached, cost_usd, saved_tokens, saved_usd, p50_ms}`
+
+- `provider` is set only for `by=model` (the same model id served by two providers gives two rows).
+- `p50_ms` is the median latency of the row's successful requests, `null` if it has none.
+- NULL columns get a stable key: provider/model `"unrouted"` (failed before a target was picked),
+  client `"unknown"` (no recognised User-Agent), profile `"direct"` (a `provider/model` request).
+
+### `GET /api/topology`
+
+Live traffic graph for the last `window` (`<n>s`, `<n>m` or `<n>h`, 10 s – 24 h, default `15m`; else `400`).
+
+- `nodes`: clients (busiest first), then the hub, then providers (busiest first):
+  `{id, kind: "client"|"hub"|"provider", key, requests, errors, fallbacks, tokens, last_seen_ms, models?}`.
+  Ids are `client:<client>`, `hub` and `provider:<provider>`; `models` (providers only) is
+  `[{model, requests}]`, busiest first. `tokens` = input + output.
+- `edges`: one `client:<c> → hub` per client and one `hub → provider:<p>` per provider:
+  `{source, target, requests, errors, fallbacks, tokens, last_seen_ms}`. Requests that failed before a
+  target was picked count on the client edge only.
+
+### `flow` events
+
+Every request log on `/api/events` is followed by a compact `flow` event for animations:
+
+`FlowEvent = {id, ts_ms, client ("unknown" if not detected), requested_model, provider|null, model|null, status, ok, fallback (attempts > 1), attempts, latency_ms, tokens, cost_usd}`
+
+### Storage and performance
+
+Schema v2 adds an hourly rollup table (`usage_hourly`, maintained by triggers on insert/delete,
+backfilled on upgrade) and partial indexes over successful requests for latency percentiles.
+Totals, insights, breakdowns and series read the rollup (plus the raw ledger for a partial first
+hour); percentiles walk an index in latency order. With 100k logged requests every query answers
+in under 50 ms in release builds (`cargo test --release -p hub-store -- --ignored perf_`).
 
 ## Models
 

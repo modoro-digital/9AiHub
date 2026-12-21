@@ -6,8 +6,18 @@ import { fmtContext } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { fmtPrice, type Catalog, type PickerModel } from "./catalog";
 
-export function ModelBadge({ model, id, className }: { model: PickerModel | undefined; id: string | null; className?: string }) {
-  if (!id) return <span className={cn("text-faint", className)}>Choose a model</span>;
+export function ModelBadge({
+  model,
+  id,
+  className,
+  placeholder = "Choose a model",
+}: {
+  model: PickerModel | undefined;
+  id: string | null;
+  className?: string;
+  placeholder?: string;
+}) {
+  if (!id) return <span className={cn("truncate text-faint", className)}>{placeholder}</span>;
   return (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
       <ProviderLogo id={model?.provider ?? id.split("/")[0]} name={model?.providerName} size={20} />
@@ -81,13 +91,21 @@ export function ModelPicker({
   open,
   onOpenChange,
   align = "left",
+  triggerClassName,
+  placeholder,
+  ariaLabel,
 }: {
   catalog: Catalog;
   value: string | null;
   onChange: (id: string) => void;
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  align?: "left" | "center";
+  align?: "left" | "center" | "right";
+  /** Extra classes for the trigger button (e.g. a form-field look). */
+  triggerClassName?: string;
+  /** Trigger text when `value` is null. */
+  placeholder?: string;
+  ariaLabel?: string;
 }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -150,24 +168,26 @@ export function ModelPicker({
         onClick={() => onOpenChange(!open)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={ariaLabel}
         className={cn(
           "group flex h-9 max-w-[340px] items-center gap-2 rounded-xl border px-2.5 text-[13px] transition-colors",
           open ? "border-line-strong bg-surface-2" : "border-transparent hover:border-line hover:bg-surface-2/70",
+          triggerClassName,
         )}
       >
-        <ModelBadge model={current} id={value} />
+        <ModelBadge model={current} id={value} placeholder={placeholder} />
         {current && !current.isProfile && (
           <span className="hidden text-[11px] text-faint tabular md:inline">{fmtContext(current.context)}</span>
         )}
         {current?.isProfile && <span className="hidden text-[11px] text-faint md:inline">auto-route</span>}
-        <ChevronDown className={cn("size-3.5 text-faint transition-transform", open && "rotate-180")} />
+        <ChevronDown className={cn("ml-auto size-3.5 shrink-0 text-faint transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
         <div
           className={cn(
             "absolute top-full z-40 mt-2 w-[560px] animate-pop-in overflow-hidden rounded-2xl bg-elevated shadow-pop",
-            align === "center" ? "left-1/2 -translate-x-1/2" : "left-0",
+            align === "center" ? "left-1/2 -translate-x-1/2" : align === "right" ? "right-0" : "left-0",
           )}
         >
           <div className="flex items-center gap-2.5 border-b border-line px-3.5">

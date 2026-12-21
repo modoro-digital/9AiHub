@@ -8,6 +8,20 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Connect tools v2.** Per-client model mapping: point Claude Code's Opus / Sonnet / Haiku tiers,
+  subagents and startup model (`ANTHROPIC_DEFAULT_*_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`,
+  `ANTHROPIC_MODEL`), OpenCode's `model` / `small_model`, Qwen Code's model and up to three Factory
+  Droid custom models at any 9AIHub profile or model. Overrides are recorded in the sidecar and
+  restored on disconnect; a re-connect with fewer overrides undoes the dropped ones.
+  `9aihub connect <client> --map SETTING=MODEL`.
+- New clients: Qwen Code and Factory Droid (auto), Kilo Code, Roo Code, Continue, Zed, Crush, Goose
+  and Aider (manual instructions with your real values). Manual clients whose config file names
+  this hub are reported as connected.
+- Admin API: `GET /api/clients/{id}` (model settings and current mapping),
+  `POST /api/clients/{id}/connect` accepts `{model_overrides}`, `POST /api/clients/{id}/preview`.
+  `ClientInfo` gains `description`, `docs_url`, `mappable`.
+- Desktop: redesigned Connect screen with tool cards, filters and search, and a per-tool page with
+  the model mapping editor, connection values, copyable config and a route test.
 - 16 built-in providers: Z.ai GLM, MiniMax and Moonshot Kimi (Anthropic-compatible endpoints),
   Alibaba Cloud Model Studio (Qwen, international), xAI Grok, Mistral, Groq, Cerebras, Cohere
   (Compatibility API), and the open-catalog hosts Together AI, Fireworks AI, NVIDIA NIM (API

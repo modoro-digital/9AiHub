@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use hub_connect::{ConnectError, Env, HubEndpoint};
+use hub_connect::{ConnectError, ConnectOptions, Env, HubEndpoint};
 use hub_ir::{ChatRequest, Message};
 use hub_registry::{AuthKind, Provider};
 use hub_router::{AccountHealth, Outcome, Profile, PROFILE_PREFIX};
@@ -84,46 +84,7 @@ pub async fn status(State(st): St) -> Response {
 
 // ------------------------------------------------------------------- stats
 
-#[derive(Deserialize)]
-pub struct RangeQuery {
-    range: Option<String>,
-}
-
-fn local_midnight_ms(days_back: i64) -> i64 {
-    use jiff::ToSpan;
-    let today = jiff::Zoned::now().date();
-    today
-        .checked_sub(days_back.days())
-        .ok()
-        .and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
-        .map(|z| z.timestamp().as_millisecond())
-        .unwrap_or(0)
-}
-
-pub async fn stats(State(st): St, Query(q): Query<RangeQuery>) -> Response {
-    let range = q.range.unwrap_or_else(|| "today".into());
-    let days: u32 = match range.as_str() {
-        "today" => 1,
-        "7d" => 7,
-        "30d" => 30,
-        _ => return api_error(StatusCode::BAD_REQUEST, "range must be today, 7d or 30d"),
-    };
-    let since = local_midnight_ms(i64::from(days) - 1);
-    let store = st.store.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        let stats = store.stats_since(since)?;
-        let series = store.daily_series(days)?;
-        Ok::<_, StoreError>((stats, series))
-    })
-    .await;
-    match res {
-        Ok(Ok((stats, series))) => {
-            Json(json!({"range": range, "stats": stats, "series": series})).into_response()
-        }
-        Ok(Err(e)) => store_err(e),
-        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
-}
+// `/api/stats` lives in `usage.rs`.
 
 #[derive(Deserialize)]
 pub struct LimitQuery {
@@ -857,6 +818,7 @@ fn connect_err(e: ConnectError) -> Response {
         ConnectError::UnknownClient(c) => {
             api_error(StatusCode::NOT_FOUND, format!("unknown client: {c}"))
         }
+        ConnectError::Invalid(m) => api_error(StatusCode::BAD_REQUEST, m),
         ConnectError::Manual(name, instructions) => api_error(
             StatusCode::CONFLICT,
             format!("{name} must be configured manually:\n{instructions}"),
@@ -865,14 +827,52 @@ fn connect_err(e: ConnectError) -> Response {
     }
 }
 
-pub async fn connect_client(State(st): St, Path(id): Path<String>) -> Response {
+/// `POST /api/clients/{id}/connect` with an optional body
+/// `{model_overrides: {slot: model}}` (see `GET /api/clients/{id}`).
+pub async fn connect_client(
+    State(st): St,
+    Path(id): Path<String>,
+    body: Option<Json<ConnectOptions>>,
+) -> Response {
     let hub = hub_endpoint(&st);
-    match tokio::task::spawn_blocking(move || hub_connect::connect(&Env::from_system(), &id, &hub))
-        .await
+    let opts = body.map(|Json(b)| b).unwrap_or_default();
+    match tokio::task::spawn_blocking(move || {
+        hub_connect::connect_with(&Env::from_system(), &id, &hub, &opts)
+    })
+    .await
     {
         Ok(Ok(r)) => Json(r).into_response(),
         Ok(Err(e)) => connect_err(e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `GET /api/clients/{id}`: `ClientDetails` (info + model slots + mapping).
+pub async fn client_details(State(st): St, Path(id): Path<String>) -> Response {
+    let hub = hub_endpoint(&st);
+    match tokio::task::spawn_blocking(move || {
+        hub_connect::client_details(&Env::from_system(), &id, &hub)
+    })
+    .await
+    {
+        Ok(Ok(r)) => Json(r).into_response(),
+        Ok(Err(e)) => connect_err(e),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `POST /api/clients/{id}/preview` `{model_overrides?}` -> `{instructions}`:
+/// the copy-paste config with that mapping; nothing is written.
+pub async fn preview_client(
+    State(st): St,
+    Path(id): Path<String>,
+    body: Option<Json<ConnectOptions>>,
+) -> Response {
+    let hub = hub_endpoint(&st);
+    let opts = body.map(|Json(b)| b).unwrap_or_default();
+    match hub_connect::preview_instructions(&id, &hub, &opts) {
+        Ok(instructions) => Json(json!({ "instructions": instructions })).into_response(),
+        Err(e) => connect_err(e),
     }
 }
 

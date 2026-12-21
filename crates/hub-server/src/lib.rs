@@ -12,6 +12,7 @@ mod events;
 mod proxy;
 mod state;
 mod upstream;
+mod usage;
 mod util;
 
 use std::net::{IpAddr, SocketAddr};
@@ -392,7 +393,9 @@ fn cors_layer() -> CorsLayer {
 pub fn build_app(state: Arc<AppState>) -> AxumRouter {
     let api = AxumRouter::new()
         .route("/api/status", get(admin::status))
-        .route("/api/stats", get(admin::stats))
+        .route("/api/stats", get(usage::stats))
+        .route("/api/usage/breakdown", get(usage::breakdown))
+        .route("/api/topology", get(usage::topology_view))
         .route("/api/requests", get(admin::requests))
         .route("/api/events", get(events::events))
         .route("/api/providers", get(admin::providers))
@@ -413,7 +416,9 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             get(admin::get_settings).put(admin::put_settings),
         )
         .route("/api/clients", get(admin::clients))
+        .route("/api/clients/{id}", get(admin::client_details))
         .route("/api/clients/{id}/connect", post(admin::connect_client))
+        .route("/api/clients/{id}/preview", post(admin::preview_client))
         .route(
             "/api/clients/{id}/disconnect",
             post(admin::disconnect_client),

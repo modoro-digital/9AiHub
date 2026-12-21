@@ -1,4 +1,4 @@
-import { Activity, Cable, LayoutDashboard, Layers, MessageSquare, Moon, Search, Server, Settings, Sun } from "lucide-react";
+import { Activity, Cable, ChartColumn, LayoutDashboard, Layers, MessageSquare, Moon, Search, Server, Settings, Sun } from "lucide-react";
 import type { ComponentType } from "react";
 import { navigate, type Route } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
@@ -11,6 +11,7 @@ export const NAV: { id: Route; label: string; icon: ComponentType<{ className?: 
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "live", label: "Live", icon: Activity },
+  { id: "usage", label: "Usage", icon: ChartColumn },
   { id: "providers", label: "Providers", icon: Server },
   { id: "profiles", label: "Profiles", icon: Layers },
   { id: "connect", label: "Connect tools", icon: Cable },
