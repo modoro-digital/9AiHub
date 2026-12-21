@@ -1,0 +1,5 @@
+# SDE — 9aihub-mvp (built 2026-12-21)
+Built: hub-ir (IR v2: cache_control, redacted thinking, source_format, error kinds), hub-translate (OpenAI/Anthropic/Gemini incl. streaming, linear SSE parser with 16 MiB cap), hub-squeeze (8 filters, panic guard, deterministic SQUEEZE_VERSION=2), hub-registry (6 providers as TOML), hub-router (profiles best/balanced/cheap, round-robin, cooldowns, budgets, plan_or_cooling), hub-store (config with separate proxy key + admin token, SQLite ledger, keychain/file secrets with recorded backend), hub-connect (Claude Code + OpenCode auto; Codex/Cline/Cursor manual), hub-server (proxy, admin API, SSE events, host allowlist, loopback-only admin), CLI `9aihub`, Tauri 2 desktop app (6 screens).
+Tests: 286 passing workspace-wide.
+Deviations: Codex is manual until /v1/responses (Codex dropped chat wire API). Squeeze ignores cache breakpoints because it is deterministic (cache stays valid). Anthropic message_delta with stop_reason counts as terminal.
+Tech debt: concurrent budget overshoot (checked at plan time); Gemini as client format unsupported; latency EWMA recorded but not used for ordering; recharts bundle 236 kB gz.

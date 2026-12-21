@@ -10,7 +10,10 @@ pub struct Hub {
     pub handle: ServerHandle,
     pub dir: tempfile::TempDir,
     pub base: String,
+    /// Proxy key (`/v1/*`).
     pub key: String,
+    /// Admin token (`/api/*`).
+    pub admin: String,
     pub http: reqwest::Client,
 }
 
@@ -28,6 +31,7 @@ pub async fn hub() -> Hub {
     .expect("start");
     let base = handle.base_url();
     let key = handle.api_key.clone();
+    let admin = handle.admin_token.clone();
     let http = reqwest::Client::builder()
         .no_proxy()
         .build()
@@ -37,6 +41,7 @@ pub async fn hub() -> Hub {
         dir,
         base,
         key,
+        admin,
         http,
     }
 }
@@ -47,6 +52,16 @@ impl Hub {
     }
 
     pub async fn get(&self, path: &str) -> reqwest::Response {
+        self.http
+            .get(self.url(path))
+            .bearer_auth(&self.admin)
+            .send()
+            .await
+            .expect("send")
+    }
+
+    /// GET a proxy route with the proxy key.
+    pub async fn get_proxy(&self, path: &str) -> reqwest::Response {
         self.http
             .get(self.url(path))
             .bearer_auth(&self.key)
@@ -63,7 +78,7 @@ impl Hub {
     ) -> reqwest::Response {
         self.http
             .request(method, self.url(path))
-            .bearer_auth(&self.key)
+            .bearer_auth(&self.admin)
             .json(&body)
             .send()
             .await
@@ -242,4 +257,138 @@ pub fn sse_events(body: &str) -> Vec<(Option<String>, String)> {
         }
     }
     out
+}
+
+/// One step of a [`scripted_upstream`] response.
+#[derive(Clone)]
+pub enum Step {
+    /// Write these bytes to the socket.
+    Send(Vec<u8>),
+    /// Wait before the next step.
+    Sleep(std::time::Duration),
+}
+
+/// A raw HTTP/1.1 upstream that answers every request with `status`, headers
+/// for `content_type` and `Connection: close`, then runs `steps` and closes the
+/// socket (so the body ends exactly where the script ends, possibly mid-stream).
+/// With `chunked`, the body uses chunked encoding and an abrupt close is a
+/// transport error rather than a clean EOF. Returns the base URL.
+pub async fn scripted_upstream(content_type: &str, chunked: bool, steps: Vec<Step>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let content_type = content_type.to_string();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let _ = sock.set_nodelay(true);
+            let steps = steps.clone();
+            let content_type = content_type.clone();
+            tokio::spawn(async move {
+                // Read the request head and body (Content-Length).
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 8192];
+                let body_start = loop {
+                    let n = match sock.read(&mut tmp).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => n,
+                    };
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break p + 4;
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..body_start]).to_ascii_lowercase();
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while buf.len() < body_start + len {
+                    match sock.read(&mut tmp).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                    }
+                }
+                let te = if chunked {
+                    "transfer-encoding: chunked\r\n"
+                } else {
+                    ""
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: {content_type}\r\n{te}connection: close\r\n\r\n"
+                );
+                if sock.write_all(head.as_bytes()).await.is_err() {
+                    return;
+                }
+                for step in steps {
+                    match step {
+                        Step::Send(bytes) => {
+                            let out = if chunked {
+                                let mut v = format!("{:x}\r\n", bytes.len()).into_bytes();
+                                v.extend_from_slice(&bytes);
+                                v.extend_from_slice(b"\r\n");
+                                v
+                            } else {
+                                bytes
+                            };
+                            if sock.write_all(&out).await.is_err() {
+                                return;
+                            }
+                            let _ = sock.flush().await;
+                        }
+                        Step::Sleep(d) => tokio::time::sleep(d).await,
+                    }
+                }
+                let _ = sock.shutdown().await;
+            });
+        }
+    });
+    format!("http://{addr}")
+}
+
+impl Hub {
+    /// Add an account whose base_url is `base`. Returns the account id.
+    pub async fn add_account_url(&self, provider: &str, label: &str, base: &str) -> String {
+        let r = self
+            .post(
+                &format!("/api/providers/{provider}/accounts"),
+                json!({"label": label, "api_key": format!("key-{label}"), "base_url": base}),
+            )
+            .await;
+        assert_eq!(r.status(), 201, "add account");
+        let v: Value = r.json().await.expect("json");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        v["id"].as_str().expect("id").to_string()
+    }
+
+    /// Health entry for an account from `/api/providers`.
+    pub async fn health(&self, account_id: &str) -> Value {
+        let v: Value = self.get("/api/providers").await.json().await.expect("json");
+        v.as_array()
+            .expect("array")
+            .iter()
+            .flat_map(|p| p["accounts"].as_array().cloned().unwrap_or_default())
+            .find(|a| a["id"] == account_id)
+            .map(|a| a["health"].clone())
+            .expect("account")
+    }
+}
+
+/// An OpenAI SSE chunk with `delta` and `finish_reason`.
+pub fn openai_chunk(delta: Value, finish: Value) -> String {
+    format!(
+        "data: {}\n\n",
+        json!({"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "gpt-6-luna",
+               "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
+    )
+}
+
+/// An Anthropic SSE event.
+pub fn anthropic_event(name: &str, data: Value) -> String {
+    format!("event: {name}\ndata: {data}\n\n")
 }

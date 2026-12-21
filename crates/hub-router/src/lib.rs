@@ -183,6 +183,27 @@ pub struct Attempt {
     pub reason: String,
 }
 
+/// A candidate skipped only because its account+model is cooling down after
+/// a rate limit or transient error (see [`Router::plan_or_cooling`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoolingCandidate {
+    /// The attempt that would have been made.
+    pub attempt: Attempt,
+    /// Time until the cooldown expires.
+    pub remaining: Duration,
+    /// [`ErrorClass::RateLimit`] or [`ErrorClass::Transient`].
+    pub class: ErrorClass,
+}
+
+/// Why [`Router::plan_or_cooling`] produced no attempts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanFailure {
+    pub error: RouteError,
+    /// Candidates blocked only by a model cooldown, soonest-available first.
+    /// Accounts in a credential cooldown are never listed.
+    pub cooling: Vec<CoolingCandidate>,
+}
+
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum RouteError {
     #[error("unknown model or profile: {0}")]
@@ -308,6 +329,8 @@ struct Health {
     rate_streak: HashMap<String, u32>,
     /// Consecutive transient failures per model.
     transient_streak: HashMap<String, u32>,
+    /// Why each model is cooling down (RateLimit or Transient).
+    model_class: HashMap<String, ErrorClass>,
     last_error: Option<String>,
     ewma: Option<f64>,
     successes: u64,
@@ -515,6 +538,21 @@ impl Router {
     /// Ordered attempts for a request. Skips (with reasons) cooling-down accounts,
     /// exhausted budgets and models lacking required capabilities/context.
     pub fn plan(&self, req: &RouteRequest, now: Instant) -> Result<Vec<Attempt>, RouteError> {
+        self.plan_or_cooling(req, now).map_err(|f| f.error)
+    }
+
+    /// Like [`Router::plan`], but on failure also returns the candidates that
+    /// were skipped only because of a rate-limit/transient cooldown, so the
+    /// caller can answer 429 with `Retry-After` or try the soonest one anyway.
+    pub fn plan_or_cooling(
+        &self,
+        req: &RouteRequest,
+        now: Instant,
+    ) -> Result<Vec<Attempt>, PlanFailure> {
+        let fail = |error: RouteError| PlanFailure {
+            error,
+            cooling: Vec::new(),
+        };
         let mut st = self.state.lock();
         let cfg = st.config.clone();
         let mut notes: Vec<String> = Vec::new();
@@ -531,10 +569,10 @@ impl Router {
             name = target.clone();
         }
 
-        let resolved = self.resolve_name(&cfg, &name)?;
+        let resolved = self.resolve_name(&cfg, &name).map_err(fail)?;
         let default_groups = || Self::profile_groups(&cfg, &cfg.default_profile);
         let groups = match resolved {
-            Some(Resolved::Profile(id)) => Self::profile_groups(&cfg, &id)?,
+            Some(Resolved::Profile(id)) => Self::profile_groups(&cfg, &id).map_err(fail)?,
             Some(Resolved::Direct(targets)) => {
                 let has_account = targets
                     .iter()
@@ -554,7 +592,7 @@ impl Router {
                         list.join(", "),
                         cfg.default_profile
                     ));
-                    default_groups()?
+                    default_groups().map_err(fail)?
                 }
             }
             None => {
@@ -562,12 +600,19 @@ impl Router {
                     "'{}' not recognised, using {PROFILE_PREFIX}{}",
                     req.model, cfg.default_profile
                 ));
-                default_groups()?
+                default_groups().map_err(fail)?
             }
         };
 
         let note = notes.join("; ");
-        self.build_attempts(&mut st, req, &groups, &note, now)
+        let mut cooling = Vec::new();
+        match self.build_attempts(&mut st, req, &groups, &note, now, &mut cooling) {
+            Ok(a) => Ok(a),
+            Err(error) => {
+                cooling.sort_by_key(|c| c.remaining);
+                Err(PlanFailure { error, cooling })
+            }
+        }
     }
 
     fn build_attempts(
@@ -577,6 +622,7 @@ impl Router {
         groups: &[Group],
         note: &str,
         now: Instant,
+        cooling: &mut Vec<CoolingCandidate>,
     ) -> Result<Vec<Attempt>, RouteError> {
         let mut attempts: Vec<Attempt> = Vec::new();
         let mut skipped_since_last: Vec<String> = Vec::new();
@@ -702,6 +748,28 @@ impl Router {
                         }
                         let m = h.model_remaining(&model, now);
                         if !m.is_zero() {
+                            cooling.push(CoolingCandidate {
+                                attempt: Attempt {
+                                    provider: prov_id.clone(),
+                                    model: model.clone(),
+                                    account_id: acct.id.clone(),
+                                    profile: g.profile.clone(),
+                                    tier: g.tier.clone(),
+                                    reason: format!(
+                                        "{label} #{}: {prov_id}/{model} via '{}' (cooling down {}s; \
+                                         tried anyway, nothing else is available)",
+                                        idx + 1,
+                                        acct.label,
+                                        ceil_secs(m)
+                                    ),
+                                },
+                                remaining: m,
+                                class: h
+                                    .model_class
+                                    .get(&model)
+                                    .copied()
+                                    .unwrap_or(ErrorClass::Transient),
+                            });
                             skip(
                                 format!(
                                     "{prov_id} key '{}' cooling down {}s for {model}",
@@ -766,6 +834,7 @@ impl Router {
                 });
                 h.rate_streak.remove(&model);
                 h.transient_streak.remove(&model);
+                h.model_class.remove(&model);
                 h.model_until.remove(&model);
                 h.account_until = None;
             }
@@ -784,6 +853,7 @@ impl Router {
                             Some(d) => (*d).min(RETRY_AFTER_CAP),
                             None => backoff(RATE_LIMIT_BASE, *n, RATE_LIMIT_CAP),
                         };
+                        h.model_class.insert(model.clone(), ErrorClass::RateLimit);
                         h.model_until.insert(model, now + delay);
                     }
                     ErrorClass::Transient => {
@@ -793,6 +863,7 @@ impl Router {
                         if let Some(d) = retry_after {
                             delay = delay.max((*d).min(RETRY_AFTER_CAP));
                         }
+                        h.model_class.insert(model.clone(), ErrorClass::Transient);
                         h.model_until.insert(model, now + delay);
                     }
                     ErrorClass::Credential => {
@@ -1246,6 +1317,50 @@ mod tests {
         assert!((h.latency_ms_ewma.expect("ewma") - 130.0).abs() < 1e-9);
         r.report(&a, &fail(ErrorClass::Transient, None), now);
         assert_eq!(cd(&r), Some(5_000));
+    }
+
+    #[test]
+    fn plan_or_cooling_reports_soonest_cooldown_and_reason() {
+        let r = router();
+        let now = Instant::now();
+        let plan = r.plan(&req("hub/main"), now).expect("plan");
+        assert_eq!(plan.len(), 3);
+        for (i, a) in plan.iter().enumerate() {
+            let d = Duration::from_secs(10 - i as u64);
+            r.report(a, &fail(ErrorClass::RateLimit, Some(d)), now);
+        }
+        let f = r
+            .plan_or_cooling(&req("hub/main"), now)
+            .expect_err("all cooling");
+        assert!(matches!(f.error, RouteError::AllUnavailable(_)));
+        assert_eq!(f.cooling.len(), 3);
+        assert_eq!(f.cooling[0].remaining, Duration::from_secs(8));
+        assert_eq!(f.cooling[0].attempt.account_id, plan[2].account_id);
+        assert!(f.cooling.iter().all(|c| c.class == ErrorClass::RateLimit));
+        assert!(f.cooling[0].attempt.reason.contains("tried anyway"));
+        // A transient failure changes the recorded reason.
+        r.report(&plan[0], &fail(ErrorClass::Transient, None), now);
+        let f = r
+            .plan_or_cooling(&req("hub/main"), now)
+            .expect_err("all cooling");
+        let c0 = f
+            .cooling
+            .iter()
+            .find(|c| c.attempt.account_id == plan[0].account_id)
+            .expect("a1");
+        assert_eq!(c0.class, ErrorClass::Transient);
+        // Success clears it; a plan is possible again.
+        r.report(&plan[0], &Outcome::Success { latency_ms: 1 }, now);
+        assert!(r.plan_or_cooling(&req("hub/main"), now).is_ok());
+        // Credential cooldowns are never offered.
+        let r = router();
+        for a in &plan {
+            r.report(a, &fail(ErrorClass::Credential, None), now);
+        }
+        let f = r
+            .plan_or_cooling(&req("hub/main"), now)
+            .expect_err("all cooling");
+        assert!(f.cooling.is_empty());
     }
 
     #[test]

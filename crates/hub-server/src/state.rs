@@ -54,12 +54,14 @@ impl AppState {
             .connect_timeout(Duration::from_secs(10))
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_keepalive(Duration::from_secs(30))
+            .tcp_nodelay(true)
             .user_agent(ua.clone())
             .build()?;
         let http_local = reqwest::Client::builder()
             .no_proxy()
             .connect_timeout(Duration::from_secs(10))
             .pool_idle_timeout(Duration::from_secs(90))
+            .tcp_nodelay(true)
             .user_agent(ua)
             .build()?;
         let (events, _) = broadcast::channel(256);
@@ -100,8 +102,14 @@ impl AppState {
         }
     }
 
+    /// Proxy key for `/v1/*`.
     pub fn api_key(&self) -> String {
         self.config.read().api_key.clone()
+    }
+
+    /// Admin token for `/api/*`.
+    pub fn admin_token(&self) -> String {
+        self.config.read().admin_token.clone()
     }
 
     /// Re-read accounts from the store and push them into the router.
@@ -203,12 +211,19 @@ impl AppState {
     /// Persist the log off the async runtime, then broadcast it. Never fails.
     pub fn record(self: &Arc<Self>, log: RequestLog) {
         let st = self.clone();
-        tokio::task::spawn_blocking(move || {
+        let write = move || {
             if let Err(e) = st.store.insert_request(&log) {
                 tracing::warn!(error = %e, "cannot write request log");
             }
             st.publish(log);
-        });
+        };
+        // Also called from Drop guards, possibly while the runtime shuts down.
+        match tokio::runtime::Handle::try_current() {
+            Ok(h) => {
+                h.spawn_blocking(write);
+            }
+            Err(_) => write(),
+        }
     }
 
     pub fn trigger_shutdown(&self) {

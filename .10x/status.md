@@ -1,14 +1,11 @@
 # Status
-**Phase:** 4 — Implementation (Phases 1–3 complete 2026-12-21)
-**Approved:** user "ok làm đi" 2026-12-21 (MIT, desktop in MVP, port 31391, CLI Bridge deferred)
+**Phase:** 6 — Delivery prepared (PR open, awaiting review/merge). Updated 2026-12-21.
+**Approved:** user 2026-12-21 (MIT, desktop in MVP, port 31391, CLI Bridge deferred to v0.2).
 
-## Tasks
-- [ ] W0 skeleton + hub-ir
-- [ ] W1-A hub-translate
-- [ ] W1-B hub-squeeze
-- [ ] W1-C hub-registry + hub-router
-- [ ] W1-D hub-store
-- [ ] W1-E hub-connect
-- [ ] W1-F desktop app
-- [ ] W2 hub-server + CLI
-- [ ] W3 QA + security, CI + docs
+- [x] Phases 0–3: spec, ADR-001..005, plans
+- [x] Phase 4: all crates, CLI, desktop app (286 tests pass)
+- [x] Phase 5: QA + security reviews; all Critical/High/Medium findings fixed
+- [x] Phase 6: CI + release workflows, docs, runbook
+- [ ] First CI run on GitHub, first tagged release v0.1.0
+- [ ] v0.2: /v1/responses (Codex auto), CLI Bridge, more cheap providers, headless web UI
+Open low items: concurrent budget overshoot; SSRF note for base_url in SECURITY.md.

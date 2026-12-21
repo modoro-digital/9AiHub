@@ -312,7 +312,8 @@ fn stream_error_events() {
     assert_eq!(
         ev,
         vec![StreamEvent::Error {
-            message: "boom".into()
+            message: "boom".into(),
+            kind: Some("server_error".into()),
         }]
     );
     let ev = feed_all(
@@ -322,7 +323,8 @@ fn stream_error_events() {
     assert_eq!(
         ev,
         vec![StreamEvent::Error {
-            message: "Overloaded".into()
+            message: "Overloaded".into(),
+            kind: Some("overloaded_error".into()),
         }]
     );
     let mut d = StreamDecoder::new(AN);
@@ -528,9 +530,7 @@ fn anthropic_encoder_error_mid_stream() {
                 index: 0,
                 text: "x".into(),
             },
-            StreamEvent::Error {
-                message: "upstream died".into(),
-            },
+            StreamEvent::error("upstream died"),
             StreamEvent::Stop {
                 stop_reason: StopReason::EndTurn,
             },

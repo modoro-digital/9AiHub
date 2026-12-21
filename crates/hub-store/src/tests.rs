@@ -15,6 +15,7 @@ fn config() -> Config {
         host: "127.0.0.1".into(),
         port: DEFAULT_PORT,
         api_key: String::new(),
+        admin_token: String::new(),
         router: router(),
         squeeze: SqueezeConfig::default(),
         retention_days: 30,
@@ -112,6 +113,7 @@ fn config_roundtrip_and_perms() {
     let path = dir.path().join("sub").join("config.toml");
     let mut cfg = config();
     cfg.api_key = Config::generate_api_key();
+    cfg.admin_token = Config::generate_admin_token();
     cfg.port = 40000;
     cfg.retention_days = 7;
     cfg.router
@@ -420,4 +422,92 @@ fn secret_keychain_roundtrip() {
     assert_eq!(s.get(&id).unwrap().as_deref(), Some("v"));
     s.delete(&id).unwrap();
     assert_eq!(s.get(&id).unwrap(), None);
+}
+
+#[test]
+fn admin_token_format_and_generated_on_load() {
+    let t = Config::generate_admin_token();
+    assert!(t.starts_with(ADMIN_TOKEN_PREFIX));
+    assert_eq!(t.len(), ADMIN_TOKEN_PREFIX.len() + 32);
+    assert_ne!(t, Config::generate_admin_token());
+
+    // New file: both secrets generated and distinct.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let cfg = Config::load_or_create(&path).unwrap();
+    assert!(cfg.admin_token.starts_with(ADMIN_TOKEN_PREFIX));
+    assert_ne!(cfg.admin_token, cfg.api_key);
+
+    // Old config without admin_token: generated once, persisted, api_key kept.
+    std::fs::write(&path, "api_key = \"sk-hub-old\"\n").unwrap();
+    let a = Config::load_or_create(&path).unwrap();
+    assert_eq!(a.api_key, "sk-hub-old");
+    assert!(a.admin_token.starts_with(ADMIN_TOKEN_PREFIX));
+    let b = Config::load_or_create(&path).unwrap();
+    assert_eq!(a.admin_token, b.admin_token);
+
+    // An admin token equal to the proxy key is never accepted.
+    std::fs::write(
+        &path,
+        "api_key = \"sk-hub-x\"\nadmin_token = \"sk-hub-x\"\n",
+    )
+    .unwrap();
+    let c = Config::load_or_create(&path).unwrap();
+    assert_ne!(c.admin_token, c.api_key);
+}
+
+fn mem() -> secrets::Backend {
+    secrets::Backend::Memory(parking_lot::Mutex::new(Default::default()))
+}
+
+#[test]
+fn secret_backend_is_recorded_and_reused() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::under(dir.path());
+    assert_eq!(recorded_backend(&paths), None);
+
+    // First run without a keychain: file backend, recorded.
+    let s = SecretStore::choose(&paths, || Err("no keychain".into()), mem);
+    assert_eq!(s.backend(), "file");
+    assert_eq!(s.backend_source(), "probed");
+    assert_eq!(recorded_backend(&paths), Some("file"));
+    s.set("acc1", "sk-file").unwrap();
+
+    // Next run: the keychain works now, but the recorded file backend is kept.
+    let s = SecretStore::choose(&paths, || Ok(()), mem);
+    assert_eq!(s.backend(), "file");
+    assert_eq!(s.backend_source(), "recorded");
+    assert_eq!(s.get("acc1").unwrap().as_deref(), Some("sk-file"));
+}
+
+#[test]
+fn recorded_keychain_is_reused_and_file_keys_are_migrated() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::under(dir.path());
+    std::fs::write(
+        paths.secrets_file.with_file_name(BACKEND_MARKER_FILE),
+        "keychain\n",
+    )
+    .unwrap();
+
+    // Keychain unavailable this run: temporary file backend, record unchanged.
+    let s = SecretStore::choose(&paths, || Err("locked".into()), mem);
+    assert_eq!(s.backend(), "file");
+    assert_eq!(s.backend_source(), "temporary");
+    s.set("acc1", "sk-saved-while-locked").unwrap();
+    assert_eq!(recorded_backend(&paths), Some("keychain"));
+
+    // Keychain back: the key saved to the file is found and migrated.
+    let s = SecretStore::choose(&paths, || Ok(()), mem);
+    assert_eq!(s.backend(), "keychain");
+    assert_eq!(
+        s.get("acc1").unwrap().as_deref(),
+        Some("sk-saved-while-locked")
+    );
+    let file = SecretStore::file_only(&paths.secrets_file);
+    assert_eq!(file.get("acc1").unwrap(), None, "migrated out of the file");
+    assert_eq!(
+        s.get("acc1").unwrap().as_deref(),
+        Some("sk-saved-while-locked")
+    );
 }

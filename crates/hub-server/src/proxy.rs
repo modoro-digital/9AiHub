@@ -9,12 +9,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
+use axum::extract::rejection::BytesRejection;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures::{Stream, StreamExt};
-use hub_ir::{ChatRequest, StreamEvent, Usage, WireFormat};
+use hub_ir::{ChatRequest, ChatResponse, ContentPart, StreamEvent, Usage, WireFormat};
 use hub_registry::AuthKind;
 use hub_router::{classify, Attempt, ErrorClass, Outcome, RouteError, RouteRequest};
 use hub_store::RequestLog;
@@ -29,17 +30,21 @@ use crate::state::AppState;
 use crate::upstream::{self, Target};
 use crate::util;
 
-/// Max wait for the first upstream SSE event before falling back.
+/// Max wait for the first upstream content event before falling back.
 const FIRST_EVENT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Max silence between upstream chunks once streaming.
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// Overall timeout for non-streaming upstream calls.
 const NON_STREAM_TIMEOUT: Duration = Duration::from_secs(600);
+/// Longest accepted `model` value.
+const MAX_MODEL_CHARS: usize = 256;
+/// Error recorded when the upstream stream hits EOF without a terminal event.
+pub(crate) const TRUNCATED_MSG: &str = "upstream stream ended unexpectedly";
 
 pub async fn anthropic_messages(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
     handle(st, WireFormat::AnthropicMessages, headers, body).await
 }
@@ -47,14 +52,18 @@ pub async fn anthropic_messages(
 pub async fn openai_chat(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
     handle(st, WireFormat::OpenaiChat, headers, body).await
 }
 
 /// `POST /v1/messages/count_tokens`: local estimate (no upstream call).
-pub async fn count_tokens(body: Bytes) -> Response {
+pub async fn count_tokens(body: Result<Bytes, BytesRejection>) -> Response {
     let fmt = WireFormat::AnthropicMessages;
+    let body = match body {
+        Ok(b) => b,
+        Err(rej) => return body_rejection(fmt, &rej),
+    };
     let v: Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
         Err(e) => return client_error(fmt, 400, &format!("invalid JSON: {e}")),
@@ -90,19 +99,79 @@ fn client_error(fmt: WireFormat, status: u16, msg: &str) -> Response {
     (code, Json(encode_error(fmt, status, msg))).into_response()
 }
 
+fn body_rejection_message(rej: &BytesRejection) -> (u16, String) {
+    let status = rej.status().as_u16();
+    if status == 413 {
+        (
+            413,
+            format!(
+                "request body too large: 9AIHub accepts at most {} MiB per request \
+                 (remove large images or attachments, or start a new conversation)",
+                crate::BODY_LIMIT >> 20
+            ),
+        )
+    } else {
+        (status, rej.body_text())
+    }
+}
+
+fn body_rejection(fmt: WireFormat, rej: &BytesRejection) -> Response {
+    let (status, msg) = body_rejection_message(rej);
+    client_error(fmt, status, &msg)
+}
+
 /// One failed attempt, for the route explanation and the final error.
 struct Failure {
     summary: String,
     class: ErrorClass,
+    /// Upstream `Retry-After`, if it sent one.
+    retry_after: Option<Duration>,
+    /// Upstream said it is overloaded (HTTP 529 / `overloaded_error`).
+    overloaded: bool,
 }
 
-/// Per-request context carried into the streaming task.
+/// A mid-stream upstream failure.
+struct StreamErr {
+    message: String,
+    class: ErrorClass,
+}
+
+/// Router class for an upstream error type carried in a stream error event.
+fn kind_class(kind: Option<&str>) -> ErrorClass {
+    match kind.map(str::to_ascii_lowercase).as_deref() {
+        Some("rate_limit_error" | "rate_limit_exceeded" | "resource_exhausted") => {
+            ErrorClass::RateLimit
+        }
+        _ => ErrorClass::Transient,
+    }
+}
+
+fn is_overloaded(kind: Option<&str>) -> bool {
+    kind.is_some_and(|k| k.to_ascii_lowercase().contains("overloaded"))
+}
+
+/// Per-request context carried into the streaming task. Dropping it without
+/// [`Ctx::finish`] (the client went away before the response was committed)
+/// records a 499 row.
 struct Ctx {
     st: Arc<AppState>,
     fmt: WireFormat,
     started: Instant,
     log: RequestLog,
     squeeze_saved: u64,
+    done: bool,
+}
+
+impl Drop for Ctx {
+    fn drop(&mut self) {
+        if self.done {
+            return;
+        }
+        if self.log.route_reason.is_empty() {
+            self.log.route_reason = "client disconnected before the response started".into();
+        }
+        self.finish(499, Some("client disconnected".into()));
+    }
 }
 
 impl Ctx {
@@ -116,20 +185,34 @@ impl Ctx {
         self.log.attempts = n as u32;
     }
 
-    fn finish(mut self, status: u16, error: Option<String>) {
+    fn finish(&mut self, status: u16, error: Option<String>) {
+        self.done = true;
         self.log.status = status;
-        self.log.error = error;
+        // Defence in depth: nothing that looks like a key reaches the ledger.
+        self.log.error = error.map(|e| util::truncate(&util::redact(&e), 2000));
+        self.log.route_reason = util::redact(&self.log.route_reason);
         self.log.latency_ms = self.started.elapsed().as_millis() as u64;
-        self.st.record(self.log);
+        self.st.record(std::mem::take(&mut self.log));
     }
 
-    fn fail(mut self, status: u16, msg: &str) -> Response {
+    fn fail(self, status: u16, msg: &str) -> Response {
+        self.fail_with(status, msg, None)
+    }
+
+    fn fail_with(mut self, status: u16, msg: &str, retry_after: Option<Duration>) -> Response {
         let fmt = self.fmt;
         if self.log.route_reason.is_empty() {
             self.log.route_reason = msg.to_string();
         }
-        self.finish(status, Some(util::truncate(msg, 2000)));
-        client_error(fmt, status, msg)
+        self.finish(status, Some(msg.to_string()));
+        let mut resp = client_error(fmt, status, msg);
+        if let Some(d) = retry_after {
+            let secs = d.as_secs() + u64::from(d.subsec_nanos() > 0);
+            if let Ok(v) = HeaderValue::from_str(&secs.max(1).to_string()) {
+                resp.headers_mut().insert(header::RETRY_AFTER, v);
+            }
+        }
+        resp
     }
 
     /// Record a successful (or mid-stream failed) exchange.
@@ -138,7 +221,7 @@ impl Ctx {
         a: &Attempt,
         usage: Usage,
         ttft_ms: Option<u64>,
-        error: Option<String>,
+        error: Option<StreamErr>,
         note: Option<&str>,
     ) {
         let st = self.st.clone();
@@ -157,12 +240,12 @@ impl Ctx {
                 },
                 now,
             ),
-            Some(msg) => st.router.report(
+            Some(e) => st.router.report(
                 a,
                 &Outcome::Failure {
-                    class: ErrorClass::Transient,
+                    class: e.class,
                     retry_after: None,
-                    message: format!("mid-stream: {msg}"),
+                    message: format!("mid-stream: {}", e.message),
                 },
                 now,
             ),
@@ -186,7 +269,11 @@ impl Ctx {
             self.log.route_reason.push_str(" · ");
             self.log.route_reason.push_str(n);
         }
-        self.finish(200, error);
+        match error {
+            // The response already started with 200; the row says what happened.
+            Some(e) => self.finish(502, Some(e.message)),
+            None => self.finish(200, None),
+        }
     }
 }
 
@@ -198,6 +285,18 @@ fn route_headers(resp: &mut Response, a: &Attempt, n: usize) {
     if let Ok(v) = HeaderValue::from_str(&n.to_string()) {
         h.insert("x-9aihub-attempts", v);
     }
+}
+
+fn sse_response(body: Body) -> Response {
+    let mut out = Response::new(body);
+    let h = out.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    h.insert("x-accel-buffering", HeaderValue::from_static("no"));
+    out
 }
 
 fn explain(reason: &str, failures: &[Failure]) -> String {
@@ -219,7 +318,12 @@ fn class_label(c: ErrorClass) -> &'static str {
     }
 }
 
-async fn handle(st: Arc<AppState>, fmt: WireFormat, headers: HeaderMap, body: Bytes) -> Response {
+async fn handle(
+    st: Arc<AppState>,
+    fmt: WireFormat,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
     let started = Instant::now();
     let client = headers
         .get(header::USER_AGENT)
@@ -237,21 +341,43 @@ async fn handle(st: Arc<AppState>, fmt: WireFormat, headers: HeaderMap, body: By
             ..Default::default()
         },
         squeeze_saved: 0,
+        done: false,
     };
 
+    let body = match body {
+        Ok(b) => b,
+        Err(rej) => {
+            let (status, msg) = body_rejection_message(&rej);
+            return ctx.fail(status, &msg);
+        }
+    };
     let value: Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
         Err(e) => return ctx.fail(400, &format!("invalid JSON body: {e}")),
     };
-    ctx.log.requested_model = value
+    let model = value
         .get("model")
         .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
+        .map(str::trim)
+        .unwrap_or_default();
+    ctx.log.requested_model = util::truncate(model, MAX_MODEL_CHARS);
     ctx.log.stream = value
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    if model.is_empty() {
+        return ctx.fail(
+            400,
+            "missing required field `model` (a provider model such as `anthropic/claude-sonnet-4-5`, \
+             or a profile such as `hub/balanced`)",
+        );
+    }
+    if model.chars().count() > MAX_MODEL_CHARS {
+        return ctx.fail(
+            400,
+            &format!("`model` is too long (max {MAX_MODEL_CHARS} characters)"),
+        );
+    }
     let mut req = match decode_request(fmt, &value) {
         Ok(r) => r,
         Err(e) => return ctx.fail(400, &e.to_string()),
@@ -277,24 +403,50 @@ async fn handle(st: Arc<AppState>, fmt: WireFormat, headers: HeaderMap, body: By
         approx_input_tokens: req.approx_input_tokens(),
     };
     st.router.roll_day(&util::today());
-    let attempts = match st.router.plan(&route_req, Instant::now()) {
+    let attempts = match st.router.plan_or_cooling(&route_req, Instant::now()) {
         Ok(a) => a,
-        Err(e) => {
-            let status = match e {
-                RouteError::UnknownModel(_) => 400,
-                _ => 503,
-            };
-            let msg = match &e {
-                RouteError::NoAccounts(_) => format!(
-                    "{e}. Add a provider API key in the 9AIHub app or with `9aihub add-key <provider>`"
-                ),
-                _ => e.to_string(),
-            };
-            return ctx.fail(status, &msg);
+        Err(f) => {
+            if matches!(f.error, RouteError::AllUnavailable(_)) && !f.cooling.is_empty() {
+                // Every candidate is cooling down locally. A transient cooldown is a
+                // ranking signal, not a block, when nothing else exists: try the
+                // soonest one once. Pure rate limits → 429 + Retry-After.
+                if let Some(c) = f.cooling.iter().find(|c| c.class == ErrorClass::Transient) {
+                    vec![c.attempt.clone()]
+                } else {
+                    let soonest = f.cooling[0].remaining;
+                    let msg = format!(
+                        "all candidates are rate limited; retry in {}s ({})",
+                        soonest.as_secs() + u64::from(soonest.subsec_nanos() > 0),
+                        f.error
+                    );
+                    return ctx.fail_with(429, &msg, Some(soonest));
+                }
+            } else {
+                let e = f.error;
+                let status = match e {
+                    RouteError::UnknownModel(_) => 400,
+                    _ => 503,
+                };
+                let msg = match &e {
+                    RouteError::NoAccounts(_) => format!(
+                        "{e}. Add a provider API key in the 9AIHub app or with `9aihub add-key <provider>`"
+                    ),
+                    _ => e.to_string(),
+                };
+                return ctx.fail(status, &msg);
+            }
         }
     };
 
     run_attempts(ctx, req, attempts, headers).await
+}
+
+fn content_type(resp: &reqwest::Response) -> String {
+    resp.headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 async fn run_attempts(
@@ -316,21 +468,27 @@ async fn run_attempts(
             continue;
         };
         let who = format!("{}/{} via '{}'", a.provider, a.model, account.label);
+        let fail_with = |failures: &mut Vec<Failure>, msg: &str, class: ErrorClass| {
+            failures.push(Failure {
+                summary: format!("{who}: {msg}"),
+                class,
+                retry_after: None,
+                overloaded: false,
+            });
+        };
         let secret = st.secret(&account.id);
         if provider.auth != AuthKind::None && secret.is_none() {
-            failures.push(Failure {
-                summary: format!("{who}: no API key stored"),
-                class: ErrorClass::Credential,
-            });
+            fail_with(&mut failures, "no API key stored", ErrorClass::Credential);
             continue;
         }
         let body = match encode_request(provider.wire, &req, &a.model) {
             Ok(b) => b,
             Err(e) => {
-                failures.push(Failure {
-                    summary: format!("{who}: cannot translate request: {e}"),
-                    class: ErrorClass::Request,
-                });
+                fail_with(
+                    &mut failures,
+                    &format!("cannot translate request: {e}"),
+                    ErrorClass::Request,
+                );
                 continue;
             }
         };
@@ -354,26 +512,14 @@ async fn run_attempts(
             rb = rb.timeout(NON_STREAM_TIMEOUT);
         }
         drop(body);
-        let attempt_start = Instant::now();
         let resp = match rb.send().await {
             Ok(r) => r,
             Err(e) => {
                 let msg = transport_message(&e);
                 let class = classify(0, &msg);
-                st.router.report(
-                    a,
-                    &Outcome::Failure {
-                        class,
-                        retry_after: None,
-                        message: msg.clone(),
-                    },
-                    Instant::now(),
-                );
+                report_failure(&st, a, class, None, &msg);
                 tracing::warn!(route = %format!("{}/{}", a.provider, a.model), error = %msg, "upstream transport error");
-                failures.push(Failure {
-                    summary: format!("{who}: {msg}"),
-                    class,
-                });
+                fail_with(&mut failures, &msg, class);
                 continue;
             }
         };
@@ -381,23 +527,23 @@ async fn run_attempts(
         let status = resp.status().as_u16();
         if !(200..300).contains(&status) {
             let retry_after = upstream::retry_after(resp.headers());
-            let content_type = resp
-                .headers()
-                .get(reqwest::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("application/json")
-                .to_string();
+            let ctype = content_type(&resp);
+            let ctype = if ctype.is_empty() {
+                "application/json".to_string()
+            } else {
+                ctype
+            };
             let raw = upstream::read_capped(resp, upstream::ERROR_BODY_CAP).await;
             let msg = upstream::error_message(&raw);
-            let class = classify(status, &String::from_utf8_lossy(&raw));
-            st.router.report(
+            let logged = util::scrub(&msg);
+            let raw_text = String::from_utf8_lossy(&raw);
+            let class = classify(status, &raw_text);
+            report_failure(
+                &st,
                 a,
-                &Outcome::Failure {
-                    class,
-                    retry_after,
-                    message: format!("HTTP {status}: {msg}"),
-                },
-                Instant::now(),
+                class,
+                retry_after,
+                &format!("HTTP {status}: {logged}"),
             );
             tracing::info!(
                 route = %format!("{}/{}", a.provider, a.model),
@@ -405,19 +551,24 @@ async fn run_attempts(
                 class = class_label(class),
                 "upstream error"
             );
-            let summary = format!("{who}: HTTP {status} {} ({msg})", class_label(class));
+            let summary = format!("{who}: HTTP {status} {} ({logged})", class_label(class));
             if class.should_fallback() {
-                failures.push(Failure { summary, class });
+                failures.push(Failure {
+                    summary,
+                    class,
+                    retry_after,
+                    overloaded: status == 529 || raw_text.contains("overloaded_error"),
+                });
                 continue;
             }
             // Request-at-fault: return the real upstream error, no fallback.
             ctx.set_attempt(a, n);
             ctx.log.route_reason = explain(&a.reason, &failures);
-            ctx.finish(status, Some(util::truncate(&msg, 2000)));
+            ctx.finish(status, Some(logged));
             let code = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST);
             let mut out = if provider.wire == fmt {
                 let mut r = (code, Body::from(raw)).into_response();
-                if let Ok(v) = HeaderValue::from_str(&content_type) {
+                if let Ok(v) = HeaderValue::from_str(&ctype) {
                     r.headers_mut().insert(header::CONTENT_TYPE, v);
                 }
                 r
@@ -428,16 +579,16 @@ async fn run_attempts(
             return out;
         }
 
-        if !req.stream {
+        // Some OpenAI-compatible servers ignore `stream: true` and answer with JSON.
+        let ctype = content_type(&resp);
+        let json_reply = req.stream && ctype.contains("json") && !ctype.contains("event-stream");
+        if !req.stream || json_reply {
             let bytes = match resp.bytes().await {
                 Ok(b) => b,
                 Err(e) => {
                     let msg = transport_message(&e);
-                    report_failure(&st, a, ErrorClass::Transient, &msg);
-                    failures.push(Failure {
-                        summary: format!("{who}: {msg}"),
-                        class: ErrorClass::Transient,
-                    });
+                    report_failure(&st, a, ErrorClass::Transient, None, &msg);
+                    fail_with(&mut failures, &msg, ErrorClass::Transient);
                     continue;
                 }
             };
@@ -447,39 +598,59 @@ async fn run_attempts(
             let mut resp_ir = match decoded {
                 Ok(r) => r,
                 Err(msg) => {
-                    report_failure(&st, a, ErrorClass::Transient, &msg);
-                    failures.push(Failure {
-                        summary: format!("{who}: {msg}"),
-                        class: ErrorClass::Transient,
-                    });
+                    let logged = util::scrub(&msg);
+                    report_failure(&st, a, ErrorClass::Transient, None, &logged);
+                    fail_with(&mut failures, &logged, ErrorClass::Transient);
                     continue;
                 }
             };
             if resp_ir.model.is_empty() {
                 resp_ir.model = a.model.clone();
             }
-            let _ = attempt_start;
             ctx.set_attempt(a, n);
             ctx.log.route_reason = explain(&a.reason, &failures);
             let usage = resp_ir.usage;
+            if json_reply {
+                // Re-emit the complete answer as a stream in the client's format.
+                let mut enc = StreamEncoder::new(fmt);
+                let mut frames: Vec<String> = Vec::new();
+                for ev in response_events(&resp_ir) {
+                    frames.extend(enc.encode(&ev));
+                }
+                frames.extend(enc.finish());
+                let ttft = ctx_elapsed(&ctx);
+                ctx.complete(
+                    a,
+                    usage,
+                    Some(ttft),
+                    None,
+                    Some("upstream answered stream:true with JSON; re-streamed"),
+                );
+                let mut out = sse_response(Body::from(frames.concat()));
+                route_headers(&mut out, a, n);
+                return out;
+            }
             ctx.complete(a, usage, None, None, None);
             let mut out = Json(encode_response(fmt, &resp_ir)).into_response();
             route_headers(&mut out, a, n);
             return out;
         }
 
-        // Streaming: wait for the first upstream event before committing.
-        let mut upstream_stream = Box::pin(resp.bytes_stream());
+        // Streaming: commit only once the upstream produced real content.
+        let mut upstream_stream: UpstreamStream = Box::pin(resp.bytes_stream());
         let mut parser = SseParser::new();
         let mut decoder = StreamDecoder::new(provider.wire);
         let pre = precommit(&mut upstream_stream, &mut parser, &mut decoder).await;
-        let (first_events, ended) = match pre {
+        let pre = match pre {
             Ok(v) => v,
-            Err(msg) => {
-                report_failure(&st, a, ErrorClass::Transient, &msg);
+            Err(e) => {
+                let logged = util::scrub(&e.message);
+                report_failure(&st, a, e.class, None, &logged);
                 failures.push(Failure {
-                    summary: format!("{who}: {msg}"),
-                    class: ErrorClass::Transient,
+                    summary: format!("{who}: {logged}"),
+                    class: e.class,
+                    retry_after: None,
+                    overloaded: e.overloaded,
                 });
                 continue;
             }
@@ -495,19 +666,11 @@ async fn run_attempts(
             upstream_stream,
             parser,
             decoder,
-            first_events,
-            ended,
+            pre,
             tx,
         ));
         let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
-        let mut out = Response::new(body);
-        let h = out.headers_mut();
-        h.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("text/event-stream; charset=utf-8"),
-        );
-        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-        h.insert("x-accel-buffering", HeaderValue::from_static("no"));
+        let mut out = sse_response(body);
         route_headers(&mut out, a, n);
         return out;
     }
@@ -517,7 +680,22 @@ async fn run_attempts(
         && failures
             .iter()
             .all(|f| matches!(f.class, ErrorClass::Credential | ErrorClass::RateLimit));
-    let status = if all_quota { 429 } else { 503 };
+    let overloaded = failures.iter().any(|f| f.overloaded)
+        && failures
+            .iter()
+            .all(|f| matches!(f.class, ErrorClass::Transient | ErrorClass::RateLimit));
+    let status = if all_quota {
+        429
+    } else if overloaded {
+        529
+    } else {
+        503
+    };
+    let retry_after = if status == 503 {
+        None
+    } else {
+        failures.iter().filter_map(|f| f.retry_after).min()
+    };
     let detail: Vec<&str> = failures.iter().map(|f| f.summary.as_str()).collect();
     let msg = if detail.is_empty() {
         "no upstream attempt could be made".to_string()
@@ -535,16 +713,88 @@ async fn run_attempts(
         ctx.log.account_id = None;
     }
     ctx.log.route_reason = msg.clone();
-    ctx.fail(status, &msg)
+    ctx.fail_with(status, &msg, retry_after)
 }
 
-fn report_failure(st: &AppState, a: &Attempt, class: ErrorClass, msg: &str) {
+fn ctx_elapsed(ctx: &Ctx) -> u64 {
+    ctx.started.elapsed().as_millis() as u64
+}
+
+/// IR stream events equivalent to a complete response.
+pub(crate) fn response_events(resp: &ChatResponse) -> Vec<StreamEvent> {
+    let mut evs = vec![
+        StreamEvent::Start {
+            id: resp.id.clone(),
+            model: resp.model.clone(),
+        },
+        StreamEvent::Usage { usage: resp.usage },
+    ];
+    let mut index = 0usize;
+    for part in &resp.content {
+        match part {
+            ContentPart::Text { text, .. } => {
+                evs.push(StreamEvent::TextStart { index });
+                evs.push(StreamEvent::TextDelta {
+                    index,
+                    text: text.clone(),
+                });
+            }
+            ContentPart::Thinking { text, signature } => {
+                evs.push(StreamEvent::ThinkingStart { index });
+                evs.push(StreamEvent::ThinkingDelta {
+                    index,
+                    text: text.clone(),
+                });
+                if let Some(sig) = signature {
+                    evs.push(StreamEvent::ThinkingSignature {
+                        index,
+                        signature: sig.clone(),
+                    });
+                }
+            }
+            ContentPart::RedactedThinking { data } => {
+                evs.push(StreamEvent::RedactedThinking {
+                    index,
+                    data: data.clone(),
+                });
+            }
+            ContentPart::ToolUse {
+                id, name, input, ..
+            } => {
+                evs.push(StreamEvent::ToolUseStart {
+                    index,
+                    id: id.clone(),
+                    name: name.clone(),
+                });
+                evs.push(StreamEvent::ToolInputDelta {
+                    index,
+                    partial_json: input.to_string(),
+                });
+            }
+            _ => continue,
+        }
+        evs.push(StreamEvent::BlockStop { index });
+        index += 1;
+    }
+    evs.push(StreamEvent::Stop {
+        stop_reason: resp.stop_reason,
+    });
+    evs
+}
+
+fn report_failure(
+    st: &AppState,
+    a: &Attempt,
+    class: ErrorClass,
+    retry_after: Option<Duration>,
+    msg: &str,
+) {
     st.router.report(
         a,
         &Outcome::Failure {
             class,
-            retry_after: None,
-            message: msg.to_string(),
+            retry_after,
+            message: util::scrub(msg),
         },
         Instant::now(),
     );
@@ -565,78 +815,177 @@ fn transport_message(e: &reqwest::Error) -> String {
         msg.push_str(&format!(": {s}"));
         src = s.source();
     }
-    util::truncate(&msg, 500)
+    util::truncate(&util::redact(&msg), 500)
 }
 
 type UpstreamStream =
     std::pin::Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + Send + 'static>>;
 
-fn is_content(ev: &StreamEvent) -> bool {
-    !matches!(
+/// Events that commit a stream to its attempt: real content, or a normal end.
+/// `Start`, role-only chunks, usage and empty block starts do not commit, so an
+/// upstream error right after `message_start` still falls back.
+fn commits(ev: &StreamEvent) -> bool {
+    matches!(
         ev,
-        StreamEvent::Error { .. } | StreamEvent::Stop { .. } | StreamEvent::Usage { .. }
+        StreamEvent::TextDelta { .. }
+            | StreamEvent::ThinkingDelta { .. }
+            | StreamEvent::ToolUseStart { .. }
+            | StreamEvent::RedactedThinking { .. }
+            | StreamEvent::Stop { .. }
     )
 }
 
-/// Read until the decoder yields the first event. `Err` = fall back to the next attempt.
+/// Parse `chunk` and decode its events into `out`. `Err` = unusable upstream data.
+fn feed_chunk(
+    parser: &mut SseParser,
+    decoder: &mut StreamDecoder,
+    chunk: &[u8],
+    out: &mut Vec<StreamEvent>,
+) -> Result<(), String> {
+    for ev in parser.push(chunk) {
+        out.extend(
+            decoder
+                .feed(&ev)
+                .map_err(|e| format!("invalid upstream stream event: {e}"))?,
+        );
+    }
+    if let Some(e) = parser.take_error() {
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Events at upstream EOF. Returns `true` when the stream was truncated (no
+/// terminal event): then no Stop is synthesized and the caller reports an error.
+fn end_of_stream(
+    parser: &mut SseParser,
+    decoder: &mut StreamDecoder,
+    out: &mut Vec<StreamEvent>,
+) -> bool {
+    for ev in parser.finish() {
+        match decoder.feed(&ev) {
+            Ok(v) => out.extend(v),
+            Err(e) => {
+                out.push(StreamEvent::error(format!(
+                    "invalid upstream stream event: {e}"
+                )));
+                return false;
+            }
+        }
+    }
+    if let Some(e) = parser.take_error() {
+        out.push(StreamEvent::error(e));
+        return false;
+    }
+    if out.iter().any(|e| matches!(e, StreamEvent::Error { .. })) {
+        return false;
+    }
+    if !decoder.saw_terminal() {
+        return true;
+    }
+    out.extend(decoder.finish());
+    false
+}
+
+/// Why an attempt failed before its stream was committed.
+struct PreFail {
+    message: String,
+    class: ErrorClass,
+    overloaded: bool,
+}
+
+impl PreFail {
+    fn transient(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            class: ErrorClass::Transient,
+            overloaded: false,
+        }
+    }
+}
+
+/// Buffered events from before the commit point.
+struct Pre {
+    events: Vec<StreamEvent>,
+    ended: bool,
+}
+
+fn first_error(events: &[StreamEvent]) -> Option<PreFail> {
+    events.iter().find_map(|e| match e {
+        StreamEvent::Error { message, kind } => Some(PreFail {
+            message: format!("upstream stream error: {message}"),
+            class: kind_class(kind.as_deref()),
+            overloaded: is_overloaded(kind.as_deref()),
+        }),
+        _ => None,
+    })
+}
+
+/// Read until the stream commits (first content event). `Err` = fall back to
+/// the next attempt; nothing has been sent to the client yet.
 async fn precommit<S>(
     upstream: &mut S,
     parser: &mut SseParser,
     decoder: &mut StreamDecoder,
-) -> Result<(Vec<StreamEvent>, bool), String>
+) -> Result<Pre, PreFail>
 where
     S: Stream<Item = Result<Bytes, reqwest::Error>> + Unpin,
 {
     let mut events: Vec<StreamEvent> = Vec::new();
     let deadline = Instant::now() + FIRST_EVENT_TIMEOUT;
-    let mut ended = false;
-    while events.is_empty() {
+    loop {
+        if let Some(f) = first_error(&events) {
+            return Err(f);
+        }
+        if events.iter().any(commits) {
+            return Ok(Pre {
+                events,
+                ended: false,
+            });
+        }
         let left = deadline.saturating_duration_since(Instant::now());
         match tokio::time::timeout(left, upstream.next()).await {
-            Err(_) => return Err("timed out waiting for the first stream event".into()),
-            Ok(None) => {
-                for ev in parser.finish() {
-                    events.extend(
-                        decoder
-                            .feed(&ev)
-                            .map_err(|e| format!("invalid upstream stream event: {e}"))?,
-                    );
-                }
-                events.extend(decoder.finish());
-                ended = true;
-                break;
+            Err(_) => {
+                return Err(PreFail::transient(
+                    "timed out waiting for the first stream event",
+                ))
             }
-            Ok(Some(Err(e))) => return Err(transport_message(&e)),
-            Ok(Some(Ok(chunk))) => {
-                for ev in parser.push(&chunk) {
-                    events.extend(
-                        decoder
-                            .feed(&ev)
-                            .map_err(|e| format!("invalid upstream stream event: {e}"))?,
-                    );
+            Ok(None) => {
+                let truncated = end_of_stream(parser, decoder, &mut events);
+                if let Some(f) = first_error(&events) {
+                    return Err(f);
                 }
+                if truncated {
+                    let saw_content = events.iter().any(commits);
+                    return Err(PreFail::transient(if saw_content {
+                        TRUNCATED_MSG
+                    } else {
+                        "upstream stream ended before any content"
+                    }));
+                }
+                if events.iter().any(commits) {
+                    return Ok(Pre {
+                        events,
+                        ended: true,
+                    });
+                }
+                return Err(PreFail::transient(
+                    "upstream stream ended before any content",
+                ));
+            }
+            Ok(Some(Err(e))) => return Err(PreFail::transient(transport_message(&e))),
+            Ok(Some(Ok(chunk))) => {
+                feed_chunk(parser, decoder, &chunk, &mut events).map_err(PreFail::transient)?;
             }
         }
     }
-    if !events.iter().any(is_content) {
-        let err = events.iter().find_map(|e| match e {
-            StreamEvent::Error { message } => Some(message.clone()),
-            _ => None,
-        });
-        return Err(match err {
-            Some(m) => format!("upstream stream error: {m}"),
-            None => "upstream stream ended before any event".into(),
-        });
-    }
-    Ok((events, ended))
 }
 
 struct PumpState {
     enc: StreamEncoder,
     usage: Usage,
-    got_usage: bool,
     ttft_ms: Option<u64>,
-    error: Option<String>,
+    error: Option<StreamErr>,
     started: Instant,
 }
 
@@ -647,10 +996,12 @@ impl PumpState {
             match ev {
                 StreamEvent::Usage { usage } => {
                     self.usage.merge_max(usage);
-                    self.got_usage = true;
                 }
-                StreamEvent::Error { message } => {
-                    self.error.get_or_insert_with(|| message.clone());
+                StreamEvent::Error { message, kind } => {
+                    self.error.get_or_insert_with(|| StreamErr {
+                        message: util::scrub(message),
+                        class: kind_class(kind.as_deref()),
+                    });
                 }
                 StreamEvent::TextDelta { .. }
                 | StreamEvent::ThinkingDelta { .. }
@@ -677,27 +1028,25 @@ async fn send_frames(tx: &mpsc::Sender<Result<Bytes, Infallible>>, frames: Vec<S
     tx.send(Ok(Bytes::from(joined))).await.is_ok()
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn pump(
     ctx: Ctx,
     attempt: Attempt,
     mut upstream: UpstreamStream,
     mut parser: SseParser,
     mut decoder: StreamDecoder,
-    first: Vec<StreamEvent>,
-    mut ended: bool,
+    pre: Pre,
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
 ) {
     let mut ps = PumpState {
         enc: StreamEncoder::new(ctx.fmt),
         usage: Usage::default(),
-        got_usage: false,
         ttft_ms: None,
         error: None,
         started: ctx.started,
     };
+    let mut ended = pre.ended;
     let mut client_gone = false;
-    let frames = ps.frames(&first);
+    let frames = ps.frames(&pre.events);
     if !send_frames(&tx, frames).await {
         client_gone = true;
     }
@@ -709,48 +1058,41 @@ async fn pump(
         let mut evs: Vec<StreamEvent> = Vec::new();
         match next {
             Err(_) => {
-                evs.push(StreamEvent::Error {
-                    message: "upstream stream stalled (no data for 300s)".into(),
-                });
+                evs.push(StreamEvent::error(format!(
+                    "upstream stream stalled (no data for {}s)",
+                    STREAM_IDLE_TIMEOUT.as_secs()
+                )));
                 ended = true;
             }
             Ok(None) => {
-                for ev in parser.finish() {
-                    match decoder.feed(&ev) {
-                        Ok(v) => evs.extend(v),
-                        Err(e) => evs.push(StreamEvent::Error {
-                            message: format!("invalid upstream stream event: {e}"),
-                        }),
-                    }
+                if end_of_stream(&mut parser, &mut decoder, &mut evs) {
+                    evs.push(StreamEvent::error(TRUNCATED_MSG));
                 }
-                evs.extend(decoder.finish());
                 ended = true;
             }
             Ok(Some(Err(e))) => {
-                evs.push(StreamEvent::Error {
-                    message: format!("upstream stream interrupted: {}", transport_message(&e)),
-                });
+                evs.push(StreamEvent::error(format!(
+                    "upstream stream interrupted: {}",
+                    transport_message(&e)
+                )));
                 ended = true;
             }
             Ok(Some(Ok(chunk))) => {
-                for ev in parser.push(&chunk) {
-                    match decoder.feed(&ev) {
-                        Ok(v) => evs.extend(v),
-                        Err(e) => {
-                            evs.push(StreamEvent::Error {
-                                message: format!("invalid upstream stream event: {e}"),
-                            });
-                            ended = true;
-                            break;
-                        }
-                    }
+                if let Err(msg) = feed_chunk(&mut parser, &mut decoder, &chunk, &mut evs) {
+                    evs.push(StreamEvent::error(msg));
+                    ended = true;
                 }
             }
+        }
+        if evs.iter().any(|e| matches!(e, StreamEvent::Error { .. })) {
+            ended = true;
         }
         let frames = ps.frames(&evs);
         if !send_frames(&tx, frames).await {
             client_gone = true;
         }
+        // Parsing is CPU work: let other tasks run between upstream chunks.
+        tokio::task::yield_now().await;
     }
     if !client_gone {
         let tail = ps.enc.finish();

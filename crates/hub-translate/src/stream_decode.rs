@@ -19,6 +19,9 @@ enum BlockKind {
 pub(crate) struct DecoderState {
     started: bool,
     stopped: bool,
+    /// A terminal upstream event arrived (OpenAI `finish_reason`/`[DONE]`,
+    /// Anthropic `message_delta.stop_reason`/`message_stop`, Gemini `finishReason`).
+    terminal: bool,
     next_index: usize,
     /// Open IR blocks in start order.
     open: Vec<(usize, BlockKind)>,
@@ -33,6 +36,32 @@ pub(crate) struct DecoderState {
     /// final report is emitted: early chunks lack `cachedContentTokenCount`,
     /// and merging them by max would overstate uncached input tokens.
     usage: Option<Usage>,
+}
+
+/// Upstream error type (`overloaded_error`, `rate_limit_error`, ...), if any.
+fn error_kind(err: &Value) -> Option<String> {
+    if let Some(t) = get_str(err.get("type")).filter(|t| !t.is_empty()) {
+        return Some(t.to_string());
+    }
+    // Gemini: {"code": 429, "status": "RESOURCE_EXHAUSTED"}
+    let mapped = match get_str(err.get("status")) {
+        Some("RESOURCE_EXHAUSTED") => "rate_limit_error",
+        Some("UNAVAILABLE") => "overloaded_error",
+        Some("INVALID_ARGUMENT") | Some("FAILED_PRECONDITION") => "invalid_request_error",
+        Some("UNAUTHENTICATED") => "authentication_error",
+        Some("PERMISSION_DENIED") => "permission_error",
+        Some("NOT_FOUND") => "not_found_error",
+        Some(_) => "api_error",
+        None => return None,
+    };
+    Some(mapped.to_string())
+}
+
+fn error_event(err: &Value) -> StreamEvent {
+    StreamEvent::Error {
+        message: error_message(err),
+        kind: error_kind(err),
+    }
 }
 
 fn error_message(err: &Value) -> String {
@@ -50,6 +79,7 @@ impl DecoderState {
         }
         let mut out = Vec::new();
         if data == "[DONE]" {
+            self.terminal = true;
             self.flush_stop(&mut out);
             return Ok(out);
         }
@@ -60,6 +90,10 @@ impl DecoderState {
             WireFormat::Gemini => self.feed_gemini(&v, &mut out),
         }
         Ok(out)
+    }
+
+    pub(crate) fn saw_terminal(&self) -> bool {
+        self.terminal
     }
 
     pub(crate) fn finish(&mut self) -> Vec<StreamEvent> {
@@ -142,9 +176,7 @@ impl DecoderState {
 
     fn feed_openai(&mut self, v: &Value, out: &mut Vec<StreamEvent>) {
         if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
-            out.push(StreamEvent::Error {
-                message: error_message(err),
-            });
+            out.push(error_event(err));
             return;
         }
         self.ensure_start(get_str(v.get("id")), get_str(v.get("model")), out);
@@ -173,6 +205,7 @@ impl DecoderState {
                 }
             }
             if let Some(fr) = get_str(choice.get("finish_reason")) {
+                self.terminal = true;
                 self.close_all(out);
                 self.pending_stop = Some(openai::map_finish_reason(fr));
             }
@@ -349,16 +382,20 @@ impl DecoderState {
                     });
                 }
                 if let Some(r) = get_str(v.pointer("/delta/stop_reason")) {
+                    // The answer is complete once the stop reason arrived; a cut
+                    // before `message_stop` loses nothing.
+                    self.terminal = true;
                     self.pending_stop = Some(anthropic::map_stop_reason(r));
                     self.flush_stop(out);
                 }
             }
-            "message_stop" => self.flush_stop(out),
-            "error" => out.push(StreamEvent::Error {
-                message: v
-                    .get("error")
-                    .map(error_message)
-                    .unwrap_or_else(|| v.to_string()),
+            "message_stop" => {
+                self.terminal = true;
+                self.flush_stop(out);
+            }
+            "error" => out.push(match v.get("error") {
+                Some(err) => error_event(err),
+                None => StreamEvent::error(v.to_string()),
             }),
             _ => {}
         }
@@ -368,9 +405,7 @@ impl DecoderState {
 
     fn feed_gemini(&mut self, v: &Value, out: &mut Vec<StreamEvent>) {
         if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
-            out.push(StreamEvent::Error {
-                message: error_message(err),
-            });
+            out.push(error_event(err));
             return;
         }
         self.ensure_start(
@@ -433,6 +468,7 @@ impl DecoderState {
         let finish = cand.and_then(|c| get_str(c.get("finishReason")));
         let blocked = cand.is_none() && v.pointer("/promptFeedback/blockReason").is_some();
         if finish.is_some() || blocked {
+            self.terminal = true;
             self.close_all(out);
             self.pending_stop = Some(match finish {
                 Some(r) => gemini::map_finish_reason(r),
@@ -443,5 +479,16 @@ impl DecoderState {
             }
             self.flush_stop(out);
         }
+    }
+}
+
+impl crate::StreamDecoder {
+    /// Whether the upstream sent a terminal event (OpenAI `finish_reason` or
+    /// `[DONE]`, Anthropic `message_delta.stop_reason` or `message_stop`, Gemini
+    /// `finishReason`). When the upstream stream hits EOF and this is false, the
+    /// answer was truncated: callers must report an error instead of calling
+    /// [`crate::StreamDecoder::finish`], which would synthesize a clean stop.
+    pub fn saw_terminal(&self) -> bool {
+        self.state.saw_terminal()
     }
 }

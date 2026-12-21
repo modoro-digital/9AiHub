@@ -434,12 +434,39 @@ pub enum StreamEvent {
     },
     Error {
         message: String,
+        /// Upstream error type when known, in Anthropic/OpenAI vocabulary
+        /// (`overloaded_error`, `rate_limit_error`, `api_error`, ...).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
     },
+}
+
+impl StreamEvent {
+    /// An [`StreamEvent::Error`] without a known upstream type.
+    pub fn error(message: impl Into<String>) -> Self {
+        StreamEvent::Error {
+            message: message.into(),
+            kind: None,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_error_kind_is_optional() {
+        let e: StreamEvent = serde_json::from_str(r#"{"type":"error","message":"x"}"#).unwrap();
+        assert_eq!(e, StreamEvent::error("x"));
+        let k = StreamEvent::Error {
+            message: "busy".into(),
+            kind: Some("overloaded_error".into()),
+        };
+        let v = serde_json::to_value(&k).unwrap();
+        assert_eq!(v["kind"], "overloaded_error");
+        assert_eq!(serde_json::from_value::<StreamEvent>(v).unwrap(), k);
+    }
 
     #[test]
     fn content_part_roundtrip() {

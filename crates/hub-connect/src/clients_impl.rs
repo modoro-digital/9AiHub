@@ -225,21 +225,20 @@ fn cline_instructions(hub: &HubEndpoint) -> String {
     )
 }
 
-/// Sources: https://forum.cursor.com/t/how-to-use-a-custom-openai-compatible-api-in-cursor-setup-limits-and-tips/171497 ,
-/// https://ngrok.com/docs/gateway/examples/cursor-local-llm
+/// Source: https://forum.cursor.com/t/how-to-use-a-custom-openai-compatible-api-in-cursor-setup-limits-and-tips/171497
+/// (Cursor calls custom endpoints from its own backend, not from the editor).
 fn cursor_instructions(hub: &HubEndpoint) -> String {
     format!(
-        "In Cursor: Cursor Settings -> Models -> API Keys: paste OpenAI API Key {key}, turn on \
-         \"Override OpenAI Base URL\" and enter {base}, then add a custom model named {model} and \
-         select it.\n\
-         Limitations: Cursor sends these requests from its own servers, so a 127.0.0.1 address is \
-         not reachable from Cursor -- expose 9AIHub through a tunnel (e.g. ngrok/cloudflared, protected \
-         by your sk-hub key) and use that https URL + /v1 instead. The override applies to Chat/Agent \
-         only (Tab completion keeps using Cursor's models), and it is global: other OpenAI-family \
-         models may also be routed to the override while it is on. Turn the override off to disconnect.",
-        key = hub.api_key,
+        "Cursor is not supported in 9AIHub v0.1. Cursor sends requests for custom models \
+         (\"Override OpenAI Base URL\") from Cursor's own servers, not from your computer, so \
+         this hub at {base} is not reachable from Cursor.\n\
+         Exposing 9AIHub to the internet (a tunnel or a public address) is not supported and not \
+         recommended: only the /v1 proxy key would be exposed (the admin API stays local), but \
+         anyone who obtains that key can spend your provider credits, and abuse or runaway costs \
+         are hard to notice.\n\
+         Use Cline, OpenCode or Claude Code instead: they call 9AIHub directly from your machine \
+         (`9aihub connect cline`, `9aihub connect opencode`, `9aihub connect claude-code`).",
         base = openai_base(hub),
-        model = hub.default_model
     )
 }
 

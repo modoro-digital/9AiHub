@@ -10,6 +10,9 @@ use std::sync::Arc;
 const SERVICE: &str = "9aihub";
 const PROBE_USER: &str = "__9aihub_probe__";
 
+/// Name of the marker file (next to `secrets.json`) that records the chosen backend.
+pub const BACKEND_MARKER_FILE: &str = "secrets-backend";
+
 pub(crate) enum Backend {
     Keychain,
     File {
@@ -17,6 +20,18 @@ pub(crate) enum Backend {
         /// Serializes read-modify-write cycles within this process.
         lock: Mutex<()>,
     },
+    /// In-memory stand-in for the keychain (tests only).
+    #[cfg(test)]
+    Memory(Mutex<BTreeMap<String, String>>),
+}
+
+pub(crate) struct Inner {
+    primary: Backend,
+    /// The other backend: read when a secret is missing from `primary`
+    /// (then migrated), and cleaned on delete. None when forced to file.
+    fallback: Option<Backend>,
+    /// Where the choice came from, for `doctor`.
+    source: &'static str,
 }
 
 fn entry(account_id: &str) -> Result<keyring::Entry> {
@@ -53,50 +68,49 @@ fn write_file(path: &Path, map: &BTreeMap<String, String>) -> Result<()> {
     fsutil::atomic_write(path, &bytes)
 }
 
-impl SecretStore {
-    pub fn new(paths: &Paths) -> Self {
-        let forced_file = std::env::var("NINEAIHUB_SECRETS")
-            .map(|v| v.eq_ignore_ascii_case("file"))
-            .unwrap_or(false);
-        if forced_file {
-            tracing::info!(path = %paths.secrets_file.display(), "secrets: file backend (NINEAIHUB_SECRETS=file)");
-            return Self::file_only(&paths.secrets_file);
-        }
-        match probe_keychain() {
-            Ok(()) => Self {
-                inner: Arc::new(Backend::Keychain),
-            },
-            Err(reason) => {
-                tracing::warn!(
-                    path = %paths.secrets_file.display(),
-                    %reason,
-                    "OS keychain unavailable; storing API keys in a 0600 file instead"
-                );
-                Self::file_only(&paths.secrets_file)
-            }
-        }
-    }
+fn marker_path(paths: &Paths) -> PathBuf {
+    paths.secrets_file.with_file_name(BACKEND_MARKER_FILE)
+}
 
-    /// File-only backend (tests, headless).
-    pub fn file_only(path: &Path) -> Self {
-        Self {
-            inner: Arc::new(Backend::File {
-                path: path.to_path_buf(),
-                lock: Mutex::new(()),
-            }),
-        }
+/// The backend recorded on first use, if any ("keychain" | "file").
+pub fn recorded_backend(paths: &Paths) -> Option<&'static str> {
+    let text = std::fs::read_to_string(marker_path(paths)).ok()?;
+    match text.trim() {
+        "keychain" => Some("keychain"),
+        "file" => Some("file"),
+        _ => None,
     }
+}
 
-    /// "keychain" or "file"
-    pub fn backend(&self) -> &'static str {
-        match *self.inner {
+fn record_backend(paths: &Paths, name: &str) {
+    let path = marker_path(paths);
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Err(e) = fsutil::atomic_write(&path, format!("{name}\n").as_bytes()) {
+        tracing::warn!(path = %path.display(), error = %e, "cannot record the secrets backend");
+    }
+}
+
+fn file_backend(path: &Path) -> Backend {
+    Backend::File {
+        path: path.to_path_buf(),
+        lock: Mutex::new(()),
+    }
+}
+
+impl Backend {
+    fn name(&self) -> &'static str {
+        match self {
             Backend::Keychain => "keychain",
             Backend::File { .. } => "file",
+            #[cfg(test)]
+            Backend::Memory(_) => "keychain",
         }
     }
 
-    pub fn get(&self, account_id: &str) -> Result<Option<String>> {
-        match &*self.inner {
+    fn get(&self, account_id: &str) -> Result<Option<String>> {
+        match self {
             Backend::Keychain => match entry(account_id)?.get_password() {
                 Ok(v) => Ok(Some(v)),
                 Err(keyring::Error::NoEntry) => Ok(None),
@@ -106,11 +120,13 @@ impl SecretStore {
                 let _g = lock.lock();
                 Ok(read_file(path)?.remove(account_id))
             }
+            #[cfg(test)]
+            Backend::Memory(m) => Ok(m.lock().get(account_id).cloned()),
         }
     }
 
-    pub fn set(&self, account_id: &str, secret: &str) -> Result<()> {
-        match &*self.inner {
+    fn set(&self, account_id: &str, secret: &str) -> Result<()> {
+        match self {
             Backend::Keychain => entry(account_id)?
                 .set_password(secret)
                 .map_err(|e| StoreError::Secret(e.to_string())),
@@ -120,12 +136,16 @@ impl SecretStore {
                 map.insert(account_id.to_string(), secret.to_string());
                 write_file(path, &map)
             }
+            #[cfg(test)]
+            Backend::Memory(m) => {
+                m.lock().insert(account_id.to_string(), secret.to_string());
+                Ok(())
+            }
         }
     }
 
-    /// Deleting a missing secret is not an error.
-    pub fn delete(&self, account_id: &str) -> Result<()> {
-        match &*self.inner {
+    fn delete(&self, account_id: &str) -> Result<()> {
+        match self {
             Backend::Keychain => match entry(account_id)?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
                 Err(e) => Err(StoreError::Secret(e.to_string())),
@@ -138,6 +158,145 @@ impl SecretStore {
                 }
                 Ok(())
             }
+            #[cfg(test)]
+            Backend::Memory(m) => {
+                m.lock().remove(account_id);
+                Ok(())
+            }
         }
+    }
+}
+
+impl SecretStore {
+    pub fn new(paths: &Paths) -> Self {
+        let forced_file = std::env::var("NINEAIHUB_SECRETS")
+            .map(|v| v.eq_ignore_ascii_case("file"))
+            .unwrap_or(false);
+        if forced_file {
+            tracing::info!(path = %paths.secrets_file.display(), "secrets: file backend (NINEAIHUB_SECRETS=file)");
+            return Self::file_only(&paths.secrets_file);
+        }
+        Self::choose(paths, probe_keychain, || Backend::Keychain)
+    }
+
+    /// Pick the backend: the recorded one if any (so keys never "disappear" when
+    /// keychain availability changes between runs), else probe and record.
+    pub(crate) fn choose(
+        paths: &Paths,
+        probe: impl FnOnce() -> std::result::Result<(), String>,
+        keychain: impl FnOnce() -> Backend,
+    ) -> Self {
+        let file = || file_backend(&paths.secrets_file);
+        let (primary, fallback, source) = match recorded_backend(paths) {
+            Some("file") => (file(), Some(keychain()), "recorded"),
+            Some(_) => match probe() {
+                Ok(()) => (keychain(), Some(file()), "recorded"),
+                Err(reason) => {
+                    // Keep the record: the keychain may be back next run, and keys
+                    // saved to the file meanwhile are migrated then.
+                    tracing::warn!(
+                        path = %paths.secrets_file.display(),
+                        %reason,
+                        "recorded secrets backend is the OS keychain, but it is unavailable now; \
+                         using the 0600 file for this run"
+                    );
+                    (file(), None, "temporary")
+                }
+            },
+            None => match probe() {
+                Ok(()) => {
+                    record_backend(paths, "keychain");
+                    (keychain(), Some(file()), "probed")
+                }
+                Err(reason) => {
+                    tracing::warn!(
+                        path = %paths.secrets_file.display(),
+                        %reason,
+                        "OS keychain unavailable; storing API keys in a 0600 file instead"
+                    );
+                    record_backend(paths, "file");
+                    (file(), Some(keychain()), "probed")
+                }
+            },
+        };
+        Self {
+            inner: Arc::new(Inner {
+                primary,
+                fallback,
+                source,
+            }),
+        }
+    }
+
+    /// File-only backend (tests, headless).
+    pub fn file_only(path: &Path) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                primary: file_backend(path),
+                fallback: None,
+                source: "forced",
+            }),
+        }
+    }
+
+    /// "keychain" or "file"
+    pub fn backend(&self) -> &'static str {
+        self.inner.primary.name()
+    }
+
+    /// How the backend was chosen: "recorded" (marker file from an earlier run),
+    /// "probed" (first run; now recorded), "forced" (`NINEAIHUB_SECRETS=file`) or
+    /// "temporary" (recorded keychain unavailable this run).
+    pub fn backend_source(&self) -> &'static str {
+        self.inner.source
+    }
+
+    pub fn get(&self, account_id: &str) -> Result<Option<String>> {
+        if let Some(v) = self.inner.primary.get(account_id)? {
+            return Ok(Some(v));
+        }
+        let Some(other) = &self.inner.fallback else {
+            return Ok(None);
+        };
+        let v = match other.get(account_id) {
+            Ok(Some(v)) => v,
+            Ok(None) => return Ok(None),
+            Err(e) => {
+                tracing::debug!(error = %e, "secondary secrets backend unavailable");
+                return Ok(None);
+            }
+        };
+        // Migrate into the chosen backend; keep the old copy if that fails.
+        match self.inner.primary.set(account_id, &v) {
+            Ok(()) => {
+                let _ = other.delete(account_id);
+                tracing::info!(
+                    account = account_id,
+                    from = other.name(),
+                    to = self.inner.primary.name(),
+                    "migrated API key between secret backends"
+                );
+            }
+            Err(e) => tracing::warn!(account = account_id, error = %e, "cannot migrate API key"),
+        }
+        Ok(Some(v))
+    }
+
+    pub fn set(&self, account_id: &str, secret: &str) -> Result<()> {
+        self.inner.primary.set(account_id, secret)?;
+        // A stale copy in the other backend would shadow nothing, but remove it anyway.
+        if let Some(other) = &self.inner.fallback {
+            let _ = other.delete(account_id);
+        }
+        Ok(())
+    }
+
+    /// Deleting a missing secret is not an error.
+    pub fn delete(&self, account_id: &str) -> Result<()> {
+        self.inner.primary.delete(account_id)?;
+        if let Some(other) = &self.inner.fallback {
+            let _ = other.delete(account_id);
+        }
+        Ok(())
     }
 }

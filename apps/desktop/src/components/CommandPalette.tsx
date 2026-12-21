@@ -6,7 +6,7 @@ import { navigate } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { dispatchAction } from "@/lib/actions";
 import { getConnection } from "@/lib/connection";
-import { api } from "@/lib/api";
+import { api, getProxyKey } from "@/lib/api";
 import { qk, useSettings } from "@/lib/queries";
 import { cn, copyText, modKey } from "@/lib/utils";
 import { useToast } from "./ui/overlay";
@@ -80,14 +80,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       },
       {
         id: "copy-key",
-        label: "Copy local API key",
+        label: "Copy proxy API key",
         group: "Actions",
         icon: Copy,
         keywords: "token secret",
         run: async () => {
-          const c = await getConnection();
-          await copyText(c.api_key);
-          toast({ tone: "success", title: "API key copied" });
+          await copyText(await getProxyKey());
+          toast({ tone: "success", title: "Proxy API key copied" });
         },
       },
       {

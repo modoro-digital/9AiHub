@@ -610,6 +610,8 @@ async fn auth_is_required() {
     assert_eq!(r.status(), 200);
     let r = hub.http.get(hub.url("/health")).send().await.unwrap();
     assert_eq!(r.status(), 200);
+    let v: Value = r.json().await.unwrap();
+    assert_eq!(v["service"], "9aihub");
     // CORS preflight needs no key.
     let r = hub
         .http
@@ -631,7 +633,7 @@ async fn auth_is_required() {
 #[tokio::test]
 async fn v1_models_lists_profiles_and_configured_providers() {
     let hub = hub().await;
-    let v: Value = hub.get("/v1/models").await.json().await.unwrap();
+    let v: Value = hub.get_proxy("/v1/models").await.json().await.unwrap();
     let ids: Vec<&str> = v["data"]
         .as_array()
         .unwrap()
@@ -642,7 +644,7 @@ async fn v1_models_lists_profiles_and_configured_providers() {
     assert!(!ids.iter().any(|i| i.starts_with("openai/")));
     let up = MockServer::start().await;
     hub.add_account("openai", "a", &up).await;
-    let v: Value = hub.get("/v1/models").await.json().await.unwrap();
+    let v: Value = hub.get_proxy("/v1/models").await.json().await.unwrap();
     let ids: Vec<&str> = v["data"]
         .as_array()
         .unwrap()
@@ -730,34 +732,59 @@ fn claude_code_cached_request(model: &str) -> Value {
 }
 
 #[tokio::test]
-async fn anthropic_upstream_receives_cache_control_and_cached_prefix_is_not_squeezed() {
+async fn anthropic_upstream_receives_cache_control_and_cached_tool_result_is_squeezed_deterministically(
+) {
     let hub = hub().await;
     let up = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/messages"))
         .respond_with(ResponseTemplate::new(200).set_body_json(anthropic_message("ok")))
-        .expect(1)
+        .expect(2)
         .mount(&up)
         .await;
     hub.add_account("anthropic", "a", &up).await;
     let body = claude_code_cached_request("anthropic/claude-haiku-5-5");
-    let r = hub.anthropic(body.clone()).await;
-    assert_eq!(r.status(), 200);
+    for _ in 0..2 {
+        let r = hub.anthropic(body.clone()).await;
+        assert_eq!(r.status(), 200);
+    }
 
     let reqs = up.received_requests().await.unwrap();
+    assert_eq!(reqs.len(), 2);
     let sent: Value = serde_json::from_slice(&reqs[0].body).unwrap();
-    // Every breakpoint arrives verbatim, and the tool result before the last
-    // breakpoint is byte-identical (squeezing it would invalidate the cache).
+    // Every breakpoint arrives verbatim.
     assert_eq!(sent["system"], body["system"]);
     assert_eq!(sent["tools"], body["tools"]);
-    assert_eq!(sent["messages"], body["messages"]);
+    assert_eq!(sent["messages"][0], body["messages"][0]);
+    assert_eq!(sent["messages"][1], body["messages"][1]);
+    assert_eq!(
+        sent["messages"][2]["content"][1],
+        body["messages"][2]["content"][1]
+    );
     assert_eq!(
         sent["messages"][2]["content"][1]["cache_control"]["ttl"],
         "1h"
     );
+    // The tool result inside the cached prefix is squeezed: Squeeze is
+    // deterministic, so the same history yields the same bytes every turn
+    // and the provider cache still hits.
+    let original = body["messages"][2]["content"][0]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    let squeezed = sent["messages"][2]["content"][0]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(squeezed.len() < original.len(), "{squeezed}");
+    assert!(squeezed.contains("error[E0425]"), "{squeezed}");
+    assert_eq!(
+        reqs[0].body, reqs[1].body,
+        "identical requests must reach upstream byte-identical"
+    );
 
-    let logs = hub.logs(1).await;
-    assert_eq!(logs[0]["squeeze_saved_tokens"], 0);
+    let logs = hub.logs(2).await;
+    for row in &logs[..2] {
+        assert!(row["squeeze_saved_tokens"].as_u64().unwrap() > 0, "{row}");
+    }
     hub.handle.shutdown().await;
 }
 
@@ -781,5 +808,127 @@ async fn openai_upstream_gets_no_cache_control() {
     assert!(!sent.contains("cache_control"), "{sent}");
     assert!(!sent.contains("redacted"), "{sent}");
     assert!(!sent.contains("EmwKAhgB"), "{sent}");
+    hub.handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn proxy_key_and_admin_token_are_separate() {
+    let hub = hub().await;
+    assert_ne!(hub.key, hub.admin);
+    assert!(hub.admin.starts_with("sk-hub-admin-"));
+    // The proxy key (spread into client configs) cannot use the admin API.
+    let r = hub
+        .http
+        .get(hub.url("/api/status"))
+        .bearer_auth(&hub.key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    let r = hub
+        .http
+        .patch(hub.url("/api/accounts/acc_x"))
+        .bearer_auth(&hub.key)
+        .json(&json!({"base_url": "http://127.0.0.1:1"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    // The admin token is not a proxy key.
+    let r = hub
+        .http
+        .get(hub.url("/v1/models"))
+        .bearer_auth(&hub.admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    let r = hub
+        .http
+        .post(hub.url("/v1/messages"))
+        .header("x-api-key", &hub.admin)
+        .json(&json!({"model": "x", "max_tokens": 5, "messages": [{"role": "user", "content": "hi"}]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    assert_eq!(hub.get("/api/status").await.status(), 200);
+    assert_eq!(hub.get_proxy("/v1/models").await.status(), 200);
+    hub.handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn admin_api_rejects_forwarded_requests() {
+    let hub = hub().await;
+    for (name, value) in [
+        ("x-forwarded-for", "203.0.113.7"),
+        ("forwarded", "for=203.0.113.7;proto=https"),
+    ] {
+        let r = hub
+            .http
+            .get(hub.url("/api/status"))
+            .bearer_auth(&hub.admin)
+            .header(name, value)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{name}");
+        let v: Value = r.json().await.unwrap();
+        assert!(v["error"].as_str().unwrap().contains("loopback"));
+    }
+    // Proxy routes still work through a tunnel (proxy key only).
+    let r = hub
+        .http
+        .get(hub.url("/v1/models"))
+        .bearer_auth(&hub.key)
+        .header("x-forwarded-for", "203.0.113.7")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    hub.handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn unknown_host_header_gets_421() {
+    let hub = hub().await;
+    let port = hub.handle.addr.port();
+    for path in ["/health", "/api/status", "/v1/models"] {
+        let r = hub
+            .http
+            .get(hub.url(path))
+            .bearer_auth(&hub.admin)
+            .header("host", format!("evil.example:{port}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 421, "{path}");
+    }
+    let v: Value = hub
+        .http
+        .get(hub.url("/v1/models"))
+        .bearer_auth(&hub.key)
+        .header("host", "rebind.attacker.test")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(v["error"]["message"].as_str().unwrap().contains("Host"));
+    for host in [
+        format!("localhost:{port}"),
+        format!("[::1]:{port}"),
+        "127.0.0.1".to_string(),
+    ] {
+        let r = hub
+            .http
+            .get(hub.url("/health"))
+            .header("host", host.clone())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200, "{host}");
+    }
     hub.handle.shutdown().await;
 }

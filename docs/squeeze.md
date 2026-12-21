@@ -51,16 +51,45 @@ These rules hold no matter what is configured:
   reads.
 - **Images** and other non-text content.
 - **Anything in `exempt_tools`.**
-- **Tool results inside the prompt cache.** If the request carries Anthropic `cache_control`
-  breakpoints, every tool result at or before the last breakpoint in the conversation is left
-  byte-for-byte as sent (breakpoints on `tools` or `system` come before all messages, so they
-  protect nothing). That prefix is what the provider has cached; changing it would turn a cheap
-  cache read into a full-price cache write, which costs far more than squeezing saves. Requests
-  without any `cache_control` are squeezed as before. Clients like Claude Code mark their newest
-  user turn, so on that path Squeeze mostly leaves results alone and prompt caching does the
-  saving; skipped results are counted in `SqueezeStats::results_cache_protected`.
-
 And: **the output is never longer than the input.**
+
+## Prompt caching
+
+Squeeze works on every eligible tool result in the conversation, including the ones inside the
+provider's cached prompt prefix (at or before an Anthropic `cache_control` breakpoint). The
+`cache_control` markers themselves are passed through untouched.
+
+This does not break caching. The provider caches the exact bytes 9AIHub sends, and the squeezed form
+of a tool result is a pure, deterministic function of:
+
+- the tool result's text,
+- the command (or tool name) that produced it,
+- the `[squeeze]` settings, and
+- the Squeeze version (`hub_squeeze::SQUEEZE_VERSION`).
+
+Clients resend the same history every turn, so 9AIHub sends the same squeezed bytes every turn and
+the cached prefix keeps matching. The cache simply holds the smaller, squeezed prefix, so every
+cache read is cheaper too.
+
+**One-time cache miss.** Changing the `[squeeze]` settings (including turning Squeeze on or off) or
+upgrading to a 9AIHub release with a different `SQUEEZE_VERSION` changes the bytes of old turns.
+The next request in a running session then pays for one cache write instead of a cache read; after
+that, hits resume. Squeeze never changes its output based on anything else (time, account, other
+messages).
+
+Earlier versions (before `SQUEEZE_VERSION` 2) skipped tool results inside the cached prefix. Clients
+like Claude Code mark their newest turn on every request, so that rule left almost nothing to
+squeeze. `SqueezeStats::results_cache_protected` is kept for compatibility and is always 0.
+
+## Robustness
+
+Squeeze reads content that the agent fetched from anywhere (repositories, web pages), so it must
+never take the router down. Every filter works on character boundaries, and a property test feeds
+thousands of generated tool outputs mixed with CJK, emoji, combining marks and ANSI escapes through
+every filter (`cargo test -p hub-squeeze --test fuzz`). As a second line of defence, each tool
+result is squeezed inside `catch_unwind`: if a filter ever panics, that result is sent unchanged and
+`panic-guard` appears in the request's filter list. Release builds use `panic = "unwind"` so this
+works.
 
 ## Numbers, honestly
 

@@ -40,4 +40,6 @@ lto = "thin"
 codegen-units = 1
 strip = true
 opt-level = "s"
-panic = "abort"
+# Unwind so a panic in one request task is contained by tokio instead of
+# killing the app (security review S1).
+panic = "unwind"

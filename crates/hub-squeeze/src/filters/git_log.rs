@@ -17,9 +17,13 @@ const MONTHS: [&str; 12] = [
 fn compact_date(raw: &str) -> String {
     let toks: Vec<&str> = raw.split_whitespace().collect();
     if let Some(first) = toks.first() {
-        let b = first.as_bytes();
-        if b.len() >= 10 && b[4] == b'-' && b[7] == b'-' {
-            return first[..10].to_string();
+        // Boundary-safe: `get` returns None when byte 10 is inside a
+        // multibyte char, and the date part must be ASCII anyway.
+        if let Some(date) = first.get(..10) {
+            let b = date.as_bytes();
+            if b[4] == b'-' && b[7] == b'-' && date.is_ascii() {
+                return date.to_string();
+            }
         }
     }
     if toks.len() >= 5 {
@@ -50,7 +54,7 @@ struct Commit {
 
 impl Commit {
     fn render(&self) -> String {
-        let short = &self.hash[..self.hash.len().min(10)];
+        let short: String = self.hash.chars().take(10).collect();
         let mut s = format!("{short}{} {}", self.refs, self.subject);
         if !self.author.is_empty() || !self.date.is_empty() {
             s.push_str(" (");
@@ -183,5 +187,25 @@ Date:   Sun Dec 6 09:00:00 2026 +0000
             git_log(s),
             "0123456789 fix (A, 2026-12-21)\n src/a.rs | 2 +-\n 1 file changed\n"
         );
+    }
+
+    #[test]
+    fn multibyte_date_does_not_panic() {
+        // QA Q1 / security S1: byte 10 of the date token is inside `é`.
+        for date in [
+            "2026-12-2é 10:00:00",
+            "2026-12-é1",
+            "2026-1é-21",
+            "日本-12-21",
+            "2026-12-2\u{301}",
+        ] {
+            assert_eq!(compact_date(date), date.trim());
+            let s = format!(
+                "commit 0123456789abcdef\nAuthor: Dev <d@x.io>\nDate:   {date}\n\n    subject\n"
+            );
+            let out = git_log(&s);
+            assert!(out.contains("subject"), "{out}");
+        }
+        assert_eq!(compact_date("2026-12-21T10:00:00é"), "2026-12-21");
     }
 }

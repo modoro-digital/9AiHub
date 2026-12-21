@@ -423,7 +423,7 @@ function Onboarding({
       done: hasClient,
       icon: Cable,
       title: "Connect a tool",
-      body: "One click for Claude Code, Codex or OpenCode. Copy-paste setup for Cursor and Cline.",
+      body: "One click for Claude Code, Codex or OpenCode. Copy-paste setup for Cline.",
       cta: "Connect",
       run: () => navigate("connect"),
     },

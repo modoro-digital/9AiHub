@@ -1,3 +1,4 @@
 # Handoff
-**From:** Planning → **To:** SDE agents (Wave 1).
-Contracts in `decisions/architect/9aihub-mvp.md`; ADR-001..005. Each agent owns only its crate; public signatures in the skeleton are fixed (may add, not change). Lead owns hub-ir and root Cargo.toml.
+**To:** maintainer / next feature cycle.
+Review the PR from branch claude/project-thread-47ei1c. After merge: watch first CI run, tag v0.1.0 to trigger release.yml (draft release).
+Runbook: decisions/sre/9aihub-mvp.md. Reviews: reviews/2026-12-21-*.md. Next: v0.2 scope in status.md.

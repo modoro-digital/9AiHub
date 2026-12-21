@@ -61,8 +61,16 @@ cargo check --manifest-path src-tauri/Cargo.toml
 a stateful in-memory fake, so you can work on the UI without keys or a running router.
 
 **Browser against a real hub:** run `9aihub`, then open
-`http://localhost:1420/?token=<your sk-hub key>`. The token is kept in `localStorage`. Set
-`VITE_HUB_URL=http://127.0.0.1:31391` if the hub isn't on the page's origin.
+`http://localhost:1420/?token=<admin token>` (`9aihub key --show` prints it; the proxy key is not
+accepted by the admin API). The token is kept in `localStorage`. Set
+`VITE_HUB_URL=http://127.0.0.1:31391` if the hub isn't on the page's origin. Debug builds of the hub
+allow the `localhost:1420` origin; for a release build set `NINEAIHUB_DEV_CORS=1`.
+
+The Tauri shell's `get_connection` returns `{base_url, api_key, admin_token}`: the UI uses the
+admin token for `/api/*` and only shows the proxy `api_key` on the Connect screen. If the configured
+port already serves 9AIHub (for example `9aihub serve` is running; detected through the `/health`
+signature), the app attaches to it and reads both keys from the shared `config.toml` instead of
+failing with "port in use".
 
 `src-tauri` is a standalone Cargo project (it isn't a member of the root workspace), so build it with
 `--manifest-path` or from inside `src-tauri/`.

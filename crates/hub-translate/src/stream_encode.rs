@@ -268,10 +268,11 @@ impl EncoderState {
                 ));
                 self.stopped = true;
             }
-            StreamEvent::Error { message } => {
+            StreamEvent::Error { message, kind } => {
+                let ty = anthropic_error_type(kind.as_deref());
                 out.push(anthropic_frame(
                     "error",
-                    &json!({"type": "error", "error": {"type": "api_error", "message": message}}),
+                    &json!({"type": "error", "error": {"type": ty, "message": message}}),
                 ));
                 self.stopped = true;
             }
@@ -360,9 +361,15 @@ impl EncoderState {
                 }
                 self.stopped = true;
             }
-            StreamEvent::Error { message } => {
+            StreamEvent::Error { message, kind } => {
+                let ty = anthropic_error_type(kind.as_deref());
+                let code = match ty {
+                    "rate_limit_error" => json!("rate_limit_exceeded"),
+                    "overloaded_error" => json!("overloaded"),
+                    _ => Value::Null,
+                };
                 out.push(data_frame(&json!({
-                    "error": {"message": message, "type": "api_error", "code": null},
+                    "error": {"message": message, "type": ty, "code": code},
                 })));
                 self.stopped = true;
             }
@@ -425,9 +432,18 @@ impl EncoderState {
                 out.push(self.gemini_chunk(parts, Some(gemini::finish_reason_str(*stop_reason))));
                 self.stopped = true;
             }
-            StreamEvent::Error { message } => {
+            StreamEvent::Error { message, kind } => {
+                let (code, status) = match anthropic_error_type(kind.as_deref()) {
+                    "rate_limit_error" => (429, "RESOURCE_EXHAUSTED"),
+                    "overloaded_error" => (503, "UNAVAILABLE"),
+                    "invalid_request_error" => (400, "INVALID_ARGUMENT"),
+                    "authentication_error" => (401, "UNAUTHENTICATED"),
+                    "permission_error" => (403, "PERMISSION_DENIED"),
+                    "not_found_error" => (404, "NOT_FOUND"),
+                    _ => (500, "INTERNAL"),
+                };
                 out.push(data_frame(&json!({
-                    "error": {"code": 500, "message": message, "status": "INTERNAL"},
+                    "error": {"code": code, "message": message, "status": status},
                 })));
                 self.stopped = true;
             }
@@ -438,5 +454,30 @@ impl EncoderState {
     fn gemini_take_tool(&mut self, index: usize) -> Option<Value> {
         let (name, args) = self.gem_tools.remove(&index)?;
         Some(json!({"functionCall": {"name": name, "args": ensure_object(&parse_args(&args))}}))
+    }
+}
+
+/// Normalize an upstream error type (Anthropic, OpenAI or our own vocabulary)
+/// to an Anthropic error type; unknown or missing → `api_error`.
+pub(crate) fn anthropic_error_type(kind: Option<&str>) -> &'static str {
+    let Some(k) = kind.map(str::trim).filter(|k| !k.is_empty()) else {
+        return "api_error";
+    };
+    match k.to_ascii_lowercase().as_str() {
+        "overloaded_error" | "overloaded" | "server_overloaded" | "unavailable" => {
+            "overloaded_error"
+        }
+        "rate_limit_error"
+        | "rate_limit_exceeded"
+        | "rate_limit"
+        | "requests"
+        | "tokens"
+        | "resource_exhausted" => "rate_limit_error",
+        "invalid_request_error" | "invalid_request" => "invalid_request_error",
+        "authentication_error" | "invalid_api_key" => "authentication_error",
+        "permission_error" => "permission_error",
+        "not_found_error" => "not_found_error",
+        "request_too_large" => "request_too_large",
+        _ => "api_error",
     }
 }

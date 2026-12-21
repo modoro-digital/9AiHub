@@ -17,6 +17,8 @@ export interface Status {
   default_profile: string;
   squeeze_enabled: boolean;
   secrets_backend: string;
+  /** Proxy key for AI tools (`/v1/*`). */
+  api_key: string;
 }
 
 /** hub-store::RequestLog */
@@ -230,5 +232,8 @@ export interface ModelEntry {
 
 export interface Connection {
   base_url: string;
+  /** Proxy key for AI tools (`/v1/*`). Empty in browser mode until /api/status is read. */
   api_key: string;
+  /** Admin token for the dashboard (`/api/*`). Never shown or written into tool configs. */
+  admin_token: string;
 }

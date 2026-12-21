@@ -244,7 +244,7 @@ const clients: ClientInfo[] = [
     mode: "manual",
     config_path: null,
     instructions:
-      "1. Open Cursor Settings → Models.\n2. Enable “Override OpenAI Base URL” and set it to http://127.0.0.1:31391/v1\n3. Paste your hub key into “OpenAI API Key” and click Verify.\n4. Add a custom model named hub/balanced.",
+      "Cursor is not supported in 9AIHub v0.1. Cursor sends requests for custom models from Cursor's own servers, so this hub at http://127.0.0.1:31391/v1 is not reachable from Cursor.\nExposing 9AIHub to the internet is not supported and not recommended.\nUse Cline, OpenCode or Claude Code instead.",
   },
   {
     id: "cline",
@@ -479,6 +479,7 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
       default_profile: profiles.default_profile,
       squeeze_enabled: settings.squeeze.enabled,
       secrets_backend: "keychain",
+      api_key: "sk-hub-mock7Qp2xV9kLm4Zr8TnB3wYc6Hd1Fs5Ga0",
     };
     return res(st);
   }

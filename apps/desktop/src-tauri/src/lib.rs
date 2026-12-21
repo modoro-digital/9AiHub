@@ -1,8 +1,10 @@
 //! 9AIHub desktop shell.
 //!
-//! Starts the hub server in-process on Tauri's tokio runtime, exposes the
-//! connection (base URL + local API key) to the UI via `get_connection`, and
-//! lives in the system tray: closing the window hides it, "Quit" exits.
+//! Starts the hub server in-process on Tauri's tokio runtime (or attaches to a
+//! 9AIHub that `9aihub serve` already runs on the configured port), exposes the
+//! connection (base URL, proxy API key, admin token) to the UI via
+//! `get_connection`, and lives in the system tray: closing the window hides it,
+//! "Quit" exits.
 
 use serde::Serialize;
 use std::sync::Mutex;
@@ -13,11 +15,13 @@ use tauri::{
     AppHandle, Manager, State, WindowEvent,
 };
 
-/// What the UI needs to call the admin API.
+/// What the UI needs: the admin token for `/api/*`, and the proxy key it shows
+/// on the Connect screen (the one AI tools use on `/v1/*`).
 #[derive(Debug, Clone, Serialize)]
 pub struct Connection {
     pub base_url: String,
     pub api_key: String,
+    pub admin_token: String,
 }
 
 /// Server lifecycle as seen by the UI.
@@ -30,7 +34,7 @@ enum ServerState {
 
 struct HubState(Mutex<ServerState>);
 
-/// Returns `{ base_url, api_key }` once the embedded server is listening.
+/// Returns `{ base_url, api_key, admin_token }` once the server is reachable.
 /// While it is still starting this returns an error; the UI retries.
 #[tauri::command]
 fn get_connection(state: State<'_, HubState>) -> Result<Connection, String> {
@@ -57,14 +61,21 @@ fn start_server(app: &AppHandle) {
                 let conn = Connection {
                     base_url: format!("http://{}", handle.addr),
                     api_key: handle.api_key.clone(),
+                    admin_token: handle.admin_token.clone(),
                 };
                 tracing::info!(url = %conn.base_url, "9AIHub server listening");
                 ServerState::Ready(conn)
             }
-            Ok(Err(e)) => {
-                tracing::error!(error = %e, "hub server failed to start");
-                ServerState::Failed(format!("{e:#}"))
-            }
+            Ok(Err(e)) => match attach_running().await {
+                Some(conn) => {
+                    tracing::info!(url = %conn.base_url, "attached to a running 9AIHub");
+                    ServerState::Ready(conn)
+                }
+                None => {
+                    tracing::error!(error = %e, "hub server failed to start");
+                    ServerState::Failed(format!("{e:#}"))
+                }
+            },
             Err(e) => {
                 tracing::error!(error = %e, "hub server task panicked");
                 ServerState::Failed(e.to_string())
@@ -76,6 +87,22 @@ fn start_server(app: &AppHandle) {
             }
         }
     });
+}
+
+/// If the configured port already serves 9AIHub (e.g. `9aihub serve`), use it:
+/// both share the same config file, so the keys are read from there.
+async fn attach_running() -> Option<Connection> {
+    let paths = hub_store::Paths::resolve();
+    let cfg = hub_store::Config::load_or_create(&paths.config_file).ok()?;
+    let base_url = hub_server::local_base_url(&cfg);
+    if !hub_server::is_9aihub_at(&base_url).await {
+        return None;
+    }
+    Some(Connection {
+        base_url,
+        api_key: cfg.api_key,
+        admin_token: cfg.admin_token,
+    })
 }
 
 fn show_main(app: &AppHandle) {

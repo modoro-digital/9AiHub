@@ -42,7 +42,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     res = await fetch(`${conn.base_url}${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${conn.api_key}`,
+        Authorization: `Bearer ${conn.admin_token}`,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -58,7 +58,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     } catch {
       /* not JSON */
     }
-    if (res.status === 401) msg = "Unauthorized: the local API key is missing or wrong.";
+    if (res.status === 401) msg = "Unauthorized: the admin token is missing or wrong (`9aihub key --show` prints it).";
     throw new ApiError(res.status, msg);
   }
   if (res.status === 204) return undefined as T;
@@ -118,7 +118,7 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
     try {
       const conn = await getConnection();
       const res = await fetch(`${conn.base_url}/api/events`, {
-        headers: { Authorization: `Bearer ${conn.api_key}`, Accept: "text/event-stream" },
+        headers: { Authorization: `Bearer ${conn.admin_token}`, Accept: "text/event-stream" },
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) throw new Error(`events: ${res.status}`);
@@ -164,4 +164,11 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
     stopped = true;
     ctrl.abort();
   };
+}
+
+/** The proxy key for AI tools: from the shell, else from `/api/status` (browser mode). */
+export async function getProxyKey(): Promise<string> {
+  const conn = await getConnection();
+  if (conn.api_key) return conn.api_key;
+  return (await api.status()).api_key;
 }

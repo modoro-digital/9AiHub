@@ -63,4 +63,7 @@ lto = "thin"
 codegen-units = 1
 strip = true
 opt-level = 3
-panic = "abort"
+# unwind (not abort): a panic in one request (e.g. a Squeeze filter on hostile
+# tool output) must not kill the router or the desktop app. tokio contains task
+# panics and hub-squeeze guards each tool result with catch_unwind.
+panic = "unwind"

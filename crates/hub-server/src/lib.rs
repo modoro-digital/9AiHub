@@ -33,6 +33,12 @@ pub use util::mask_key;
 pub const ALLOW_REMOTE_ENV: &str = "NINEAIHUB_ALLOW_REMOTE";
 /// Environment variable pointing at a built UI (`apps/desktop/dist`) to serve at `/`.
 pub const UI_DIR_ENV: &str = "NINEAIHUB_UI_DIR";
+/// `1` enables the Vite dev-server CORS origins (`localhost:1420`) in release builds.
+pub const DEV_CORS_ENV: &str = "NINEAIHUB_DEV_CORS";
+/// Max request body size (bytes).
+pub const BODY_LIMIT: usize = 32 * 1024 * 1024;
+/// `service` value of `GET /health`, used to recognise a running 9AIHub.
+pub const HEALTH_SERVICE: &str = "9aihub";
 
 pub struct ServerOptions {
     pub paths: hub_store::Paths,
@@ -44,7 +50,10 @@ pub struct ServerOptions {
 
 pub struct ServerHandle {
     pub addr: SocketAddr,
+    /// Proxy key for `/v1/*` (written into client configs).
     pub api_key: String,
+    /// Admin token for `/api/*` (desktop app / CLI only).
+    pub admin_token: String,
     state: Arc<AppState>,
     join: tokio::task::JoinHandle<()>,
 }
@@ -175,7 +184,7 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             anyhow::bail!(
-                "port {} is in use — is 9AIHub already running? use --port",
+                "port {} is in use: is 9AIHub already running? use --port",
                 config.port
             );
         }
@@ -189,6 +198,7 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
 
     let router = Arc::new(Router::new(registry.clone(), config.router.clone()));
     let api_key = config.api_key.clone();
+    let admin_token = config.admin_token.clone();
     // Keep the persisted host/port in the in-memory config so saving settings does not
     // persist one-off CLI overrides.
     let mut mem_config = config.clone();
@@ -210,9 +220,18 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
     let app = build_app(state.clone());
     let shutdown_state = state.clone();
     let join = tokio::spawn(async move {
-        let res = axum::serve(listener, app)
-            .with_graceful_shutdown(async move { shutdown_state.wait_shutdown().await })
-            .await;
+        // TCP_NODELAY: without it Nagle + delayed ACK add ~40 ms to every SSE frame.
+        let listener = axum::serve::ListenerExt::tap_io(listener, |tcp| {
+            if let Err(e) = tcp.set_nodelay(true) {
+                tracing::debug!(error = %e, "cannot set TCP_NODELAY");
+            }
+        });
+        let res = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move { shutdown_state.wait_shutdown().await })
+        .await;
         if let Err(e) = res {
             tracing::error!(error = %e, "server error");
         }
@@ -235,9 +254,47 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
     Ok(ServerHandle {
         addr,
         api_key,
+        admin_token,
         state,
         join,
     })
+}
+
+/// Address local clients use to reach a hub configured with `cfg`
+/// (`0.0.0.0`/`localhost` → `127.0.0.1`, IPv6 bracketed).
+pub fn local_base_url(cfg: &Config) -> String {
+    let host = match cfg.host.trim() {
+        "0.0.0.0" | "" | "localhost" => "127.0.0.1".to_string(),
+        "::" | "[::]" => "[::1]".to_string(),
+        h if h.contains(':') && !h.starts_with('[') => format!("[{h}]"),
+        h => h.to_string(),
+    };
+    format!("http://{host}:{}", cfg.port)
+}
+
+/// Whether a 9AIHub server answers at `base_url` (`GET /health` carries our
+/// [`HEALTH_SERVICE`] signature). Used by the desktop app to attach to a hub
+/// that `9aihub serve` already runs instead of failing with "port in use".
+pub async fn is_9aihub_at(base_url: &str) -> bool {
+    let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+    else {
+        return false;
+    };
+    let url = format!("{}/health", base_url.trim_end_matches('/'));
+    match client.get(url).send().await {
+        Ok(r) if r.status().is_success() => r
+            .json::<serde_json::Value>()
+            .await
+            .map(|v| {
+                v.get("service").and_then(|s| s.as_str()) == Some(HEALTH_SERVICE)
+                    && v.get("status").and_then(|s| s.as_str()) == Some("ok")
+            })
+            .unwrap_or(false),
+        _ => false,
+    }
 }
 
 /// First run only: if a local Ollama answers quickly, add an enabled keyless account.
@@ -280,15 +337,28 @@ async fn maybe_add_local_ollama(store: &Store) {
     }
 }
 
-fn cors_layer() -> CorsLayer {
-    let origins = [
+/// Whether the Vite dev-server origins are allowed (debug builds or [`DEV_CORS_ENV`]=1).
+fn dev_cors() -> bool {
+    cfg!(debug_assertions)
+        || std::env::var(DEV_CORS_ENV)
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+}
+
+fn cors_origins(dev: bool) -> Vec<&'static str> {
+    let mut origins = vec![
         "tauri://localhost",
         "http://tauri.localhost",
         "https://tauri.localhost",
-        "http://localhost:1420",
-        "http://127.0.0.1:1420",
     ];
-    let origins: Vec<HeaderValue> = origins
+    if dev {
+        origins.extend(["http://localhost:1420", "http://127.0.0.1:1420"]);
+    }
+    origins
+}
+
+fn cors_layer() -> CorsLayer {
+    let origins: Vec<HeaderValue> = cors_origins(dev_cors())
         .iter()
         .filter_map(|o| HeaderValue::from_str(o).ok())
         .collect();
@@ -373,12 +443,13 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         }
     }
 
-    // Body limit: requests with images can be large.
+    // Body limit: requests with images can be large. Proxy handlers turn the
+    // rejection into a 413 in the client's format.
     app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
         auth::require_key,
     ))
-    .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
+    .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))
     .layer(cors_layer())
     .with_state(state)
 }
@@ -386,6 +457,12 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dev_cors_origins_only_when_enabled() {
+        assert!(!cors_origins(false).iter().any(|o| o.contains("1420")));
+        assert!(cors_origins(true).contains(&"http://localhost:1420"));
+    }
 
     #[test]
     fn loopback_detection() {

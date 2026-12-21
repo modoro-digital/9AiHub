@@ -10,8 +10,8 @@ values to paste. The desktop app's **Connect** page does the same with one click
 9aihub disconnect <client>
 ```
 
-Throughout this page, `<base>` is `http://127.0.0.1:31391`, `<key>` is your local `sk-hub-…` key
-(`9aihub key --show`), and `<model>` is the default model handed to clients, `hub/balanced` unless
+Throughout this page, `<base>` is `http://127.0.0.1:31391`, `<key>` is your local `sk-hub-…` proxy
+key (`9aihub key --show`; never use the `sk-hub-admin-…` admin token in a tool), and `<model>` is the default model handed to clients, `hub/balanced` unless
 you changed `default_profile`.
 
 ## How `connect` keeps your config safe
@@ -113,24 +113,20 @@ To disconnect, switch the API Provider back.
 
 Source: [Cline: OpenAI-compatible providers](https://docs.cline.bot/provider-config/openai-compatible)
 
-## Cursor (manual, needs a tunnel)
+## Cursor (not supported in v0.1)
 
-Cursor Settings → **Models** → **API Keys**: paste `sk-hub-…` as the OpenAI API key, enable
-**Override OpenAI Base URL**, enter the base URL, then add a custom model named `hub/balanced` and
-select it.
+Cursor sends requests for custom models ("Override OpenAI Base URL") **from Cursor's own servers**,
+not from your computer, so a hub on `http://127.0.0.1:31391` is not reachable from Cursor.
 
-**Caveats:**
+Exposing 9AIHub to the internet (a tunnel such as ngrok/cloudflared, or a public address) is **not
+supported in v0.1 and not recommended**. Only the `/v1` proxy key would be exposed (the admin API
+refuses non-loopback and tunnelled requests), but anyone who obtains that key can spend your
+provider credits, and abuse or runaway costs are hard to notice.
 
-- **Cursor sends these requests from its own servers**, not from your machine, so
-  `http://127.0.0.1:31391` is unreachable. You must expose 9AIHub through a tunnel (ngrok,
-  cloudflared, …) and use that `https://…/v1` URL. Anyone with the URL still needs your `sk-hub`
-  key, but you are now exposing a local service to the internet. Understand the risk first.
-- The override applies to Chat/Agent only. Tab completion keeps using Cursor's models.
-- The override is global: other OpenAI-family models in Cursor may be routed to it while it's on.
-- To disconnect, turn **Override OpenAI Base URL** off and remove the custom model.
+Use **Cline**, **OpenCode** or **Claude Code** instead: they call 9AIHub directly from your machine.
+`9aihub connect cursor` prints this explanation.
 
-Sources: [Cursor forum: custom OpenAI-compatible API](https://forum.cursor.com/t/how-to-use-a-custom-openai-compatible-api-in-cursor-setup-limits-and-tips/171497),
-[ngrok: Cursor with a local LLM](https://ngrok.com/docs/gateway/examples/cursor-local-llm)
+Source: [Cursor forum: custom OpenAI-compatible API](https://forum.cursor.com/t/how-to-use-a-custom-openai-compatible-api-in-cursor-setup-limits-and-tips/171497)
 
 ## Any other tool
 

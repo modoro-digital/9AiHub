@@ -104,7 +104,8 @@ account (the router must be running).
 
 | Symptom | Likely cause |
 |---|---|
-| `401` from 9AIHub | The client isn't sending your `sk-hub-…` key. `9aihub key --show` prints it. |
+| `401` from 9AIHub | The client isn't sending your `sk-hub-…` proxy key (`9aihub key --show` prints it). Tools must use the proxy key, not the `sk-hub-admin-…` admin token. |
+| `403` from `/api/*` | The admin API only answers this computer directly: no tunnels or reverse proxies. |
 | `no enabled account` | You asked for a provider/model you have no key for. Add one, or use a `hub/*` profile. |
 | Claude Code warns about two credentials | `ANTHROPIC_API_KEY` is also set in `~/.claude/settings.json` or your shell; remove it. |
 | Port 31391 in use | Another 9AIHub (maybe the desktop app) is already running, or change `port` in `config.toml`. |

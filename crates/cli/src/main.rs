@@ -44,7 +44,7 @@ enum Cmd {
     Clients,
     /// Show the running server's status and today's usage
     Status,
-    /// Print the local API key (masked unless --show)
+    /// Print the proxy API key and the admin token (masked unless --show)
     Key {
         #[arg(long)]
         show: bool,
@@ -134,13 +134,7 @@ fn load_config(paths: &Paths) -> Result<Config> {
 
 /// Address clients should use to reach the hub.
 fn local_base_url(cfg: &Config) -> String {
-    let host = match cfg.host.trim() {
-        "0.0.0.0" | "" | "localhost" => "127.0.0.1".to_string(),
-        "::" | "[::]" => "[::1]".to_string(),
-        h if h.contains(':') && !h.starts_with('[') => format!("[{h}]"),
-        h => h.to_string(),
-    };
-    format!("http://{host}:{}", cfg.port)
+    hub_server::local_base_url(cfg)
 }
 
 fn hub_endpoint(cfg: &Config) -> HubEndpoint {
@@ -186,7 +180,7 @@ async fn admin(
     let url = format!("{}{path}", local_base_url(cfg));
     let mut rb = local_http()
         .request(method, &url)
-        .bearer_auth(&cfg.api_key)
+        .bearer_auth(&cfg.admin_token)
         .timeout(Duration::from_secs(60));
     if let Some(b) = body {
         rb = rb.json(&b);
@@ -252,7 +246,7 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
     println!("             Anthropic  POST {base}/v1/messages");
     println!("             OpenAI     POST {base}/v1/chat/completions");
     println!(
-        "  API key    {}   (full key: 9aihub key --show)",
+        "  API key    {}   (proxy key for AI tools; full key: 9aihub key --show)",
         mask(&handle.api_key)
     );
     if enabled.is_empty() {
@@ -265,7 +259,7 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
         );
     }
     if ui {
-        println!("  Dashboard  {base}/?token=<your key>");
+        println!("  Dashboard  {base}/?token=<admin token>   (9aihub key --show)");
     } else {
         println!(
             "  Dashboard  open the 9AIHub desktop app (or set {}=<dist dir>)",
@@ -418,15 +412,28 @@ async fn status(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+fn key_lines(cfg: &Config, show: bool) -> Vec<String> {
+    let v = |k: &str| if show { k.to_string() } else { mask(k) };
+    let mut out = vec![
+        format!(
+            "API key (proxy, for AI tools on /v1):      {}",
+            v(&cfg.api_key)
+        ),
+        format!(
+            "Admin token (dashboard and CLI, /api only): {}",
+            v(&cfg.admin_token)
+        ),
+    ];
+    if !show {
+        out.push("(use --show to print the full values; never paste the admin token into a tool's settings)".into());
+    }
+    out
+}
+
 fn key(paths: &Paths, show: bool) -> Result<()> {
     let cfg = load_config(paths)?;
-    if show {
-        println!("{}", cfg.api_key);
-    } else {
-        println!(
-            "{}   (use --show to print the full key)",
-            mask(&cfg.api_key)
-        );
+    for line in key_lines(&cfg, show) {
+        println!("{line}");
     }
     Ok(())
 }
@@ -652,9 +659,15 @@ async fn doctor(paths: &Paths, network: bool) -> Result<()> {
         }
     };
     if cfg.api_key.starts_with("sk-hub-") {
-        r.ok(format!("local API key present ({})", mask(&cfg.api_key)));
+        r.ok(format!("proxy API key present ({})", mask(&cfg.api_key)));
     } else {
-        r.warn("local API key does not look like sk-hub-…");
+        r.warn("proxy API key does not look like sk-hub-…");
+    }
+    if cfg.admin_token.starts_with(hub_store::ADMIN_TOKEN_PREFIX) && cfg.admin_token != cfg.api_key
+    {
+        r.ok(format!("admin token present ({})", mask(&cfg.admin_token)));
+    } else {
+        r.warn("admin token missing or equal to the proxy key; delete `admin_token` from the config to regenerate it");
     }
     match Registry::with_overrides(&paths.providers_dir) {
         Ok(reg) => r.ok(format!("{} providers loaded", reg.providers().count())),
@@ -693,10 +706,25 @@ async fn doctor(paths: &Paths, network: bool) -> Result<()> {
         }
     };
     let secrets = SecretStore::new(paths);
-    match secrets.backend() {
-        "keychain" => r.ok("secrets stored in the OS keychain"),
-        b => r.warn(format!(
-            "secrets stored in a {b} ({}) — OS keychain unavailable or NINEAIHUB_SECRETS=file",
+    let source = match secrets.backend_source() {
+        "recorded" | "probed" => format!(
+            "recorded in {}",
+            paths
+                .secrets_file
+                .with_file_name(hub_store::BACKEND_MARKER_FILE)
+                .display()
+        ),
+        "forced" => "NINEAIHUB_SECRETS=file".to_string(),
+        _ => "temporary: the recorded OS keychain is unavailable right now".to_string(),
+    };
+    match (secrets.backend(), secrets.backend_source()) {
+        ("keychain", _) => r.ok(format!("secrets backend: OS keychain ({source})")),
+        (_, "temporary") => r.warn(format!(
+            "secrets backend: file {} ({source}); keys saved now move to the keychain when it is back",
+            paths.secrets_file.display()
+        )),
+        (b, _) => r.ok(format!(
+            "secrets backend: {b} {} (0600; {source})",
             paths.secrets_file.display()
         )),
     }
@@ -788,6 +816,21 @@ mod tests {
         let c =
             Cli::try_parse_from(["9aihub", "add-key", "openai", "--label", "work"]).expect("parse");
         assert!(matches!(c.cmd, Some(Cmd::AddKey { .. })));
+    }
+
+    #[test]
+    fn key_prints_both_values_labelled() {
+        let cfg = Config {
+            api_key: "sk-hub-proxyproxyproxyproxy1234".into(),
+            admin_token: "sk-hub-admin-adminadminadmin5678".into(),
+            ..Config::default()
+        };
+        let shown = key_lines(&cfg, true).join("\n");
+        assert!(shown.contains("API key (proxy") && shown.contains(&cfg.api_key));
+        assert!(shown.contains("Admin token") && shown.contains(&cfg.admin_token));
+        let masked = key_lines(&cfg, false).join("\n");
+        assert!(!masked.contains(&cfg.api_key) && !masked.contains(&cfg.admin_token));
+        assert!(masked.contains("--show"));
     }
 
     #[test]

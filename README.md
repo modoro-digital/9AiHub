@@ -202,7 +202,7 @@ Details: [docs/desktop.md](docs/desktop.md).
 | **Claude Code** | Auto | Sets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`. Claude Code keeps its own `claude-*` model names; 9AIHub routes them. |
 | **OpenCode** | Auto | Adds a `9aihub` provider (`@ai-sdk/openai-compatible`) and default model to `~/.config/opencode/opencode.json`. |
 | **Cline** | Manual | Settings → API Provider *OpenAI Compatible*, base URL `http://127.0.0.1:31391/v1`, your `sk-hub-…` key. Cline stores this in VS Code storage, so we can't write it. |
-| **Cursor** | Manual | Override the OpenAI base URL. **Caveat:** Cursor sends requests from its own servers, so `127.0.0.1` is unreachable; you need a tunnel (ngrok, cloudflared) protected by your `sk-hub` key. Chat/Agent only, not Tab. |
+| **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended; use Cline, OpenCode or Claude Code instead. |
 | **Codex CLI** | Manual (auto in v0.2) | Codex only talks to custom providers over the OpenAI **Responses API**. 9AIHub v0.1 serves Chat Completions and Messages, so Codex waits for `/v1/responses` in v0.2. |
 
 `connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
@@ -246,7 +246,8 @@ built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
 ```toml
 host = "127.0.0.1"
 port = 31391
-api_key = "sk-hub-…"          # generated; clients send this as Bearer / x-api-key
+api_key = "sk-hub-…"          # generated proxy key; clients send it as Bearer / x-api-key on /v1
+admin_token = "sk-hub-admin-…" # generated; desktop app and CLI only, for /api (never put it in a tool)
 retention_days = 30
 
 [router]
@@ -282,13 +283,22 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
 
 ## Privacy & security
 
-- **Local only.** The router binds to `127.0.0.1`. Clients and the admin API must present your
-  local `sk-hub-…` key.
+- **Local only.** The router binds to `127.0.0.1` and only answers to `Host` names that point at
+  this machine (DNS-rebinding defence).
+- **Two secrets.** AI tools get the proxy key (`sk-hub-…`), which only works on `/v1/*`. The admin
+  API (`/api/*`: accounts, settings, client configs) needs a separate admin token
+  (`sk-hub-admin-…`) that is never written into tool configs, and it only answers loopback requests
+  without `Forwarded`/`X-Forwarded-For` headers, so it is unreachable through tunnels. A leaked tool
+  config cannot be used to read or redirect your provider keys.
+- **Keys stay bound to their endpoint.** Changing an account's base URL to another host requires
+  re-entering its API key.
 - **Keys in your OS keychain** (macOS Keychain, Windows Credential Manager, Secret Service on Linux).
-  If no keychain is available, keys go to a `0600` file and 9AIHub warns you. Keys never go into
-  SQLite or logs.
+  If no keychain is available, keys go to a `0600` file and 9AIHub warns you. The backend chosen on
+  first use is remembered, so keys do not "disappear" when keychain availability changes. Keys never
+  go into SQLite or logs.
 - **Metadata-only logs.** The ledger stores model, tokens, cost, latency, status and route reason,
-  not your prompts or completions.
+  not your prompts or completions. Upstream error text is capped at 300 characters and anything that
+  looks like a key is redacted.
 - **No telemetry.** 9AIHub talks to the providers you configure and nothing else.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).

@@ -1,7 +1,7 @@
 # Configuration
 
 9AIHub reads one TOML file, `config.toml`. It is created on first run with defaults, a freshly
-generated client key, and the three built-in profiles written out in full, so the easiest way to
+generated proxy key and admin token, and the three built-in profiles written out in full, so the easiest way to
 customize is to edit that generated file. The desktop app's Profiles and Settings pages edit the same
 file through the admin API.
 
@@ -23,6 +23,18 @@ mode `0600`.
 | `NINEAIHUB_HOME=/path` | Use one directory for everything: `config.toml`, `providers/`, `9aihub.db`, `secrets.json`. Good for portable installs, tests and containers. |
 | `RUST_LOG` | Log filter for the CLI, e.g. `RUST_LOG=debug` or `RUST_LOG=info,hub_router=debug`. |
 | `NINEAIHUB_SECRETS=file` | Skip the OS keychain and keep API keys in `secrets.json` (`0600`). 9AIHub also falls back to this file automatically, with a warning, when no keychain is reachable. |
+| `NINEAIHUB_ALLOWED_HOSTS=a,b` | Extra `Host` header names to serve (all other non-loopback names get `421`). Only needed with remote binding. |
+| `NINEAIHUB_DEV_CORS=1` | Allow the Vite dev-server origins (`http://localhost:1420`, `http://127.0.0.1:1420`) in release builds. Debug builds always allow them. |
+
+### Secrets backend
+
+On first use 9AIHub probes the OS keychain and records the result (`keychain` or `file`) in a
+`secrets-backend` file next to `secrets.json`. Later runs reuse the recorded backend even if keychain
+availability changes (a locked keychain, an SSH session), so stored keys never silently disappear.
+If a key is missing from the recorded backend, the other backend is checked and the key is migrated.
+If the recorded backend is the keychain and it is unavailable for one run, keys go to the file for
+that run and move to the keychain on a later run. `9aihub doctor` shows the backend and where the
+choice came from. Delete `secrets-backend` to probe again.
 
 ## Reference
 
@@ -31,10 +43,15 @@ mode `0600`.
 host = "127.0.0.1"
 port = 31391
 
-# Local key that clients and the admin API must send
-# (`Authorization: Bearer sk-hub-…` or `x-api-key: sk-hub-…`).
+# Proxy key that AI tools send on /v1/* (`Authorization: Bearer sk-hub-…` or `x-api-key`).
+# `9aihub connect` writes it into tool configs. It is NOT accepted on the admin API.
 # Generated on first run; if you blank it, a new one is generated on next start.
 api_key = "sk-hub-…"
+
+# Admin token for /api/* (desktop app, CLI, `?token=` in the browser UI). Never written into
+# tool configs; /api/* also only answers loopback requests without Forwarded/X-Forwarded-For.
+# Generated on first run (and for configs from older versions); blank it to regenerate.
+admin_token = "sk-hub-admin-…"
 
 # Delete request logs older than this many days.
 retention_days = 30
@@ -81,7 +98,8 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 |---|---|---|---|
 | `host` | string | `"127.0.0.1"` | Binding to anything else exposes your keys' spending power to the network. Don't. |
 | `port` | integer | `31391` | |
-| `api_key` | string | generated | `sk-hub-` + 32 alphanumerics. `9aihub key --show` prints it. |
+| `api_key` | string | generated | Proxy key: `sk-hub-` + 32 alphanumerics. `/v1/*` only. `9aihub key --show` prints it. |
+| `admin_token` | string | generated | `sk-hub-admin-` + 32 alphanumerics. `/api/*` only (loopback, no proxies). Must differ from `api_key`. |
 | `retention_days` | integer | `30` | Request-log retention. |
 
 ### `[router]`
@@ -115,7 +133,8 @@ in file-name order after the built-ins. Schema: [adding-a-provider.md](adding-a-
 
 | What | Where |
 |---|---|
-| Settings, profiles, client key | `config.toml` |
+| Settings, profiles, proxy key, admin token | `config.toml` |
+| Chosen secrets backend | `secrets-backend` next to `secrets.json` |
 | Provider accounts (id, provider, label, enabled, base URL override) | `9aihub.db` (SQLite) |
 | Provider API keys | OS keychain (service `9aihub`), or `secrets.json` when using the file backend |
 | Request logs: model, route, tokens, cost, latency, savings, route reason | `9aihub.db`. Never prompt or response bodies. |

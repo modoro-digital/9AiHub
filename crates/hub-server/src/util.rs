@@ -64,6 +64,64 @@ pub fn truncate(s: &str, max: usize) -> String {
     }
 }
 
+/// Max chars of upstream error text kept in logs, route reasons and health.
+pub const LOGGED_ERROR_CHARS: usize = 300;
+
+fn key_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '/')
+}
+
+/// Whether a token looks like a credential (`sk-...`, `AIza...`, long base64/hex).
+fn looks_like_key(tok: &str) -> bool {
+    let t = tok.trim_matches(|c| c == '/' || c == '-');
+    let n = t.len();
+    if (t.starts_with("sk-") || t.starts_with("sk_")) && n >= 12 {
+        return true;
+    }
+    if t.starts_with("AIza") && n >= 20 {
+        return true;
+    }
+    if n >= 32 {
+        let digits = t.chars().filter(char::is_ascii_digit).count();
+        let alpha = t.chars().filter(char::is_ascii_alphabetic).count();
+        // Long mixed letter+digit runs: API keys, bearer tokens, base64 blobs.
+        return digits >= 4 && alpha >= 4 && !t.contains("//");
+    }
+    false
+}
+
+/// Replace anything that looks like an API key or token with `[redacted]`.
+pub fn redact(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut tok = String::new();
+    let flush = |tok: &mut String, out: &mut String| {
+        if !tok.is_empty() {
+            if looks_like_key(tok) {
+                out.push_str("[redacted]");
+            } else {
+                out.push_str(tok);
+            }
+            tok.clear();
+        }
+    };
+    for c in s.chars() {
+        if key_char(c) {
+            tok.push(c);
+        } else {
+            flush(&mut tok, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut tok, &mut out);
+    out
+}
+
+/// Upstream error text as stored in logs: redacted and at most
+/// [`LOGGED_ERROR_CHARS`] chars (it may echo parts of the prompt).
+pub fn scrub(s: &str) -> String {
+    truncate(&redact(s.trim()), LOGGED_ERROR_CHARS)
+}
+
 /// Mask a key for display: `sk-hub-abcd…wxyz`.
 pub fn mask_key(key: &str) -> String {
     let n = key.chars().count();
@@ -95,6 +153,36 @@ mod tests {
         assert!(ct_eq("abc", "abc"));
         assert!(!ct_eq("abc", "abd"));
         assert!(!ct_eq("abc", "abcd"));
+    }
+
+    #[test]
+    fn redaction() {
+        assert_eq!(
+            redact("invalid key sk-ant-api03-abcdefGHIJ1234 for user"),
+            "invalid key [redacted] for user"
+        );
+        assert_eq!(
+            redact("key=AIzaSyA1234567890abcdefghijk."),
+            "key=[redacted]."
+        );
+        assert_eq!(
+            redact("Bearer ZXlKaGJHY2lPaUpJVXpJMU5pSjkuZXlKemRXSWlPaUl4TWpNME5UWWlmUQ"),
+            "Bearer [redacted]"
+        );
+        // Ordinary error text survives.
+        let plain = "messages.3.content: Input should be a valid list (model gpt-6-luna, 429)";
+        assert_eq!(redact(plain), plain);
+        assert_eq!(
+            redact("https://api.openai.com/v1/chat/completions"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn scrub_caps_length() {
+        let long = "é".repeat(1000);
+        assert_eq!(scrub(&long).chars().count(), LOGGED_ERROR_CHARS + 1);
+        assert_eq!(scrub(" x sk-hub-0123456789abcdef "), "x [redacted]");
     }
 
     #[test]

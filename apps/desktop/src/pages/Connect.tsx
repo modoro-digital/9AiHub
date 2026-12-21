@@ -30,8 +30,8 @@ export function ConnectPage() {
       <Card className="mb-6 overflow-hidden">
         <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
           <EndpointField label="Anthropic base URL" hint="Claude Code" value={conn.data?.base_url} />
-          <EndpointField label="OpenAI base URL" hint="Codex, Cursor, Cline, OpenCode" value={conn.data ? `${conn.data.base_url}/v1` : undefined} />
-          <KeyField value={conn.data?.api_key} />
+          <EndpointField label="OpenAI base URL" hint="Codex, Cline, OpenCode" value={conn.data ? `${conn.data.base_url}/v1` : undefined} />
+          <KeyField value={conn.data?.api_key || status.data?.api_key} />
         </div>
         <div className="flex items-center gap-2 border-t border-line bg-surface-2/40 px-5 py-2 text-[12px] text-faint">
           Default model
@@ -85,7 +85,7 @@ function KeyField({ value }: { value?: string }) {
   const [show, setShow] = useState(false);
   return (
     <div className="px-5 py-4">
-      <p className="text-[12px] text-faint">Local API key</p>
+      <p className="text-[12px] text-faint">API key for your tools</p>
       <div className="mt-1 flex items-center gap-1">
         {value ? (
           <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg" aria-label={show ? "API key" : "API key (hidden)"}>
@@ -103,7 +103,7 @@ function KeyField({ value }: { value?: string }) {
           </>
         )}
       </div>
-      <p className="mt-0.5 text-[11.5px] text-faint">Only accepted from this machine.</p>
+      <p className="mt-0.5 text-[11.5px] text-faint">Works on /v1 only. The dashboard uses a separate admin token that never leaves this computer.</p>
     </div>
   );
 }

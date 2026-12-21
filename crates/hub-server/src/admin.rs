@@ -35,7 +35,12 @@ fn store_err(e: StoreError) -> Response {
 }
 
 pub async fn health() -> Response {
-    Json(json!({"status": "ok", "version": env!("CARGO_PKG_VERSION")})).into_response()
+    Json(json!({
+        "status": "ok",
+        "service": crate::HEALTH_SERVICE,
+        "version": env!("CARGO_PKG_VERSION"),
+    }))
+    .into_response()
 }
 
 pub async fn api_not_found(uri: axum::http::Uri) -> Response {
@@ -57,6 +62,9 @@ pub struct StatusView {
     default_profile: String,
     squeeze_enabled: bool,
     secrets_backend: &'static str,
+    /// The proxy key AI tools use on `/v1/*` (shown on the Connect screen; the
+    /// admin API is loopback + admin-token only, so this does not widen access).
+    api_key: String,
 }
 
 pub async fn status(State(st): St) -> Response {
@@ -70,6 +78,7 @@ pub async fn status(State(st): St) -> Response {
         default_profile: cfg.router.default_profile.clone(),
         squeeze_enabled: cfg.squeeze.enabled,
         secrets_backend: st.secrets.backend(),
+        api_key: cfg.api_key.clone(),
     })
     .into_response()
 }
@@ -250,6 +259,26 @@ fn clean_base_url(s: Option<String>) -> Result<Option<String>, Response> {
     }
 }
 
+/// The URL requests for `acc` go to (account override or provider default).
+fn effective_base_url(st: &AppState, acc: &Account) -> String {
+    acc.base_url
+        .clone()
+        .filter(|b| !b.trim().is_empty())
+        .or_else(|| st.registry.get(&acc.provider).map(|p| p.base_url.clone()))
+        .unwrap_or_default()
+}
+
+/// `scheme://host:port` (default ports filled in); None if unparsable.
+fn origin(url: &str) -> Option<String> {
+    let u = reqwest::Url::parse(url.trim()).ok()?;
+    Some(format!(
+        "{}://{}:{}",
+        u.scheme(),
+        u.host_str()?.to_ascii_lowercase(),
+        u.port_or_known_default()?
+    ))
+}
+
 pub async fn add_account(
     State(st): St,
     Path(provider_id): Path<String>,
@@ -341,11 +370,28 @@ pub async fn patch_account(
     if let Some(e) = body.enabled {
         acc.enabled = e;
     }
+    let new_key = body
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
     if let Some(b) = body.base_url {
+        let old_origin = origin(&effective_base_url(&st, &acc));
         acc.base_url = match clean_base_url(Some(b)) {
             Ok(b) => b,
             Err(r) => return r,
         };
+        // A stored key is bound to the origin it was entered for: moving the
+        // account elsewhere must not silently send that key to the new host.
+        if origin(&effective_base_url(&st, &acc)) != old_origin
+            && new_key.is_none()
+            && st.secret(&acc.id).is_some()
+        {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "re-enter the API key when changing the base URL",
+            );
+        }
     }
     if let Some(k) = body.api_key.map(|k| k.trim().to_string()) {
         if k.is_empty() {
@@ -869,4 +915,19 @@ pub async fn models(State(st): St) -> Response {
         }
     }
     Json(out).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::origin;
+
+    #[test]
+    fn origins() {
+        assert_eq!(
+            origin("https://api.anthropic.com"),
+            origin("https://API.anthropic.com:443/v1")
+        );
+        assert_ne!(origin("https://a.test"), origin("http://a.test"));
+        assert_ne!(origin("http://127.0.0.1:1"), origin("http://127.0.0.1:2"));
+    }
 }

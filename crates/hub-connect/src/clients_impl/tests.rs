@@ -454,8 +454,10 @@ fn manual_clients_return_instructions() {
         match connect(&env, id, &hub()) {
             Err(ConnectError::Manual(_, instr)) => {
                 assert!(instr.contains("http://127.0.0.1:31391/v1"), "{id}: {instr}");
-                assert!(instr.contains("sk-hub-test123"), "{id}: {instr}");
-                assert!(instr.contains("hub/balanced"), "{id}: {instr}");
+                if id == "cline" {
+                    assert!(instr.contains("sk-hub-test123"), "{id}: {instr}");
+                    assert!(instr.contains("hub/balanced"), "{id}: {instr}");
+                }
             }
             other => panic!("{id}: {other:?}"),
         }
@@ -464,15 +466,23 @@ fn manual_clients_return_instructions() {
             Err(ConnectError::Manual(..))
         ));
         let i = info_for(&env, id);
-        assert!(i.instructions.contains("sk-hub-test123"));
+        assert_eq!(i.instructions.contains("sk-hub-test123"), id == "cline");
         assert_eq!(i.config_path, None);
     }
     assert!(info_for(&env, "cline")
         .instructions
         .contains("OpenAI Compatible"));
-    assert!(info_for(&env, "cursor")
-        .instructions
-        .contains("Override OpenAI Base URL"));
+    // Cursor: no tunnel advice, no key; point users at tools that can reach the hub.
+    let cursor = info_for(&env, "cursor").instructions;
+    assert!(cursor.contains("not reachable from Cursor"), "{cursor}");
+    assert!(cursor.contains("not supported and not"), "{cursor}");
+    assert!(
+        cursor.contains("Cline, OpenCode or Claude Code"),
+        "{cursor}"
+    );
+    for banned in ["ngrok", "cloudflared", "sk-hub-test123"] {
+        assert!(!cursor.contains(banned), "{banned}: {cursor}");
+    }
     for c in clients(&env, &hub()) {
         assert!(c.instructions.contains("31391"), "{}", c.id);
     }

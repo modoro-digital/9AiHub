@@ -488,7 +488,11 @@ fn aggregate_savings_report() {
     assert!(pct >= 20.0, "aggregate savings {pct:.1}% < 20%");
 }
 
-// ------------------------------------------------- prompt-caching barrier
+// ------------------------------------------------- prompt caching
+//
+// Squeeze no longer skips the cached prefix. It is a deterministic function
+// of each tool result, so the bytes we send for an old turn are the same on
+// every later turn and the provider cache keeps matching.
 
 /// user, assistant(Bash#1), user(result#1), assistant(Bash#2), user(result#2, text)
 fn two_result_request() -> ChatRequest {
@@ -539,41 +543,72 @@ fn no_cache_control_squeezes_everything() {
 }
 
 #[test]
-fn results_at_or_before_last_breakpoint_are_untouched() {
-    // Breakpoint on the first tool result itself: it is part of the cached
-    // prefix; the later result is not.
-    let mut req = two_result_request();
-    req.messages[2].content[0].set_cache_control(ephemeral());
-    let before = req.messages[2].clone();
-    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
-    assert_eq!(req.messages[2], before);
-    assert!(squeezed(&req, 4));
-    assert_eq!(stats.results_seen, 2);
-    assert_eq!(stats.results_squeezed, 1);
-    assert_eq!(stats.results_cache_protected, 1);
-
-    // Breakpoint on the text after the last result (Claude Code marks the
-    // last block of the newest user turn): everything is cached prefix.
-    let mut req = two_result_request();
-    req.messages[4].content[1].set_cache_control(ephemeral());
-    let before = req.clone();
-    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
-    assert_eq!(req, before);
-    assert_eq!(stats.results_squeezed, 0);
-    assert_eq!(stats.results_cache_protected, 2);
-    assert_eq!(stats.est_tokens_saved, 0);
-
-    // Breakpoint on an assistant tool_use between the results.
-    let mut req = two_result_request();
-    req.messages[3].content[0].set_cache_control(ephemeral());
-    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
-    assert!(!squeezed(&req, 2));
-    assert!(squeezed(&req, 4));
-    assert_eq!(stats.results_cache_protected, 1);
+fn cache_breakpoints_do_not_stop_squeeze_and_are_kept() {
+    // On the first result, on the trailing text of the newest turn (what
+    // Claude Code does), and on an assistant tool_use between the results.
+    for (m, p) in [(2usize, 0usize), (4, 1), (3, 0)] {
+        let mut req = two_result_request();
+        req.messages[m].content[p].set_cache_control(ephemeral());
+        let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+        assert_eq!(stats.results_seen, 2, "breakpoint at {m}/{p}");
+        assert_eq!(stats.results_squeezed, 2, "breakpoint at {m}/{p}");
+        assert_eq!(stats.results_cache_protected, 0);
+        assert!(squeezed(&req, 2) && squeezed(&req, 4));
+        assert_eq!(
+            req.messages[m].content[p].cache_control(),
+            ephemeral().as_ref(),
+            "cache_control must survive squeezing"
+        );
+    }
 }
 
 #[test]
-fn system_and_tool_breakpoints_protect_no_messages() {
+fn squeeze_is_deterministic_across_calls() {
+    let cfg = SqueezeConfig::default();
+    let mut first = two_result_request();
+    first.messages[4].content[1].set_cache_control(ephemeral());
+    let stats = squeeze_request(&mut first, &cfg);
+    let bytes = serde_json::to_vec(&first).expect("serialize");
+    for _ in 0..20 {
+        let mut again = two_result_request();
+        again.messages[4].content[1].set_cache_control(ephemeral());
+        assert_eq!(squeeze_request(&mut again, &cfg), stats);
+        assert_eq!(serde_json::to_vec(&again).expect("serialize"), bytes);
+    }
+    // Squeezing already squeezed history is a no-op (idempotent).
+    let mut twice = first.clone();
+    squeeze_request(&mut twice, &cfg);
+    assert_eq!(twice, first);
+    const { assert!(hub_squeeze::SQUEEZE_VERSION >= 2) };
+}
+
+/// The next turn resends the same history plus new messages and moves the
+/// breakpoint forward. The previously cached prefix must come out of Squeeze
+/// byte for byte as it did on the earlier turn.
+#[test]
+fn cached_prefix_bytes_are_stable_from_turn_to_turn() {
+    let cfg = SqueezeConfig::default();
+    let mut turn1 = two_result_request();
+    turn1.messages[4].content[1].set_cache_control(ephemeral());
+    squeeze_request(&mut turn1, &cfg);
+
+    let mut turn2 = two_result_request();
+    // Claude Code moves the marker to the newest turn.
+    turn2.messages.push(Message::assistant_text("done"));
+    turn2.messages.push(Message {
+        role: Role::User,
+        content: vec![ContentPart::text("thanks").with_cache_control(ephemeral())],
+    });
+    turn2.messages[4].content[1].set_cache_control(ephemeral());
+    squeeze_request(&mut turn2, &cfg);
+
+    let prefix1 = serde_json::to_vec(&turn1.messages[..5]).expect("serialize");
+    let prefix2 = serde_json::to_vec(&turn2.messages[..5]).expect("serialize");
+    assert_eq!(prefix1, prefix2);
+}
+
+#[test]
+fn system_and_tool_breakpoints_do_not_matter() {
     let mut req = two_result_request();
     req.system = vec![ContentPart::text("sys").with_cache_control(ephemeral())];
     req.tools = vec![hub_ir::Tool {

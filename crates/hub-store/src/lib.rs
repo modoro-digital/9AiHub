@@ -7,6 +7,7 @@
 mod fsutil;
 mod secrets;
 mod store;
+pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 #[cfg(test)]
 mod tests;
 
@@ -95,8 +96,12 @@ impl Paths {
 pub struct Config {
     pub host: String,
     pub port: u16,
-    /// Local key clients and the admin UI must present (`sk-hub-...`).
+    /// Local proxy key that AI clients present on `/v1/*` (`sk-hub-...`).
+    /// It is written into client config files, so it grants proxy access only.
     pub api_key: String,
+    /// Admin token for `/api/*` (`sk-hub-admin-...`). Never written to client
+    /// configs; the desktop app gets it over IPC and the CLI reads it from this file.
+    pub admin_token: String,
     pub router: RouterConfig,
     pub squeeze: SqueezeConfig,
     /// Keep request logs this many days.
@@ -109,6 +114,7 @@ impl Default for Config {
             host: "127.0.0.1".into(),
             port: DEFAULT_PORT,
             api_key: String::new(),
+            admin_token: String::new(),
             router: RouterConfig::default(),
             squeeze: SqueezeConfig::default(),
             retention_days: 30,
@@ -123,6 +129,7 @@ struct ConfigFile {
     host: Option<String>,
     port: Option<u16>,
     api_key: Option<String>,
+    admin_token: Option<String>,
     router: Option<RouterConfig>,
     squeeze: Option<SqueezeConfig>,
     retention_days: Option<u32>,
@@ -134,6 +141,7 @@ impl ConfigFile {
             host: self.host.unwrap_or_else(|| "127.0.0.1".into()),
             port: self.port.unwrap_or(DEFAULT_PORT),
             api_key: self.api_key.unwrap_or_default(),
+            admin_token: self.admin_token.unwrap_or_default(),
             router: self.router.unwrap_or_default(),
             squeeze: self.squeeze.unwrap_or_default(),
             retention_days: self.retention_days.unwrap_or(30),
@@ -142,13 +150,15 @@ impl ConfigFile {
 }
 
 impl Config {
-    /// Load, or create with defaults + fresh api_key if missing (file mode 0600).
+    /// Load, or create with defaults + fresh api_key/admin_token if missing (file mode 0600).
+    /// A config without an `admin_token` (older versions) gets one generated and saved.
     pub fn load_or_create(path: &Path) -> Result<Self> {
         let mut cfg = match std::fs::read_to_string(path) {
             Ok(text) => Self::parse(&text)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let cfg = Config {
                     api_key: Self::generate_api_key(),
+                    admin_token: Self::generate_admin_token(),
                     ..Config::default()
                 };
                 cfg.save(path)?;
@@ -156,8 +166,16 @@ impl Config {
             }
             Err(e) => return Err(e.into()),
         };
+        let mut changed = false;
         if cfg.api_key.trim().is_empty() {
             cfg.api_key = Self::generate_api_key();
+            changed = true;
+        }
+        if cfg.admin_token.trim().is_empty() || cfg.admin_token == cfg.api_key {
+            cfg.admin_token = Self::generate_admin_token();
+            changed = true;
+        }
+        if changed {
             cfg.save(path)?;
         }
         Ok(cfg)
@@ -179,15 +197,26 @@ impl Config {
     }
 
     pub fn generate_api_key() -> String {
-        use rand::distributions::Alphanumeric;
-        use rand::Rng;
-        let suffix: String = rand::thread_rng()
-            .sample_iter(&Alphanumeric)
-            .take(32)
-            .map(char::from)
-            .collect();
-        format!("sk-hub-{suffix}")
+        format!("sk-hub-{}", random_suffix())
     }
+
+    /// Fresh admin token (`sk-hub-admin-` + 32 alphanumerics).
+    pub fn generate_admin_token() -> String {
+        format!("{ADMIN_TOKEN_PREFIX}{}", random_suffix())
+    }
+}
+
+/// Prefix of [`Config::admin_token`].
+pub const ADMIN_TOKEN_PREFIX: &str = "sk-hub-admin-";
+
+fn random_suffix() -> String {
+    use rand::distributions::Alphanumeric;
+    use rand::Rng;
+    rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -284,7 +313,10 @@ pub struct Store {
 
 /// API-key storage. Prefers the OS keychain; falls back to a 0600 JSON file
 /// (headless Linux without Secret Service) or when `NINEAIHUB_SECRETS=file`.
+/// The backend chosen on first use is recorded next to `secrets.json`
+/// (`secrets-backend`) and reused on later runs; a secret missing from the
+/// chosen backend is looked up in the other one and migrated.
 #[derive(Clone)]
 pub struct SecretStore {
-    inner: std::sync::Arc<secrets::Backend>,
+    inner: std::sync::Arc<secrets::Inner>,
 }
