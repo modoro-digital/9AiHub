@@ -365,16 +365,28 @@ Claude.ai session tokens. See Anthropic's
 [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance).
 Passing your subscription token through a proxy would put your account at risk, so we don't build it.
 
-**Planned for v0.2, experimental:** a *CLI Bridge* that runs **your own installed, unmodified
-official CLI** (for example `claude -p`), which signs in through the vendor's own flow. 9AIHub never
-sees the credential. Because these CLIs are agents with their own tools and prompts, the bridge will
-suit chat, planning and review requests rather than full agent loops. It will be opt-in, local only,
-and carry a per-vendor ToS note.
+### CLI Bridge (experimental, opt-in)
+
+The *CLI Bridge* runs **your own installed, unmodified official CLI** (Claude Code `claude -p`,
+`codex exec`, Gemini CLI), which signs in through the vendor's own flow. 9AIHub only starts the CLI
+as a subprocess, in an empty temporary folder with the CLI's own tools off or restricted. It never
+reads the CLI's credential files.
+
+```sh
+claude login                      # the vendor's own sign-in, once
+9aihub bridge test claude-cli
+9aihub bridge enable claude-cli   # then use hub/subscription or claude-cli/default
+```
+
+Honest limitations: text only (requests with client tools skip the bridge by default), a few
+seconds of start-up per request, each CLI adds its own system prompt, local requests only, two
+concurrent runs per CLI by default, and cost shows as $0 "subscription". **It runs your official
+CLI; you are responsible for your vendor's terms, and it is meant for personal, interactive-rate
+use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 
 ## Roadmap
 
 **v0.2**
-- **CLI Bridge** for official vendor CLIs (opt-in, experimental)
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
 Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.

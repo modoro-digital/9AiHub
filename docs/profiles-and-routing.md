@@ -85,8 +85,15 @@ Two rules matter here:
 `daily_budget_usd` on a tier caps what that tier may spend per day. Cost is computed from token usage
 and the model's prices in the provider TOML (cache reads and writes included). When the tier's
 spend for the day reaches the cap, the whole tier is skipped and routing continues with the next
-tier. Counters reset when the day changes. The budget is checked before a request starts, so a single
-request can push a tier slightly past its cap.
+tier. Counters reset when the day changes.
+
+Before each attempt is dispatched, 9AIHub **reserves** an estimate against the tier: input tokens plus
+an output allowance of 1024 tokens (or `max_tokens` if smaller), at the target's prices. A tier is
+skipped once `spent + reserved` reaches the cap, so many parallel requests cannot all start against
+the same last few cents. When the request finishes the reservation is replaced by the actual cost;
+a failed attempt releases it. Because the output estimate is an allowance rather than a maximum,
+the tier can still end up over its cap, by at most roughly one request's cost per request in
+flight that wrote more output than its estimate.
 
 ## Built-in profiles
 
@@ -106,6 +113,18 @@ All targets are verified against the built-in registry by a unit test.
 | `primary` | `anthropic/claude-sonnet-5-5`, `openai/gpt-6.2-sol`, `gemini/gemini-helium`, `openrouter/anthropic/claude-sonnet-5.5`, `openrouter/openai/gpt-6.2-sol`, `openrouter/google/gemini-helium` |
 | `cheap` | `deepseek/deepseek-v4-pro`, `deepseek/deepseek-flash`, `openrouter/deepseek/deepseek-v4-pro-0813`, `openrouter/deepseek/deepseek-v4.1-flash-1214`, `gemini/gemini-3.8-flash`, `anthropic/claude-haiku-5-5`, `openai/gpt-6-luna`, `openrouter/anthropic/claude-haiku-5.5`, `openrouter/openai/gpt-6-luna` |
 | `local` | `ollama/qwen3-coder`, `ollama/qwen3.5` |
+
+### `hub/subscription`
+
+Uses your subscriptions through their official CLIs first ([CLI Bridge](cli-bridge.md),
+experimental, off by default, local requests only, text only), then the `hub/balanced` tiers.
+
+| Tier | Targets (in order) |
+|---|---|
+| `subscription` | `claude-cli/default`, `codex-cli/default`, `gemini-cli/default` |
+| `primary`, `cheap`, `local` | same as `hub/balanced` |
+
+Bridges that are disabled, busy, or not allowed for the request are skipped with a route reason.
 
 ### `hub/cheap`
 

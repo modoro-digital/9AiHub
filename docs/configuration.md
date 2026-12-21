@@ -25,6 +25,7 @@ mode `0600`.
 | `NINEAIHUB_SECRETS=file` | Skip the OS keychain and keep API keys in `secrets.json` (`0600`). 9AIHub also falls back to this file automatically, with a warning, when no keychain is reachable. |
 | `NINEAIHUB_ALLOWED_HOSTS=a,b` | Extra `Host` header names to serve (all other non-loopback names get `421`). Only needed with remote binding. |
 | `NINEAIHUB_VIEW_HOSTS=a,b` | Extra host names for the read-only dashboard (`/view/*` and static UI only; never `/api/*` or `/v1/*`). Adds to `view_hosts`. |
+| `NINEAIHUB_BRIDGE_PATH=dirs` | Directories (same format as `PATH`) searched for CLI Bridge executables instead of `PATH`. See [cli-bridge.md](cli-bridge.md). |
 | `NINEAIHUB_DEV_CORS=1` | Allow the Vite dev-server origins (`http://localhost:1420`, `http://127.0.0.1:1420`) in release builds. Debug builds always allow them. |
 
 ### Secrets backend
@@ -86,6 +87,14 @@ description = "Strong mid-size models, then cheap providers, then local models."
   name = "local"
   targets = ["ollama/qwen3-coder"]
 
+# CLI Bridge (experimental, see cli-bridge.md). One table per bridge id; all keys optional.
+[bridges.claude-cli]
+enabled = false        # off until you enable it
+max_concurrency = 2    # 1..=16
+timeout_secs = 300     # 5..=3600
+tools = "skip"         # or "ignore"
+# command = "/path/to/claude"   # config file only
+
 [squeeze]
 enabled = true
 min_chars = 400        # tool results shorter than this are left alone
@@ -111,7 +120,7 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 |---|---|---|
 | `default_profile` | string | Optional, default `"balanced"`. Profile id without the `hub/` prefix. |
 | `model_map` | table string → string | Optional. Checked before anything else. |
-| `profiles` | array of tables | Optional, defaults to the built-in `best`/`balanced`/`cheap`. If present it is the full list of profiles and **replaces the built-ins**: include `best`/`balanced`/`cheap` too if you still want them. |
+| `profiles` | array of tables | Optional, defaults to the built-in `best`/`balanced`/`subscription`/`cheap`. If present it is the full list of profiles and **replaces the built-ins**: include them too if you still want them. |
 
 Every key in `[router]` is optional, so a hand-written section can be as small as a `model_map`;
 missing keys take the defaults above.
@@ -121,6 +130,19 @@ Each tier: `name`, `targets` (array of `provider/model` strings), optional `dail
 
 Targets are `provider/model`. For open-catalog providers the model part may contain slashes:
 `openrouter/anthropic/claude-sonnet-5.5`, `ollama/llama3.1:8b`.
+
+### `[bridges.<id>]`
+
+Per-bridge settings for `claude-cli`, `codex-cli` and `gemini-cli` ([cli-bridge.md](cli-bridge.md)).
+Absent means disabled with the defaults below.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `enabled` | bool | `false` | `9aihub bridge enable <id>` sets it. |
+| `max_concurrency` | integer | `2` | Concurrent CLI runs (clamped to 1..=16). Extra requests skip the bridge as "busy". |
+| `timeout_secs` | integer | `300` | Whole-request limit (clamped to 5..=3600). The CLI's process group is killed when it passes. |
+| `tools` | `"skip"` \| `"ignore"` | `"skip"` | Requests carrying client tools skip the bridge, or run with the tools dropped. |
+| `command` | string | found on `PATH` | Explicit executable path. Only read from this file, never set over the admin API. |
 
 ### `[squeeze]`
 

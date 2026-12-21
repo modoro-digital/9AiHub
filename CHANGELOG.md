@@ -8,6 +8,25 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **CLI Bridge (experimental, opt-in, ADR-009).** New provider kind `cli-bridge` with built-ins
+  `claude-cli`, `codex-cli` and `gemini-cli`, all disabled until enabled. The hub runs your
+  installed official CLI (`claude -p`, `codex exec`, `gemini`) headless as a subprocess, in an
+  empty temp dir with the CLI's own tools off or restricted, writes one prompt to stdin and parses
+  its JSON event stream into normal responses (streaming and non-streaming). 9AIHub never reads,
+  copies, stores, refreshes or proxies vendor credentials; a canary/atime test enforces this.
+  Auth failures map to `credential` with a "run `claude login` in a terminal" hint, usage limits to
+  `rate_limit`, so routing falls back. Per-bridge concurrency cap (default 2), timeout (300 s) and
+  process-group kill on timeout or client disconnect. Requests with client tools skip bridges by
+  default (`[bridges.<id>].tools`). Local requests only: proxied or remote requests never reach a
+  bridge. Cost is $0 and logged as `billing = "subscription"`.
+- Built-in profile `hub/subscription` (bridges first, then the balanced tiers). Existing profiles
+  and the default profile are unchanged.
+- `9aihub bridge list|enable <id>|disable <id>|test <id>`; admin API `GET /api/bridges`,
+  `PATCH /api/bridges/{id}`, `POST /api/bridges/{id}/test`; config `[bridges.<id>]` and
+  `NINEAIHUB_BRIDGE_PATH`.
+- Desktop: **Providers → Subscriptions (experimental)** with per-CLI detection and version, enable
+  toggle, test button and a terms note; Live shows a "Subscription" badge instead of a price.
+- Request log: new `billing` column (store migration v3).
 - **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
   binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
   **viewer token** (`sk-hub-view-…`, off by default) opens a read-only **Viewer API**
@@ -59,6 +78,12 @@ configuration.
   and a tag-triggered release workflow for CLI binaries and desktop bundles.
 - Documentation: getting started, configuration, profiles and routing, Squeeze, clients, desktop,
   architecture, adding a provider.
+
+### Fixed
+- **Concurrent requests could overshoot a tier's daily budget.** Each attempt now reserves its
+  estimated cost (input tokens plus an output allowance capped by `max_tokens`) before dispatch,
+  the tier counts `spent + reserved` against its cap, and the reservation is settled to the actual
+  cost on completion or released on failure. Overshoot is now bounded by about one request.
 
 ## [0.1.0] - Unreleased
 

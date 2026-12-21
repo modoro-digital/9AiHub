@@ -269,7 +269,7 @@ let profiles: ProfilesDoc = {
 };
 
 const BRIDGE_TERMS = {
-  claude: "https://www.anthropic.com/legal/consumer-terms",
+  claude: "https://code.claude.com/docs/en/legal-and-compliance",
   codex: "https://openai.com/policies/terms-of-use/",
   gemini: "https://developers.google.com/gemini-code-assist/resources/privacy-notice-gemini-code-assist-individuals",
 };
