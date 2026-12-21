@@ -1,6 +1,7 @@
 // In-memory fake hub for `VITE_MOCK=1`. Stateful: mutations persist for the session.
 // Append `?empty=1` to the URL to see the first-run onboarding state.
 import { ApiError, type HubEvent } from "./api";
+import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
   Account,
@@ -715,6 +716,8 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   const res = (x: unknown) => clone(x) as T;
 
   if (p.startsWith("/view/api/")) return mockViewer<T>(method, path.replace(/^\/view/, ""));
+  const acc = mockAccountsRequest(method, url, body, { logs, models, redact: redactLog });
+  if (acc !== NO_ROUTE) return acc === undefined ? (undefined as T) : res(acc);
   if (p === "/api/share") {
     if (method === "POST") {
       const b = (body ?? {}) as { rotate?: boolean; host?: string };
@@ -754,8 +757,11 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
     return res(mockBreakdown(range, by, EMPTY));
   }
   if (method === "GET" && p === "/api/topology") return res(mockTopology(logs, url.searchParams.get("window") ?? "15m"));
-  if (method === "GET" && p === "/api/requests")
-    return res(logs.slice(0, Number(url.searchParams.get("limit") ?? 100)));
+  if (method === "GET" && p === "/api/requests") {
+    const keyId = url.searchParams.get("key_id");
+    const rows = keyId ? logs.filter((l) => mockKeyOf(l.id) === keyId).map((l) => ({ ...l, key_id: keyId })) : logs;
+    return res(rows.slice(0, Number(url.searchParams.get("limit") ?? 100)));
+  }
   if (method === "GET" && p === "/api/providers") return res(providersView());
   if (method === "GET" && p === "/api/models") return res(models());
   if (method === "GET" && p === "/api/profiles") return res(profiles);

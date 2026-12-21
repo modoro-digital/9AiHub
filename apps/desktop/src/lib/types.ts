@@ -29,6 +29,8 @@ export interface RequestLog {
   ts_ms: number;
   client_format: string;
   client: string | null;
+  /** Hub key that made the request (ADR-008); absent for the owner's proxy key. */
+  key_id?: string | null;
   requested_model: string;
   provider: string | null;
   model: string | null;
@@ -319,9 +321,10 @@ export interface ModelEntry {
   available: boolean;
 }
 
-/** `admin`: full dashboard (desktop app, or a browser on the hub's computer).
- *  `viewer`: read-only dashboard over `/view/api/*` (share link). */
-export type Role = "admin" | "viewer";
+/** `admin`: full dashboard (desktop app, the hub's computer, or the owner signed in).
+ *  `viewer`: read-only dashboard over `/view/api/*` (local share link).
+ *  `user`: a basic account signed in: own keys, own usage and Chat (ADR-008). */
+export type Role = "admin" | "viewer" | "user";
 
 export interface Connection {
   base_url: string;
@@ -329,9 +332,14 @@ export interface Connection {
   api_key: string;
   /** Admin token for the dashboard (`/api/*`). Never shown or written into tool configs. Empty for viewers. */
   admin_token: string;
-  /** Bearer token sent with every request (admin or viewer token). */
+  /** Bearer token sent with every request (admin or viewer token). Empty for account sessions. */
   token: string;
   role: Role;
+  /** `session`: signed in with an account (HttpOnly cookie + CSRF token). */
+  auth?: "token" | "session";
+  /** CSRF token for unsafe requests of a session. */
+  csrf?: string;
+  user?: SessionUser;
 }
 
 /** `GET/POST/DELETE /api/share`: read-only dashboard sharing (ADR-007). */
@@ -460,4 +468,176 @@ export interface FlowEvent {
   latency_ms: number;
   tokens: number;
   cost_usd: number;
+}
+
+// ---------------------------------------------------------------- ADR-008
+
+export type UserRole = "owner" | "user";
+
+/** The signed-in account (`GET /auth/session`). */
+export interface SessionUser {
+  id: string;
+  username: string;
+  role: UserRole;
+  totp_enabled: boolean;
+}
+
+export interface SessionState {
+  user: SessionUser;
+  csrf: string;
+  expires_at_ms: number;
+  /** Signed in over the public host name. */
+  public: boolean;
+}
+
+/** `POST /auth/login`: either a session or a TOTP challenge. */
+export type LoginResult = SessionState | { totp_required: true; challenge: string };
+
+/** `GET /api/users` row. */
+export interface HubUser {
+  id: string;
+  username: string;
+  role: UserRole;
+  disabled: boolean;
+  totp_enabled: boolean;
+  created_at_ms: number;
+  last_login_ms: number | null;
+  locked_until_ms: number;
+  keys?: number;
+  sessions?: number;
+}
+
+export interface UserPatch {
+  disabled?: boolean;
+  password?: string;
+  unlock?: boolean;
+  reset_totp?: boolean;
+}
+
+export interface KeyLimits {
+  daily_tokens?: number | null;
+  monthly_tokens?: number | null;
+  daily_usd?: number | null;
+  monthly_usd?: number | null;
+  rpm?: number | null;
+  /** Model globs (empty = any model). */
+  models?: string[];
+}
+
+export interface KeyUsage {
+  requests: number;
+  errors: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+/** `GET /api/keys` row: a hub-issued key (`sk-hub-u-…`); the token itself is never returned. */
+export interface HubKey extends KeyLimits {
+  id: string;
+  name: string;
+  user_id: string | null;
+  username: string | null;
+  prefix: string;
+  expires_at_ms: number | null;
+  revoked_at_ms: number | null;
+  created_at_ms: number;
+  last_used_ms: number | null;
+  status: "active" | "expired" | "revoked";
+  usage: { today: KeyUsage; month: KeyUsage };
+  live: { reserved_tokens: number; in_flight: number; requests_last_minute: number };
+  resets: { day_ms: number; month_ms: number };
+}
+
+export interface NewKey extends KeyLimits {
+  name: string;
+  /** Owning user id or name; omit for a key of the owner. */
+  user?: string;
+  expires_in_days?: number;
+}
+
+export interface CreatedKey {
+  key: HubKey;
+  /** Shown once. */
+  token: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  ts_ms: number;
+  actor: string;
+  ip: string | null;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  ok: boolean;
+}
+
+export interface TunnelStatus {
+  state: "stopped" | "starting" | "running" | "error" | "not_installed";
+  message: string | null;
+  url: string | null;
+  pid: number | null;
+  since_ms: number;
+}
+
+/** `GET /api/public`: Cloudflare public access (the API token itself is never returned). */
+export interface PublicState {
+  enabled: boolean;
+  mode: "named" | "quick";
+  hostname: string | null;
+  zone_name: string | null;
+  zone_id: string | null;
+  tunnel_id: string | null;
+  quick_hosts: string[];
+  allow_owner_key: boolean;
+  has_api_token: boolean;
+  owner: string | null;
+  cloudflared: string | null;
+  tunnel: TunnelStatus;
+  service: string;
+  teardown_errors?: string[];
+}
+
+export interface Zone {
+  id: string;
+  name: string;
+  account_id: string;
+  account_name: string;
+}
+
+export interface OwnerInput {
+  username: string;
+  password: string;
+}
+
+export interface PublicSetup {
+  zone_id: string;
+  subdomain: string;
+  token?: string;
+  owner?: OwnerInput;
+  allow_owner_key?: boolean;
+}
+
+/** `GET /api/me/usage`. */
+export interface MyUsage {
+  days: number;
+  total: KeyUsage;
+  series: { day: string; usage: KeyUsage }[];
+  recent: RequestLog[];
+}
+
+/** `GET /api/usage/keys` row. */
+export interface KeyUsageRow {
+  key_id: string;
+  name: string;
+  prefix: string;
+  username: string | null;
+  revoked: boolean;
+  usage: KeyUsage;
+}
+
+export interface TotpSetup {
+  secret: string;
+  uri: string;
 }

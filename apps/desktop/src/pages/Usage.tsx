@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Download, FileDown } from "lucide-react";
-import { useBreakdown, useStats } from "@/lib/queries";
+import { useBreakdown, useStats, useUsageByKey } from "@/lib/queries";
+import { useRole } from "@/lib/session";
 import type { BreakdownRow, Dimension, Range, SeriesPoint } from "@/lib/types";
 import { fmtCompact, fmtInt, fmtMs, fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ export function UsagePage() {
   const stats = useStats(range);
   const breakdown = useBreakdown(range, by);
   const rowLabel = useRowLabel(by);
+  const role = useRole();
 
   const s = stats.data?.stats;
   const timeline: SeriesPoint[] = useMemo(() => stats.data?.timeline ?? [], [stats.data]);
@@ -129,6 +131,8 @@ export function UsagePage() {
         {loading ? <Skeleton className="m-5 h-[300px]" /> : <TokenChart data={timeline} bucket={bucket} height={300} />}
       </Card>
 
+      {role === "admin" && <KeyUsageCard range={range} />}
+
       <Card className="mt-3 overflow-hidden">
         <CardHeader
           title="Breakdown"
@@ -144,6 +148,57 @@ export function UsagePage() {
         </div>
       </Card>
     </>
+  );
+}
+
+/** Usage per hub key (ADR-008); hidden until the first key exists. */
+function KeyUsageCard({ range }: { range: Range }) {
+  const q = useUsageByKey(range);
+  const rows = q.data?.rows ?? [];
+  if (!q.isSuccess || !rows.length) return null;
+  const max = Math.max(1, ...rows.map((r) => r.usage.input_tokens + r.usage.output_tokens));
+  return (
+    <Card className="mt-3 overflow-hidden">
+      <CardHeader title="By key" description={`Hub keys · ${rangeLong(range)}. Open a key on the Keys page for its requests.`} />
+      <div className="mt-3 overflow-x-auto border-t border-line">
+        <table className="w-full text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[11px] text-faint">
+              <th className="px-4 py-2 font-medium">Key</th>
+              <th className="px-2 py-2 font-medium">User</th>
+              <th className="w-[30%] px-2 py-2 font-medium">Tokens</th>
+              <th className="px-2 py-2 text-right font-medium">Requests</th>
+              <th className="px-4 py-2 text-right font-medium">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const t = r.usage.input_tokens + r.usage.output_tokens;
+              return (
+                <tr key={r.key_id} className={cn("border-b border-line/60 last:border-0", r.revoked && "text-faint")}>
+                  <td className="px-4 py-2">
+                    <span className="font-medium">{r.name}</span>{" "}
+                    <code className="font-mono text-[11px] text-faint">{r.prefix}…</code>
+                    {r.revoked && <span className="ml-1.5 text-[11px] text-bad">revoked</span>}
+                  </td>
+                  <td className="px-2 py-2 text-muted">{r.username ?? "owner"}</td>
+                  <td className="px-2 py-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                        <div className="h-full rounded-full bg-accent/80" style={{ width: `${(t / max) * 100}%` }} />
+                      </div>
+                      <span className="w-14 text-right text-muted tabular">{fmtCompact(t)}</span>
+                    </div>
+                  </td>
+                  <td className="px-2 py-2 text-right text-muted tabular">{fmtInt(r.usage.requests)}</td>
+                  <td className="px-4 py-2 text-right tabular">{fmtUsd(r.usage.cost_usd)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

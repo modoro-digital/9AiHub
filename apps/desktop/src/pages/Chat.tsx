@@ -13,6 +13,7 @@ import { Composer, imageFiles, imageToDataUrl } from "@/components/chat/Composer
 import { ConversationList } from "@/components/chat/ConversationList";
 import { AssistantMessage, UserMessage } from "@/components/chat/Message";
 import { ModelPicker } from "@/components/chat/ModelPicker";
+import { ChatKeyPicker } from "@/components/chat/KeyPicker";
 import { SettingsPanel } from "@/components/chat/SettingsPanel";
 import { getLastModel, setLastModel, useConversations } from "@/components/chat/store";
 import { ChatError, streamChat, type WireMessage } from "@/components/chat/stream";
@@ -370,6 +371,7 @@ export function ChatPage() {
             </span>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <ChatKeyPicker className="mr-1" />
             <Button
               size="icon-sm"
               variant="ghost"
