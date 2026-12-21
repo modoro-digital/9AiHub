@@ -4,7 +4,9 @@
 use std::fs;
 use std::path::Path;
 
-use hub_connect::{connect, disconnect, Env, HubEndpoint};
+#[cfg(unix)]
+use hub_connect::disconnect;
+use hub_connect::{connect, Env, HubEndpoint};
 
 fn hub() -> HubEndpoint {
     HubEndpoint {

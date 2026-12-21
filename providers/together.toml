@@ -1,0 +1,63 @@
+# verified: 2026-12-21 https://docs.together.ai/docs/serverless/models
+# verified: 2026-12-21 https://docs.together.ai/docs/quickstart
+# Open catalog: any Together serverless model string can be routed. Listed models carry prices
+# (USD per 1M tokens) for cost tracking. Together does not publish max output per model.
+# `thinking` follows the model vendors' docs (Kimi K3.x, GLM-5.3, MiniMax M3.1 and DeepSeek V4.1
+# always or optionally reason).
+id = "together"
+name = "Together AI"
+wire = "openai-chat"
+base_url = "https://api.together.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.together.ai"
+key_url = "https://api.together.ai/settings/projects/~current/api-keys"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "moonshotai/Kimi-K3.1-Pro"
+name = "Kimi K3.1 Pro (Together)"
+context = 1048576
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "moonshotai/Kimi-K3"
+name = "Kimi K3 (Together)"
+context = 1048576
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Together)"
+context = 1048575
+input_per_mtok = 1.26
+output_per_mtok = 3.96
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/GLM-5.3-Flash"
+name = "GLM-5.3 Flash (Together)"
+context = 1048575
+input_per_mtok = 0.15
+output_per_mtok = 0.50
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+name = "DeepSeek V4.1 Flash 1214 (Together)"
+context = 1000000
+input_per_mtok = 0.24
+output_per_mtok = 0.96
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "MiniMaxAI/MiniMax-M3.1-Flash"
+name = "MiniMax M3.1 Flash (Together)"
+context = 1048576
+input_per_mtok = 0.15
+output_per_mtok = 0.60
+caps = ["tools", "streaming", "thinking"]

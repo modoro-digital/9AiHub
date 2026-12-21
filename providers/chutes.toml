@@ -1,0 +1,52 @@
+# verified: 2026-12-21 https://www.chutes.ai/llms.txt
+# verified: 2026-12-21 https://chutes.ai/docs/api-reference/authentication/
+# verified: 2026-12-21 https://llm.chutes.ai/v1/models
+# Open catalog: any model id from https://llm.chutes.ai/v1/models can be routed. Prices are the
+# `pricing.prompt` / `pricing.completion` values from that catalog (USD per 1M tokens; Chutes'
+# pricing page loads them dynamically). Pay-as-you-go prepaid credits. `-TEE` ids run in a
+# trusted execution environment.
+id = "chutes"
+name = "Chutes"
+wire = "openai-chat"
+base_url = "https://llm.chutes.ai"
+auth = { kind = "bearer" }
+docs = "https://chutes.ai/docs"
+key_url = "https://chutes.ai/account/access/"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Chutes)"
+context = 1048576
+max_output = 131072
+input_per_mtok = 1.225
+output_per_mtok = 3.85
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "moonshotai/Kimi-K3-TEE"
+name = "Kimi K3 TEE (Chutes)"
+context = 1048576
+max_output = 65535
+input_per_mtok = 1.85
+output_per_mtok = 9.5
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4-Pro-0813"
+name = "DeepSeek V4 Pro 0813 (Chutes)"
+context = 1000000
+max_output = 393216
+input_per_mtok = 0.85
+output_per_mtok = 2.65
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen4-Max"
+name = "Qwen4 Max (Chutes)"
+context = 1000000
+max_output = 131072
+input_per_mtok = 1.50
+output_per_mtok = 4.50
+caps = ["tools", "vision", "streaming", "thinking"]

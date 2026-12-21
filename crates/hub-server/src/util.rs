@@ -6,12 +6,12 @@ use axum::Json;
 use serde_json::json;
 
 pub fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
 }
 
 /// Local day `YYYY-MM-DD` (matches hub-store's `day` column).
 pub fn today() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
+    jiff::Zoned::now().date().to_string()
 }
 
 pub fn new_account_id() -> String {

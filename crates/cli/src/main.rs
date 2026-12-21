@@ -36,8 +36,14 @@ enum Cmd {
         #[arg(long)]
         port: Option<u16>,
     },
-    /// Point a client tool at 9AIHub (claude-code, codex, opencode, cline, cursor)
-    Connect { client: String },
+    /// Point a client tool at 9AIHub (`9aihub clients` lists them)
+    Connect {
+        client: String,
+        /// Map a model setting to a 9AIHub model, e.g. `--map opus=hub/best`
+        /// (repeatable; settings per tool: docs/clients.md)
+        #[arg(long = "map", value_name = "SETTING=MODEL")]
+        map: Vec<String>,
+    },
     /// Revert a client tool's configuration
     Disconnect { client: String },
     /// List supported client tools and their connection state
@@ -109,7 +115,7 @@ async fn run(cli: Cli) -> Result<()> {
         port: None,
     }) {
         Cmd::Serve { host, port } => serve(paths, host, port).await,
-        Cmd::Connect { client } => connect(&paths, &client),
+        Cmd::Connect { client, map } => connect(&paths, &client, &map),
         Cmd::Disconnect { client } => disconnect(&client),
         Cmd::Clients => list_clients(&paths),
         Cmd::Status => status(&paths).await,
@@ -287,9 +293,17 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
 
 // ------------------------------------------------------------ connect/clients
 
-fn connect(paths: &Paths, client: &str) -> Result<()> {
+fn connect(paths: &Paths, client: &str, map: &[String]) -> Result<()> {
     let cfg = load_config(paths)?;
-    match hub_connect::connect(&Env::from_system(), client, &hub_endpoint(&cfg)) {
+    let mut opts = hub_connect::ConnectOptions::default();
+    for m in map {
+        let Some((k, v)) = m.split_once('=') else {
+            bail!("--map expects SETTING=MODEL, got `{m}`");
+        };
+        opts.model_overrides
+            .insert(k.trim().to_string(), v.trim().to_string());
+    }
+    match hub_connect::connect_with(&Env::from_system(), client, &hub_endpoint(&cfg), &opts) {
         Ok(r) => {
             println!("{}", r.message);
             for f in &r.changed_files {

@@ -29,7 +29,7 @@ fn mode(p: &Path) -> u32 {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
 }
 
 fn log(id: &str, ts_ms: i64, provider: &str, status: u16, cost: f64) -> RequestLog {
@@ -249,10 +249,7 @@ fn store_daily_series_zero_filled() {
     assert!(s.daily_series(0).unwrap().is_empty());
     let series = s.daily_series(7).unwrap();
     assert_eq!(series.len(), 7);
-    let today = chrono::Local::now()
-        .date_naive()
-        .format("%Y-%m-%d")
-        .to_string();
+    let today = jiff::Zoned::now().date().to_string();
     let last = series.last().unwrap();
     assert_eq!(last.date, today);
     assert_eq!(last.requests, 2);
@@ -312,7 +309,7 @@ fn store_migrations_idempotent_on_reopen() {
     let v: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 1);
+    assert_eq!(v, 2);
     let jm: String = conn
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
@@ -510,4 +507,377 @@ fn recorded_keychain_is_reused_and_file_keys_are_migrated() {
         s.get("acc1").unwrap().as_deref(),
         Some("sk-saved-while-locked")
     );
+}
+
+// ------------------------------------------------------------- analytics
+
+fn varied(
+    id: &str,
+    ts_ms: i64,
+    provider: Option<&str>,
+    model: &str,
+    client: Option<&str>,
+) -> RequestLog {
+    let mut l = log(id, ts_ms, provider.unwrap_or("x"), 200, 0.1);
+    l.provider = provider.map(Into::into);
+    l.model = provider.map(|_| model.to_string());
+    l.client = client.map(Into::into);
+    l
+}
+
+#[test]
+fn summary_cache_percentiles_rates_and_insights() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    let mut logs = Vec::new();
+    // groq: 6 fast successes; anthropic: 8 slower successes, one fallback, one error;
+    // openai: 2 very fast (below the sample minimum for "fastest").
+    for i in 0..6 {
+        let mut l = varied(&format!("g{i}"), t, Some("groq"), "kimi", Some("codex"));
+        l.latency_ms = 200 + i * 10;
+        logs.push(l);
+    }
+    for i in 0..8 {
+        let mut l = varied(
+            &format!("a{i}"),
+            t,
+            Some("anthropic"),
+            "sonnet",
+            Some("claude-code"),
+        );
+        l.latency_ms = 1000 + i * 100;
+        l.saved_usd = 0.5;
+        logs.push(l);
+    }
+    logs[6].attempts = 2;
+    let mut err = varied("a-err", t, Some("anthropic"), "sonnet", Some("claude-code"));
+    err.status = 529;
+    err.latency_ms = 50_000;
+    logs.push(err);
+    for i in 0..2 {
+        let mut l = varied(&format!("o{i}"), t, Some("openai"), "gpt", None);
+        l.latency_ms = 10;
+        logs.push(l);
+    }
+    s.insert_requests(&logs).unwrap();
+
+    let (st, ins) = s.summary_since(t - 1000).unwrap();
+    assert_eq!(st.requests, 17);
+    assert_eq!(st.errors, 1);
+    assert_eq!(st.fallbacks, 1);
+    assert_eq!(st.cache_read_tokens, 17 * 3);
+    assert_eq!(st.cache_write_tokens, 17 * 4);
+    assert_eq!(st.cached_tokens, 17 * 7);
+    assert!((st.error_rate - 1.0 / 17.0).abs() < 1e-9);
+    assert!((st.fallback_rate - 1.0 / 17.0).abs() < 1e-9);
+    // 16 successes sorted: 10,10,200..250,1000..1700 → p50 = 8th = 250, p95 = 16th = 1700.
+    assert_eq!(st.p50_latency_ms, 250);
+    assert_eq!(st.p95_latency_ms, 1700);
+    assert_eq!(st.by_provider[0].provider, "anthropic");
+    assert_eq!(st.by_provider[0].requests, 9);
+
+    let fastest = ins.fastest_provider.unwrap();
+    assert_eq!(fastest.key, "groq");
+    assert_eq!(fastest.p50_ms, Some(220));
+    let used = ins.most_used_provider.unwrap();
+    assert_eq!((used.key.as_str(), used.requests), ("anthropic", 9));
+    assert!((used.share - 9.0 / 17.0).abs() < 1e-9);
+    let model = ins.most_used_model.unwrap();
+    assert_eq!(model.key, "sonnet");
+    assert_eq!(model.provider.as_deref(), Some("anthropic"));
+    assert_eq!(ins.most_used_client.unwrap().key, "claude-code");
+    let saver = ins.biggest_saver.unwrap();
+    assert_eq!(saver.key, "claude-code");
+    assert!((saver.saved_usd - (8.0 * 0.5 + 0.01)).abs() < 1e-9);
+
+    let (empty, none) = s.summary_since(t + 1_000_000).unwrap();
+    assert_eq!(empty, Stats::default());
+    assert_eq!(none, Insights::default());
+}
+
+#[test]
+fn breakdown_by_each_dimension() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    let mut a = varied("1", t, Some("anthropic"), "sonnet", Some("claude-code"));
+    a.latency_ms = 300;
+    let mut b = varied("2", t, Some("anthropic"), "sonnet", Some("claude-code"));
+    b.latency_ms = 100;
+    let mut c = varied("3", t, Some("openai"), "gpt", Some("codex"));
+    c.profile = None;
+    let mut d = varied("4", t, None, "", None);
+    d.status = 400;
+    s.insert_requests(&[a, b, c, d]).unwrap();
+
+    let rows = s.breakdown_since(t - 1000, Dimension::Provider).unwrap();
+    let keys: Vec<_> = rows.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, vec!["anthropic", "openai", "unrouted"]);
+    assert_eq!(rows[0].requests, 2);
+    assert_eq!(rows[0].input, 2000);
+    assert_eq!(rows[0].output, 100);
+    assert_eq!(rows[0].cached, 14);
+    assert_eq!(rows[0].saved_tokens, 20);
+    assert_eq!(rows[0].p50_ms, Some(100));
+    assert_eq!(rows[2].errors, 1);
+    assert_eq!(rows[2].p50_ms, None);
+
+    let rows = s.breakdown_since(t - 1000, Dimension::Model).unwrap();
+    assert_eq!(rows[0].key, "sonnet");
+    assert_eq!(rows[0].provider.as_deref(), Some("anthropic"));
+    assert_eq!(rows[0].p50_ms, Some(100));
+
+    let rows = s.breakdown_since(t - 1000, Dimension::Client).unwrap();
+    let keys: Vec<_> = rows.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, vec!["claude-code", "codex", "unknown"]);
+
+    let rows = s.breakdown_since(t - 1000, Dimension::Profile).unwrap();
+    let keys: Vec<_> = rows.iter().map(|r| (r.key.as_str(), r.requests)).collect();
+    assert_eq!(keys, vec![("balanced", 3), ("direct", 1)]);
+    assert!(s
+        .breakdown_since(t + 1_000_000, Dimension::Model)
+        .unwrap()
+        .is_empty());
+    assert_eq!(Dimension::parse("client"), Some(Dimension::Client));
+    assert_eq!(Dimension::parse("nope"), None);
+}
+
+#[test]
+fn routes_group_client_provider_model() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    let a = varied(
+        "1",
+        t - 50,
+        Some("anthropic"),
+        "sonnet",
+        Some("claude-code"),
+    );
+    let mut b = varied("2", t, Some("anthropic"), "sonnet", Some("claude-code"));
+    b.attempts = 3;
+    b.status = 502;
+    let c = varied("3", t, Some("openai"), "gpt", None);
+    let old = varied("4", t - 3_600_000, Some("openai"), "gpt", None);
+    s.insert_requests(&[a, b, c, old]).unwrap();
+    let r = s.routes_since(t - 60_000).unwrap();
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[0].client, "claude-code");
+    assert_eq!(r[0].provider.as_deref(), Some("anthropic"));
+    assert_eq!(r[0].requests, 2);
+    assert_eq!(r[0].errors, 1);
+    assert_eq!(r[0].fallbacks, 1);
+    assert_eq!(r[0].tokens, 2 * 1050);
+    assert_eq!(r[0].last_seen_ms, t);
+    assert_eq!(r[1].client, "unknown");
+}
+
+#[test]
+fn hourly_and_daily_timelines() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    let hour = 3_600_000;
+    let start = t - (t % hour) - 2 * hour;
+    s.insert_requests(&[
+        log("a", start + 10, "openai", 200, 1.0),
+        log("b", start + hour + 5, "openai", 500, 0.0),
+        log("c", start + hour + 6, "openai", 200, 2.0),
+        log("d", start - 1, "openai", 200, 9.0),
+    ])
+    .unwrap();
+    let h = s.hourly_series(start, 3).unwrap();
+    assert_eq!(h.len(), 3);
+    assert_eq!(h[0].ts_ms, start);
+    assert_eq!(h[0].requests, 1);
+    assert_eq!(h[1].requests, 2);
+    assert_eq!(h[1].errors, 1);
+    assert_eq!(h[1].cached_tokens, 14);
+    assert!((h[1].cost_usd - 2.0).abs() < 1e-9);
+    assert_eq!(h[2].requests, 0);
+    assert!(s.hourly_series(start, 0).unwrap().is_empty());
+
+    let d = s.daily_timeline(analytics::window_start(7)).unwrap();
+    assert_eq!(d.len(), 7);
+    assert!(d.windows(2).all(|w| w[0].ts_ms < w[1].ts_ms));
+    assert_eq!(d.iter().map(|p| p.requests).sum::<u64>(), 4);
+    assert!(s.first_day().unwrap().is_some());
+    assert!(Store::open_in_memory()
+        .unwrap()
+        .first_day()
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn percentile_nearest_rank() {
+    assert_eq!(analytics::percentile(&mut [], 0.5), None);
+    assert_eq!(analytics::percentile(&mut [7], 0.95), Some(7));
+    let mut v: Vec<u64> = (1..=100).rev().collect();
+    assert_eq!(analytics::percentile(&mut v, 0.5), Some(50));
+    assert_eq!(analytics::percentile(&mut v, 0.95), Some(95));
+}
+
+/// `cargo test --release -p hub-store -- --ignored perf_` : 100k rows, each
+/// analytics query must answer in < 50 ms.
+#[test]
+#[ignore = "benchmark; run in release with --ignored"]
+fn perf_analytics_100k_rows() {
+    use std::time::Instant;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Store::open(&dir.path().join("bench.db")).unwrap();
+    let t = now_ms();
+    // Realistic shape: a handful of tools, each mostly on one profile, and
+    // each profile routing to a few provider/model targets (≈ 30 routes).
+    let clients = [
+        (Some("claude-code"), Some("balanced")),
+        (Some("claude-code"), Some("balanced")),
+        (Some("claude-code"), Some("best")),
+        (Some("codex"), None),
+        (Some("codex"), Some("cheap")),
+        (Some("cline"), Some("cheap")),
+        (Some("opencode"), Some("balanced")),
+        (None, None),
+    ];
+    let targets = |profile: Option<&str>, r: u64| -> (&'static str, &'static str) {
+        match (profile, r % 10) {
+            (Some("balanced"), 0..=6) => ("anthropic", "claude-sonnet-4-5"),
+            (Some("balanced"), 7 | 8) => ("openrouter", "deepseek-chat-v3.1"),
+            (Some("balanced"), _) => ("ollama", "qwen2.5-coder:14b"),
+            (Some("best"), 0..=7) => ("anthropic", "claude-opus-4-5"),
+            (Some("best"), _) => ("openai", "gpt-5"),
+            (Some("cheap"), 0..=5) => ("openrouter", "qwen3-coder"),
+            (Some("cheap"), _) => ("groq", "kimi-k2"),
+            (_, 0..=5) => ("openai", "gpt-5-codex"),
+            (_, _) => ("gemini", "gemini-2.5-pro"),
+        }
+    };
+    let n = 100_000i64;
+    let span = 30 * 86_400_000i64;
+    let mut seed = 7u64;
+    let mut next = move || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        seed >> 33
+    };
+    let logs: Vec<RequestLog> = (0..n)
+        .map(|i| {
+            let mut l = log(
+                &format!("r{i:06}"),
+                t - span + i * (span / n),
+                "x",
+                200,
+                0.002,
+            );
+            let (client, profile) = clients[(next() % clients.len() as u64) as usize];
+            let (provider, model) = targets(profile, next());
+            l.provider = Some(provider.into());
+            l.model = Some(model.into());
+            l.client = client.map(Into::into);
+            l.profile = profile.map(Into::into);
+            l.latency_ms = 200 + next() % 9000;
+            if next() % 37 == 0 {
+                l.status = 502;
+            }
+            if next() % 13 == 0 {
+                l.attempts = 2;
+            }
+            l
+        })
+        .collect();
+    let ins = Instant::now();
+    s.insert_requests(&logs).unwrap();
+    eprintln!("insert 100k: {:?}", ins.elapsed());
+
+    let month = t - span - 1;
+    let today = t - 86_400_000;
+    let mut worst = std::time::Duration::ZERO;
+    let mut time = |name: &str, f: &dyn Fn()| {
+        f(); // warm the page cache and statement cache
+        let start = Instant::now();
+        f();
+        let e = start.elapsed();
+        eprintln!("{name:<28} {e:?}");
+        worst = worst.max(e);
+    };
+    time("summary 30d", &|| {
+        let (st, _) = s.summary_since(month).unwrap();
+        assert_eq!(st.requests, 100_000);
+    });
+    time("summary 24h", &|| {
+        s.summary_since(today).unwrap();
+    });
+    for d in [
+        Dimension::Provider,
+        Dimension::Model,
+        Dimension::Client,
+        Dimension::Profile,
+    ] {
+        time(&format!("breakdown 30d {d:?}"), &|| {
+            assert!(!s.breakdown_since(month, d).unwrap().is_empty());
+        });
+    }
+    time("routes 15m", &|| {
+        s.routes_since(t - 900_000).unwrap();
+    });
+    time("daily timeline 30d", &|| {
+        assert_eq!(
+            s.daily_timeline(analytics::window_start(31)).unwrap().len(),
+            31
+        );
+    });
+    time("hourly series 24h", &|| {
+        s.hourly_series(t - 86_400_000, 24).unwrap();
+    });
+    time("daily_series 30d", &|| {
+        s.daily_series(30).unwrap();
+    });
+    if !cfg!(debug_assertions) {
+        assert!(
+            worst.as_millis() < 50,
+            "slowest analytics query took {worst:?}"
+        );
+    }
+}
+
+#[test]
+fn rollup_tracks_replace_prune_and_backfills_v1_databases() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    s.insert_request(&log("1", t, "openai", 200, 1.0)).unwrap();
+    // Re-inserting the same id replaces the row: counted once.
+    s.insert_request(&log("1", t, "openai", 200, 3.0)).unwrap();
+    s.insert_request(&log("old", t - 5 * 86_400_000, "openai", 200, 9.0))
+        .unwrap();
+    let st = s.stats_since(0).unwrap();
+    assert_eq!(st.requests, 2);
+    assert!((st.cost_usd - 12.0).abs() < 1e-9);
+    s.prune_older_than(t - 86_400_000).unwrap();
+    let st = s.stats_since(0).unwrap();
+    assert_eq!(st.requests, 1);
+    assert!((st.cost_usd - 3.0).abs() < 1e-9);
+    // A since inside an hour: the partial hour comes from the ledger.
+    let st = s.stats_since(t).unwrap();
+    assert_eq!(st.requests, 1);
+    assert_eq!(s.stats_since(t + 1).unwrap().requests, 0);
+
+    // A v1 database gets its rollup backfilled by the v2 migration.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("v1.db");
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(store::MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO requests (id, ts_ms, day, client_format, requested_model, provider,
+                                   status, stream, latency_ms, input_tokens, cost_usd)
+             VALUES ('a', ?1, ?2, 'openai-chat', 'm', 'openai', 200, 0, 120, 500, 0.25)",
+            rusqlite::params![t, store::local_day(t)],
+        )
+        .unwrap();
+    }
+    let s = Store::open(&db).unwrap();
+    let st = s.stats_since(0).unwrap();
+    assert_eq!(st.requests, 1);
+    assert_eq!(st.input_tokens, 500);
+    assert_eq!(st.p50_latency_ms, 120);
+    assert_eq!(s.daily_series(1).unwrap()[0].requests, 1);
 }

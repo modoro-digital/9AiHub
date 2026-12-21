@@ -1,21 +1,26 @@
 // In-memory fake hub for `VITE_MOCK=1`. Stateful: mutations persist for the session.
 // Append `?empty=1` to the URL to see the first-run onboarding state.
 import { ApiError, type HubEvent } from "./api";
+import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
   Account,
   AccountHealth,
+  ClientDetails,
   ClientInfo,
-  DailyPoint,
+  ConnectOptions,
+  Dimension,
   ModelEntry,
   ModelInfo,
+  ModelSlot,
+  NewCustomProvider,
   ProfilesDoc,
   ProviderView,
   RequestLog,
   Settings,
-  Stats,
   Status,
 } from "./types";
 
+const STATS_RANGES = ["today", "24h", "7d", "30d", "90d", "all"];
 const EMPTY = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("empty");
 const now = () => Date.now();
 const DAY = 86_400_000;
@@ -40,7 +45,7 @@ const m = (
 
 type ProviderDef = Omit<ProviderView, "accounts">;
 
-const PROVIDERS: ProviderDef[] = [
+let PROVIDERS: ProviderDef[] = [
   {
     id: "anthropic",
     name: "Anthropic",
@@ -120,6 +125,55 @@ const PROVIDERS: ProviderDef[] = [
       m("llama3.1:8b", 131_072, 0, 0, ["tools", "streaming"]),
     ],
   },
+  ...(
+    [
+      // id, name, tier, base, models: [id, ctx, in, out]
+      ["deepseek", "DeepSeek", "cheap", "https://api.deepseek.com", [["deepseek-chat", 128_000, 0.28, 0.42], ["deepseek-reasoner", 128_000, 0.28, 0.42]]],
+      ["xai", "xAI", "paid", "https://api.x.ai", [["grok-4", 256_000, 3, 15], ["grok-code-fast-1", 256_000, 0.2, 1.5]]],
+      ["mistral", "Mistral AI", "paid", "https://api.mistral.ai", [["mistral-large-latest", 128_000, 2, 6], ["devstral-medium", 128_000, 0.4, 2], ["codestral-latest", 256_000, 0.3, 0.9]]],
+      ["cohere", "Cohere", "paid", "https://api.cohere.ai/compatibility", [["command-a-03-2025", 256_000, 2.5, 10]]],
+      ["perplexity", "Perplexity", "paid", "https://api.perplexity.ai", [["sonar-pro", 200_000, 3, 15], ["sonar", 128_000, 1, 1]]],
+      ["groq", "Groq", "cheap", "https://api.groq.com/openai", [["moonshotai/kimi-k2-instruct", 131_072, 1, 3], ["openai/gpt-oss-120b", 131_072, 0.15, 0.75]]],
+      ["together", "Together AI", "cheap", "https://api.together.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3.1", 131_072, 0.6, 1.7]]],
+      ["fireworks", "Fireworks AI", "cheap", "https://api.fireworks.ai/inference", [["accounts/fireworks/models/kimi-k2-instruct", 131_072, 0.6, 2.5], ["accounts/fireworks/models/glm-4p6", 202_752, 0.55, 2.19]]],
+      ["cerebras", "Cerebras", "cheap", "https://api.cerebras.ai", [["qwen-3-coder-480b", 131_072, 2, 2], ["gpt-oss-120b", 131_072, 0.35, 0.75]]],
+      ["nvidia", "NVIDIA NIM", "cheap", "https://integrate.api.nvidia.com", [["moonshotai/kimi-k2-instruct", 131_072, 0, 0], ["qwen/qwen3-coder-480b-a35b-instruct", 262_144, 0, 0]]],
+      ["nebius", "Nebius AI Studio", "cheap", "https://api.studio.nebius.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.4, 1.8], ["deepseek-ai/DeepSeek-V3-0324", 163_840, 0.5, 1.5]]],
+      ["siliconflow", "SiliconFlow", "cheap", "https://api.siliconflow.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.25, 1], ["zai-org/GLM-4.6", 202_752, 0.5, 1.9]]],
+      ["hyperbolic", "Hyperbolic", "cheap", "https://api.hyperbolic.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3", 131_072, 0.25, 0.25]]],
+      ["moonshot", "Moonshot (Kimi)", "cheap", "https://api.moonshot.ai", [["kimi-k2-0905-preview", 262_144, 0.6, 2.5], ["kimi-k2-turbo-preview", 262_144, 1.15, 8]]],
+      ["zai", "Z.ai (GLM)", "cheap", "https://api.z.ai/api/paas", [["glm-4.6", 202_752, 0.6, 2.2], ["glm-4.5-air", 131_072, 0.2, 1.1]]],
+      ["minimax", "MiniMax", "cheap", "https://api.minimax.io", [["MiniMax-M2", 204_800, 0.3, 1.2]]],
+      ["dashscope", "Alibaba Cloud (Qwen)", "cheap", "https://dashscope-intl.aliyuncs.com/compatible-mode", [["qwen3-coder-plus", 1_000_000, 1, 5], ["qwen3-max", 262_144, 1.2, 6]]],
+      ["chutes", "Chutes", "cheap", "https://llm.chutes.ai", [["deepseek-ai/DeepSeek-V3.1", 163_840, 0.2, 0.8], ["zai-org/GLM-4.6", 202_752, 0.4, 1.75]]],
+    ] as [string, string, string, string, [string, number, number, number][]][]
+  ).map(
+    ([id, name, tier, base_url, ms]): ProviderDef => ({
+      id,
+      name,
+      wire: "openai-chat",
+      base_url,
+      tier,
+      key_url: `${base_url.replace(/\/\/api\.|\/\/integrate\.api\./, "//")}`,
+      docs: `${base_url.replace(/\/\/api\.|\/\/integrate\.api\./, "//")}/docs`,
+      auth_kind: "bearer",
+      open_catalog: false,
+      models: ms.map(([mid, ctx, inp, out]) => m(mid, ctx, inp, out, ["tools", "streaming"])),
+    }),
+  ),
+  {
+    id: "custom-lm-studio",
+    name: "LM Studio (desk)",
+    wire: "openai-chat",
+    base_url: "http://192.168.1.20:1234",
+    tier: "custom",
+    key_url: null,
+    docs: null,
+    auth_kind: "none",
+    open_catalog: true,
+    custom: true,
+    models: [m("qwen3-coder-30b-a3b", 131_072, 0, 0, ["tools", "streaming"]), m("gpt-oss-20b", 131_072, 0, 0, ["tools", "streaming"])],
+  },
 ];
 
 const t0 = now() - 40 * DAY;
@@ -131,6 +185,11 @@ let accounts: Account[] = EMPTY
       { id: "acc_oai_main", provider: "openai", label: "Main", enabled: true, created_at_ms: t0 + 2 * DAY },
       { id: "acc_or_main", provider: "openrouter", label: "Default", enabled: true, created_at_ms: t0 + 3 * DAY },
       { id: "acc_or_team", provider: "openrouter", label: "Team credits", enabled: false, created_at_ms: t0 + 4 * DAY },
+      { id: "acc_gem_main", provider: "gemini", label: "AI Studio", enabled: true, created_at_ms: t0 + 2 * DAY + 5 },
+      { id: "acc_ds_main", provider: "deepseek", label: "Default", enabled: true, created_at_ms: t0 + 6 * DAY },
+      { id: "acc_groq_main", provider: "groq", label: "Hackathon", enabled: true, created_at_ms: t0 + 7 * DAY },
+      { id: "acc_xai_main", provider: "xai", label: "Default", enabled: true, created_at_ms: t0 + 8 * DAY },
+      { id: "acc_lms", provider: "custom-lm-studio", label: "Desk GPU", enabled: true, created_at_ms: t0 + 9 * DAY },
       {
         id: "acc_ollama",
         provider: "ollama",
@@ -141,9 +200,10 @@ let accounts: Account[] = EMPTY
       },
     ];
 
-const cooldownUntil: Record<string, number> = { acc_ant_personal: now() + 47_000 };
+const cooldownUntil: Record<string, number> = { acc_ant_personal: now() + 47_000, acc_groq_main: now() + 3_540_000 };
 const lastErrors: Record<string, string> = {
   acc_ant_personal: "429 rate_limit_error: Number of request tokens has exceeded your per-minute rate limit",
+  acc_groq_main: "HTTP 401: Invalid API Key",
 };
 
 function health(a: Account): AccountHealth {
@@ -206,57 +266,220 @@ let settings: Settings = {
   },
 };
 
-const clients: ClientInfo[] = [
-  {
-    id: "claude-code",
-    name: "Claude Code",
+const MOCK_BASE = "http://127.0.0.1:31391";
+const MOCK_KEY = "sk-hub-mock7Qp2xV9kLm4Zr8TnB3wYc6Hd1Fs5Ga0";
+
+type MockClient = ClientInfo & { protocol: "anthropic" | "openai"; slots: Omit<ModelSlot, "value" | "managed">[] };
+const slot = (key: string, label: string, description: string, setting: string, def: string | null = null) => ({
+  key,
+  label,
+  description,
+  setting,
+  default: def,
+});
+const mc = (
+  id: string,
+  name: string,
+  description: string,
+  o: Partial<MockClient> & { mode: "auto" | "manual" },
+): MockClient => ({
+  id,
+  name,
+  description,
+  detected: false,
+  connected: false,
+  config_path: null,
+  instructions: "",
+  docs_url: "https://github.com/9aihub/9aihub/blob/main/docs/clients.md",
+  mappable: !!o.slots?.length,
+  protocol: "openai",
+  slots: [],
+  ...o,
+});
+
+const clients: MockClient[] = [
+  mc("claude-code", "Claude Code", "Anthropic's terminal coding agent. Map its Opus, Sonnet and Haiku tiers to any 9AIHub model.", {
+    mode: "auto",
     detected: true,
     connected: !EMPTY,
-    mode: "auto",
+    protocol: "anthropic",
     config_path: "~/.claude/settings.json",
-    instructions:
-      'export ANTHROPIC_BASE_URL="http://127.0.0.1:31391"\nexport ANTHROPIC_AUTH_TOKEN="<your hub key>"\nexport ANTHROPIC_MODEL="hub/balanced"',
-  },
-  {
-    id: "codex",
-    name: "Codex CLI",
+    docs_url: "https://code.claude.com/docs/en/llm-gateway-connect",
+    slots: [
+      slot("opus", "Opus", "Most capable tier: the `opus` alias and plan mode.", "env.ANTHROPIC_DEFAULT_OPUS_MODEL"),
+      slot("sonnet", "Sonnet", "Everyday tier: the `sonnet` alias and the usual default.", "env.ANTHROPIC_DEFAULT_SONNET_MODEL"),
+      slot("haiku", "Haiku", "Fast tier: the `haiku` alias and background tasks.", "env.ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+      slot("subagent", "Subagents", "Model used by subagents (Task tool).", "env.CLAUDE_CODE_SUBAGENT_MODEL"),
+      slot("model", "Startup model", "Model new sessions start on (otherwise Claude Code picks one).", "env.ANTHROPIC_MODEL"),
+    ],
+  }),
+  mc("codex", "Codex CLI", "OpenAI's coding agent for the terminal (needs the Responses API, coming in 9AIHub v0.2).", {
+    mode: "manual",
     detected: true,
-    connected: false,
-    mode: "auto",
     config_path: "~/.codex/config.toml",
-    instructions:
-      '[model_providers.9aihub]\nname = "9AIHub"\nbase_url = "http://127.0.0.1:31391/v1"\nenv_key = "NINEAIHUB_API_KEY"\n\nmodel_provider = "9aihub"\nmodel = "hub/balanced"',
-  },
-  {
-    id: "opencode",
-    name: "OpenCode",
-    detected: false,
-    connected: false,
+    docs_url: "https://developers.openai.com/codex/config-advanced",
+  }),
+  mc("opencode", "OpenCode", "Open-source terminal agent. 9AIHub becomes a provider with a main and a small model.", {
     mode: "auto",
-    config_path: "~/.config/opencode/opencode.json",
-    instructions: "Run `9aihub connect opencode`, or add a provider with baseURL http://127.0.0.1:31391/v1.",
-  },
-  {
-    id: "cursor",
-    name: "Cursor",
     detected: true,
-    connected: false,
+    config_path: "~/.config/opencode/opencode.json",
+    docs_url: "https://opencode.ai/v1/docs/providers",
+    slots: [
+      slot("model", "Main model", "Default model for the agent.", "model", "hub/balanced"),
+      slot("small_model", "Small model", "Lightweight tasks such as session titles.", "small_model"),
+    ],
+  }),
+  mc("qwen-code", "Qwen Code", "Qwen's open-source CLI agent, set up as an OpenAI-compatible model provider.", {
+    mode: "auto",
+    config_path: "~/.qwen/settings.json",
+    docs_url: "https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/",
+    slots: [slot("model", "Model", "Default model (`model.name`), added under modelProviders.openai.", "model.name", "hub/balanced")],
+  }),
+  mc("droid", "Factory Droid", "Factory's agent CLI. Adds up to three 9AIHub custom models (BYOK) to its model picker.", {
+    mode: "auto",
+    protocol: "anthropic",
+    config_path: "~/.factory/settings.json",
+    docs_url: "https://docs.factory.ai/model-independence/byok",
+    slots: [
+      slot("primary", "Primary", "Custom model “9AIHub · <model>” in Droid's /model picker.", "customModels[id=9aihub-primary]", "hub/balanced"),
+      slot("fast", "Fast", "Optional second custom model, e.g. a cheap profile.", "customModels[id=9aihub-fast]"),
+      slot("strong", "Strong", "Optional third custom model, e.g. hub/best.", "customModels[id=9aihub-strong]"),
+    ],
+  }),
+  mc("cline", "Cline", "Autonomous coding agent for VS Code, via its OpenAI Compatible provider.", {
     mode: "manual",
-    config_path: null,
-    instructions:
-      "Cursor is not supported in 9AIHub v0.1. Cursor sends requests for custom models from Cursor's own servers, so this hub at http://127.0.0.1:31391/v1 is not reachable from Cursor.\nExposing 9AIHub to the internet is not supported and not recommended.\nUse Cline, OpenCode or Claude Code instead.",
-  },
-  {
-    id: "cline",
-    name: "Cline",
-    detected: false,
-    connected: false,
+    detected: true,
+    docs_url: "https://docs.cline.bot/provider-config/openai-compatible",
+  }),
+  mc("kilo-code", "Kilo Code", "Open-source agent for VS Code and JetBrains, via a custom OpenAI Compatible provider.", {
     mode: "manual",
-    config_path: null,
-    instructions:
-      "1. In Cline settings choose API Provider “OpenAI Compatible”.\n2. Base URL: http://127.0.0.1:31391/v1\n3. API Key: your hub key\n4. Model ID: hub/balanced",
-  },
+    docs_url: "https://kilo.ai/docs/providers/openai-compatible",
+  }),
+  mc("roo-code", "Roo Code", "Multi-mode coding agent for VS Code, via its OpenAI Compatible provider.", {
+    mode: "manual",
+    docs_url: "https://docs.roocode.com/providers/openai-compatible",
+  }),
+  mc("continue", "Continue", "Open-source IDE assistant. Add 9AIHub as a model in config.yaml.", {
+    mode: "manual",
+    detected: true,
+    connected: !EMPTY,
+    config_path: "~/.continue/config.yaml",
+    docs_url: "https://docs.continue.dev/customize/model-providers/top-level/openai",
+  }),
+  mc("zed", "Zed", "Fast collaborative editor. Its agent panel can use 9AIHub as an OpenAI-compatible provider.", {
+    mode: "manual",
+    config_path: "~/.config/zed/settings.json",
+    docs_url: "https://zed.dev/docs/ai/use-api-access",
+  }),
+  mc("crush", "Crush", "Charm's glamorous terminal coding agent, via a custom completions provider.", {
+    mode: "manual",
+    config_path: "~/.config/crush/crushrc",
+    docs_url: "https://github.com/charmbracelet/crush#custom-providers",
+  }),
+  mc("goose", "Goose", "Block's open-source on-machine agent, via its OpenAI provider with a custom host.", {
+    mode: "manual",
+    config_path: "~/.config/goose/config.yaml",
+    docs_url: "https://block.github.io/goose/docs/getting-started/providers",
+  }),
+  mc("aider", "Aider", "AI pair programming in your terminal, via an OpenAI-compatible API base.", {
+    mode: "manual",
+    detected: true,
+    config_path: "~/.aider.conf.yml",
+    docs_url: "https://aider.chat/docs/llms/openai-compat.html",
+  }),
+  mc("cursor", "Cursor", "AI code editor. Its custom endpoints are called from Cursor's cloud, so a local hub can't be used.", {
+    mode: "manual",
+    detected: true,
+  }),
 ];
+
+/** Applied model overrides per client (mock of the hub-connect sidecar). */
+const clientOverrides: Record<string, Record<string, string>> = EMPTY
+  ? {}
+  : { "claude-code": { opus: "hub/best", sonnet: "hub/balanced", haiku: "zai/glm-4.5-air" } };
+
+function mockInstructions(c: MockClient, ov: Record<string, string>): string {
+  const base = `${MOCK_BASE}/v1`;
+  const model = ov.model ?? ov.primary ?? `hub/${profiles.default_profile}`;
+  const json = (o: unknown) => JSON.stringify(o, null, 2);
+  switch (c.id) {
+    case "claude-code": {
+      const env: Record<string, string> = { ANTHROPIC_BASE_URL: MOCK_BASE, ANTHROPIC_AUTH_TOKEN: MOCK_KEY };
+      for (const s of c.slots) if (ov[s.key]) env[s.setting.replace(/^env\./, "")] = ov[s.key];
+      return `Run \`9aihub connect claude-code\`, or merge this into ~/.claude/settings.json:\n${json({ env })}\nThen restart \`claude\` and check \`/status\` shows the Anthropic base URL ${MOCK_BASE}. (Docs: ${c.docs_url})`;
+    }
+    case "opencode": {
+      const models: Record<string, { name: string }> = { [model]: { name: `9AIHub ${model}` } };
+      if (ov.small_model) models[ov.small_model] = { name: `9AIHub ${ov.small_model}` };
+      const doc: Record<string, unknown> = {
+        provider: { "9aihub": { npm: "@ai-sdk/openai-compatible", name: "9AIHub", options: { baseURL: base, apiKey: MOCK_KEY }, models } },
+        model: `9aihub/${model}`,
+      };
+      if (ov.small_model) doc.small_model = `9aihub/${ov.small_model}`;
+      return `Run \`9aihub connect opencode\`, or merge this into ~/.config/opencode/opencode.json:\n${json(doc)}\n(Docs: ${c.docs_url})`;
+    }
+    case "qwen-code":
+      return `Run \`9aihub connect qwen-code\`, or merge this into ~/.qwen/settings.json:\n${json({
+        security: { auth: { selectedType: "openai" } },
+        env: { NINEAIHUB_PROXY_KEY: MOCK_KEY },
+        modelProviders: { openai: [{ id: model, name: `9AIHub ${model}`, baseUrl: base, envKey: "NINEAIHUB_PROXY_KEY" }] },
+        model: { name: model },
+      })}\n(Docs: ${c.docs_url})`;
+    case "droid":
+      return `Run \`9aihub connect droid\`, or add these entries to the customModels array in ~/.factory/settings.json:\n${json({
+        customModels: c.slots
+          .filter((s) => ov[s.key] || s.default)
+          .map((s) => {
+            const m = ov[s.key] ?? s.default!;
+            return { id: `9aihub-${s.key}`, model: m, displayName: `9AIHub · ${m}`, provider: "anthropic", baseUrl: MOCK_BASE, apiKey: MOCK_KEY };
+          }),
+      })}\n(Docs: ${c.docs_url})`;
+    case "continue":
+      return `Add this model to ~/.continue/config.yaml (if the file already exists, add only the entry under \`models:\`):\nname: 9AIHub\nversion: 1.0.0\nschema: v1\nmodels:\n  - name: 9AIHub ${model}\n    provider: openai\n    model: ${model}\n    apiBase: ${base}\n    apiKey: ${MOCK_KEY}\n    roles:\n      - chat\n      - edit\n      - apply\n(Docs: ${c.docs_url})`;
+    case "aider":
+      return `Put this in ~/.aider.conf.yml (or your repo's .aider.conf.yml):\nopenai-api-base: ${base}\nopenai-api-key: ${MOCK_KEY}\nmodel: openai/${model}\nOr: export OPENAI_API_BASE=${base} OPENAI_API_KEY=${MOCK_KEY}; aider --model openai/${model}\n(Docs: ${c.docs_url})`;
+    case "cursor":
+      return `Cursor is not supported in 9AIHub v0.1. Cursor sends requests for custom models ("Override OpenAI Base URL") from Cursor's own servers, not from your computer, so this hub at ${base} is not reachable from Cursor.\nUse Cline, OpenCode or Claude Code instead: they call 9AIHub directly from your machine.`;
+    case "codex":
+      return `Codex CLI only talks to custom providers over the OpenAI Responses API, which 9AIHub serves from v0.2. It will add to ~/.codex/config.toml:\nmodel_provider = "9aihub"\nmodel = "${model}"\n\n[model_providers.9aihub]\nname = "9AIHub"\nbase_url = "${base}"\nwire_api = "responses"\nexperimental_bearer_token = "${MOCK_KEY}"`;
+    default:
+      return `In ${c.name}, add an OpenAI Compatible provider:\n- Base URL: ${base}\n- API key: ${MOCK_KEY}\n- Model: ${model}  (or any hub/* profile, or provider/model)\n(Docs: ${c.docs_url})`;
+  }
+}
+
+function clientInfo(c: MockClient): ClientInfo {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { protocol, slots, ...info } = c;
+  return { ...info, instructions: mockInstructions(c, {}) };
+}
+
+function clientDetails(c: MockClient): ClientDetails {
+  const ov = c.connected ? (clientOverrides[c.id] ?? {}) : {};
+  return {
+    ...clientInfo(c),
+    instructions: mockInstructions(c, ov),
+    protocol: c.protocol,
+    endpoint: c.protocol === "anthropic" ? MOCK_BASE : `${MOCK_BASE}/v1`,
+    slots: c.slots.map((s) => ({
+      ...s,
+      value: ov[s.key] ?? (c.connected ? s.default : null),
+      managed: c.connected && (s.key in ov || !!s.default),
+    })),
+    model_overrides: { ...ov },
+  };
+}
+
+function overridesFrom(c: MockClient, body: unknown): Record<string, string> {
+  const raw = (body as ConnectOptions | undefined)?.model_overrides ?? {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!v?.trim()) continue;
+    if (!c.slots.some((s) => s.key === k))
+      throw new ApiError(400, c.slots.length ? `unknown model setting \`${k}\` for ${c.id}` : `${c.id} has no model settings to map`);
+    out[k] = v.trim();
+  }
+  return out;
+}
 
 // ---------- request log ----------
 const CLIENTS = ["claude-code", "claude-code", "claude-code", "codex", "cursor", "cline", "opencode"];
@@ -377,62 +600,6 @@ if (!EMPTY) {
   }
 }
 
-function series(days: number): DailyPoint[] {
-  const out: DailyPoint[] = [];
-  let s = 7;
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now() - i * DAY);
-    s = (s * 9301 + 49297) % 233280;
-    const noise = s / 233280;
-    const weekday = d.getDay();
-    const weekend = weekday === 0 || weekday === 6 ? 0.45 : 1;
-    const growth = 0.55 + ((days - i) / days) * 0.6;
-    const req = EMPTY ? 0 : Math.round((140 + noise * 160) * weekend * growth);
-    const saved_tokens = Math.round(req * (2600 + noise * 1800));
-    out.push({
-      date: d.toISOString().slice(0, 10),
-      requests: req,
-      cost_usd: +(req * (0.021 + noise * 0.012)).toFixed(2),
-      saved_tokens,
-      saved_usd: +(saved_tokens * 3.1e-6 + req * 0.006).toFixed(2),
-    });
-  }
-  return out;
-}
-
-function stats(range: string): { range: string; stats: Stats; series: DailyPoint[] } {
-  const days = range === "30d" ? 30 : range === "7d" ? 7 : 1;
-  const ser = series(days);
-  const today = ser[ser.length - 1];
-  const req = ser.reduce((a, p) => a + p.requests, 0);
-  const byProv = ["anthropic", "openrouter", "openai", "ollama"].map((p, i) => {
-    const share = [0.62, 0.2, 0.12, 0.06][i];
-    return {
-      provider: p,
-      requests: Math.round(req * share),
-      errors: Math.round(req * share * 0.02),
-      input_tokens: Math.round(req * share * 21000),
-      output_tokens: Math.round(req * share * 900),
-      cost_usd: +(ser.reduce((a, x) => a + x.cost_usd, 0) * [0.78, 0.07, 0.15, 0][i]).toFixed(2),
-    };
-  });
-  return {
-    range,
-    stats: {
-      requests: range === "today" ? today.requests : req,
-      errors: Math.round(req * 0.021),
-      input_tokens: req * 21_400,
-      output_tokens: req * 880,
-      cost_usd: +ser.reduce((a, p) => a + p.cost_usd, 0).toFixed(2),
-      saved_tokens: ser.reduce((a, p) => a + p.saved_tokens, 0),
-      saved_usd: +ser.reduce((a, p) => a + p.saved_usd, 0).toFixed(2),
-      avg_latency_ms: EMPTY ? 0 : 2140,
-      by_provider: EMPTY ? [] : byProv,
-    },
-    series: range === "today" ? series(7) : ser,
-  };
-}
-
 function providersView(): ProviderView[] {
   return PROVIDERS.map((p) => ({
     ...p,
@@ -441,21 +608,45 @@ function providersView(): ProviderView[] {
 }
 
 function models(): ModelEntry[] {
+  // Same order and shape as the server: profiles first, then the catalog.
   const out: ModelEntry[] = [];
+  const enabled = (prov: string) => accounts.some((a) => a.provider === prov && a.enabled);
+  for (const pr of profiles.profiles) {
+    const caps = new Set<ModelInfo["caps"][number]>();
+    let available = false;
+    for (const t of pr.tiers.flatMap((x) => x.targets)) {
+      const i = t.indexOf("/");
+      const prov = t.slice(0, i);
+      if (!enabled(prov)) continue;
+      available = true;
+      for (const c of priceOf(prov, t.slice(i + 1))?.caps ?? []) caps.add(c);
+    }
+    out.push({
+      id: `hub/${pr.id}`,
+      provider: "hub",
+      name: pr.description || undefined,
+      context: 0,
+      input_per_mtok: 0,
+      output_per_mtok: 0,
+      caps: [...caps],
+      available,
+    });
+  }
   for (const p of PROVIDERS) {
-    const has = accounts.some((a) => a.provider === p.id && a.enabled);
+    const has = enabled(p.id);
     for (const mm of p.models)
       out.push({
         id: `${p.id}/${mm.id}`,
         provider: p.id,
+        name: mm.name,
         context: mm.context,
+        max_output: mm.max_output,
         input_per_mtok: mm.input_per_mtok,
         output_per_mtok: mm.output_per_mtok,
+        caps: mm.caps,
         available: has,
       });
   }
-  for (const pr of profiles.profiles)
-    out.push({ id: `hub/${pr.id}`, provider: "hub", context: 0, input_per_mtok: 0, output_per_mtok: 0, available: true });
   return out;
 }
 
@@ -483,7 +674,20 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
     };
     return res(st);
   }
-  if (method === "GET" && p === "/api/stats") return res(stats(url.searchParams.get("range") ?? "today"));
+  if (method === "GET" && p === "/api/stats") {
+    const range = url.searchParams.get("range") ?? "today";
+    if (!STATS_RANGES.includes(range)) throw new ApiError(400, "range must be today, 24h, 7d, 30d, 90d or all");
+    return res(mockStats(range, EMPTY));
+  }
+  if (method === "GET" && p === "/api/usage/breakdown") {
+    const range = url.searchParams.get("range") ?? "today";
+    const by = (url.searchParams.get("by") ?? "provider") as Dimension;
+    if (!STATS_RANGES.includes(range)) throw new ApiError(400, "range must be today, 24h, 7d, 30d, 90d or all");
+    if (!["provider", "model", "client", "profile"].includes(by))
+      throw new ApiError(400, "by must be provider, model, client or profile");
+    return res(mockBreakdown(range, by, EMPTY));
+  }
+  if (method === "GET" && p === "/api/topology") return res(mockTopology(logs, url.searchParams.get("window") ?? "15m"));
   if (method === "GET" && p === "/api/requests")
     return res(logs.slice(0, Number(url.searchParams.get("limit") ?? 100)));
   if (method === "GET" && p === "/api/providers") return res(providersView());
@@ -501,18 +705,71 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
     settings = clone(body as Settings);
     return res(settings);
   }
-  if (method === "GET" && p === "/api/clients") return res(clients);
+  if (method === "GET" && p === "/api/clients") return res(clients.map(clientInfo));
+  if (seg[1] === "clients" && seg[2] && !seg[3] && method === "GET") {
+    const c = clients.find((x) => x.id === seg[2]);
+    if (!c) throw new ApiError(404, `unknown client: ${seg[2]}`);
+    return res(clientDetails(c));
+  }
   if (seg[1] === "clients" && method === "POST") {
     const c = clients.find((x) => x.id === seg[2]);
     if (!c) throw new ApiError(404, "unknown client");
+    if (seg[3] === "preview") return res({ instructions: mockInstructions(c, overridesFrom(c, body)) });
     const connect = seg[3] === "connect";
+    if (c.mode !== "auto")
+      throw new ApiError(409, `${c.name} must be configured manually:\n${mockInstructions(c, {})}`);
+    if (connect) clientOverrides[c.id] = overridesFrom(c, body);
+    else delete clientOverrides[c.id];
+    const mapped = Object.entries(clientOverrides[c.id] ?? {});
     c.connected = connect;
     return res({
       client: c.id,
       changed_files: c.config_path ? [c.config_path] : [],
       backups: connect && c.config_path ? [`${c.config_path}.9aihub.bak`] : [],
-      message: connect ? `${c.name} now routes through 9AIHub.` : `${c.name} restored from backup.`,
+      message: connect
+        ? `${c.name} now uses 9AIHub (${c.config_path}).${mapped.length ? ` Model mapping: ${mapped.map(([k, v]) => `${k} → ${v}`).join(", ")}.` : ""}`
+        : `${c.name} no longer uses 9AIHub; previous settings restored in ${c.config_path}.`,
     });
+  }
+  if (seg[1] === "custom-providers" && method === "POST" && !seg[2]) {
+    const b = body as NewCustomProvider;
+    if (!b.name?.trim()) throw new ApiError(400, "name must not be empty");
+    if (!/^https?:\/\/[^/]/.test(b.base_url ?? "")) throw new ApiError(400, "base_url must be an http:// or https:// URL");
+    if (!b.models?.length) throw new ApiError(400, "add at least one model id");
+    const slug =
+      b.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || "endpoint";
+    let id = `custom-${slug}`;
+    for (let n = 2; PROVIDERS.some((x) => x.id === id); n++) id = `custom-${slug}-${n}`;
+    const key = b.api_key?.trim();
+    const prov: ProviderDef = {
+      id,
+      name: b.name.trim(),
+      wire: b.wire,
+      base_url: b.base_url.replace(/\/+$/, "").replace(/\/v1$/, ""),
+      tier: "custom",
+      key_url: null,
+      docs: null,
+      auth_kind: key ? (b.wire === "anthropic-messages" ? "header" : "bearer") : "none",
+      open_catalog: true,
+      custom: true,
+      models: b.models.map((x) => m(x.id, x.context ?? 128_000, x.input_per_mtok ?? 0, x.output_per_mtok ?? 0, ["tools", "streaming"])),
+    };
+    PROVIDERS = [...PROVIDERS, prov];
+    const a: Account = { id: `acc_${uid()}`, provider: id, label: prov.name, enabled: true, created_at_ms: now() };
+    accounts = [...accounts, a];
+    return res({ provider: prov, account: a });
+  }
+  if (seg[1] === "custom-providers" && method === "DELETE") {
+    const id = seg[2] ?? "";
+    if (!id.startsWith("custom-")) throw new ApiError(400, "only custom endpoints can be deleted");
+    if (!PROVIDERS.some((x) => x.id === id)) throw new ApiError(404, `unknown provider: ${id}`);
+    PROVIDERS = PROVIDERS.filter((x) => x.id !== id);
+    accounts = accounts.filter((a) => a.provider !== id);
+    return undefined as T;
   }
   if (seg[1] === "providers" && seg[3] === "accounts" && method === "POST") {
     const b = body as { label: string; api_key?: string; base_url?: string };
@@ -566,13 +823,157 @@ export function mockSubscribe(on: (e: HubEvent) => void): () => void {
     const log = makeLog(now());
     logs = [log, ...logs].slice(0, 500);
     on({ type: "request", data: clone(log) });
+    on({ type: "flow", data: flowOf(log) });
     setTimeout(tick, 2500 + Math.random() * 4000);
   };
+  // Extra flow-only events (not logged) so the Overview's live graph stays lively.
+  const flowTick = () => {
+    if (!alive) return;
+    on({ type: "flow", data: flowOf(makeLog(now())) });
+    setTimeout(flowTick, 450 + Math.random() * 1100);
+  };
   const t = setTimeout(tick, 1500);
+  const f = setTimeout(flowTick, 400);
   const h = setInterval(() => on({ type: "health", data: accounts.map(health) }), 5000);
   return () => {
     alive = false;
     clearTimeout(t);
+    clearTimeout(f);
     clearInterval(h);
   };
+}
+
+/* ---------------- Chat (`POST /v1/chat/completions`, stream) ---------------- */
+
+type MockPart = { type: string; text?: string };
+interface MockChatBody {
+  model?: string;
+  messages?: { role: string; content: string | MockPart[] }[];
+}
+
+const MOCK_CODE_ANSWER = `Here's a small, dependency-free **token bucket** in Rust. It refills lazily on each call, so there's no background thread:
+
+\`\`\`rust
+use std::time::Instant;
+
+pub struct TokenBucket {
+    capacity: f64,
+    tokens: f64,
+    refill_per_sec: f64,
+    last: Instant,
+}
+
+impl TokenBucket {
+    pub fn new(capacity: f64, refill_per_sec: f64) -> Self {
+        Self { capacity, tokens: capacity, refill_per_sec, last: Instant::now() }
+    }
+
+    /// Take \`n\` tokens if available.
+    pub fn try_take(&mut self, n: f64) -> bool {
+        let now = Instant::now();
+        let elapsed = now.duration_since(self.last).as_secs_f64();
+        self.tokens = (self.tokens + elapsed * self.refill_per_sec).min(self.capacity);
+        self.last = now;
+        if self.tokens >= n {
+            self.tokens -= n;
+            true
+        } else {
+            false
+        }
+    }
+}
+\`\`\`
+
+A few notes:
+
+- Use \`f64\` tokens so fractional refills don't get lost between calls.
+- Wrap it in a \`Mutex\` (or one bucket per worker) if several threads share it.
+- For per-key limits, keep a \`HashMap<String, TokenBucket>\` and evict idle keys.`;
+
+const MOCK_IMAGE_ANSWER = `This is a **bar chart of daily spend** over the last week:
+
+| Day | Spend | Note |
+| --- | ---: | --- |
+| Mon | $1.20 | baseline |
+| Thu | $3.85 | peak, mostly \`claude-sonnet-4-5\` |
+| Sun | $0.40 | weekend |
+
+The Thursday spike lines up with the fallback burst in your logs. Routing that traffic through \`hub/cheap\` would have cut it by roughly **60%**.`;
+
+const MOCK_PLAIN_ANSWER = `Good question. In short:
+
+1. **\`hub/best\`** tries the strongest models first and only falls back on failure.
+2. **\`hub/balanced\`** spends paid keys first, then cheap open models, then local ones.
+3. **\`hub/cheap\`** starts with the cheapest capable model.
+
+Pick a profile when you want resilience, or a specific model when you need exact behaviour. You can switch at any time from the model picker; each message footer shows which model actually answered.`;
+
+/** Fake streaming completion with the same headers and SSE framing as the real proxy. */
+export async function mockChatCompletion(body: unknown, signal?: AbortSignal): Promise<Response> {
+  await sleep(160);
+  const b = (body ?? {}) as MockChatBody;
+  const model = b.model ?? "hub/balanced";
+  const last = [...(b.messages ?? [])].reverse().find((x) => x.role === "user");
+  const parts: MockPart[] = typeof last?.content === "string" ? [{ type: "text", text: last.content }] : (last?.content ?? []);
+  const text = parts.map((x) => x.text ?? "").join(" ").toLowerCase();
+  const hasImage = parts.some((x) => x.type === "image_url");
+
+  if (/\b(fail|error)\b/.test(text)) {
+    const err = {
+      error: {
+        message:
+          "all targets failed: anthropic/claude-sonnet-4-5: 429 rate_limit_error (cooling down 47s); openai/gpt-5: 503 upstream overloaded",
+        type: "api_error",
+      },
+    };
+    return new Response(JSON.stringify(err), { status: 502, headers: { "content-type": "application/json" } });
+  }
+
+  // Profiles fall back once (the first Anthropic account is cooling down in the mock).
+  let route = model;
+  let attempts = 1;
+  if (model.startsWith("hub/")) {
+    const pr = profiles.profiles.find((x) => x.id === model.slice(4));
+    const targets = pr?.tiers.flatMap((t) => t.targets) ?? [];
+    route = targets[1] ?? targets[0] ?? "openai/gpt-5";
+    attempts = 2;
+  }
+  const answer = hasImage
+    ? MOCK_IMAGE_ANSWER
+    : /code|rust|function|implement|write|limit/.test(text)
+      ? MOCK_CODE_ANSWER
+      : MOCK_PLAIN_ANSWER;
+  const promptText = JSON.stringify(b.messages ?? []).replace(/data:image\/[^"]+/g, "");
+  const images = (b.messages ?? []).flatMap((x) => (typeof x.content === "string" ? [] : x.content)).filter((x) => x.type === "image_url").length;
+  const promptTokens = Math.round(promptText.length / 4) + images * 1100;
+  const completionTokens = Math.round(answer.length / 3.6);
+
+  const enc = new TextEncoder();
+  const frame = (o: unknown) => enc.encode(`data: ${JSON.stringify(o)}\n\n`);
+  const id = `chatcmpl-mock${uid()}`;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(ctrl) {
+      const aborted = () => signal?.aborted ?? false;
+      await sleep(380);
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: { role: "assistant", content: "" } }] }));
+      for (let i = 0; i < answer.length; ) {
+        if (aborted()) {
+          ctrl.error(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        const n = 3 + Math.floor(Math.random() * 6);
+        ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: { content: answer.slice(i, i + n) } }] }));
+        i += n;
+        await sleep(14);
+      }
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }));
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [], usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: promptTokens + completionTokens } }));
+      ctrl.enqueue(enc.encode("data: [DONE]\n\n"));
+      ctrl.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { "content-type": "text/event-stream", "x-9aihub-route": route, "x-9aihub-attempts": String(attempts) },
+  });
 }

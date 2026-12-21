@@ -8,8 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::{Local, TimeZone};
-use hub_connect::{ConnectError, Env, HubEndpoint};
+use hub_connect::{ConnectError, ConnectOptions, Env, HubEndpoint};
 use hub_ir::{ChatRequest, Message};
 use hub_registry::{AuthKind, Provider};
 use hub_router::{AccountHealth, Outcome, Profile, PROFILE_PREFIX};
@@ -24,7 +23,7 @@ use crate::util::{self, api_error};
 
 type St = State<Arc<AppState>>;
 
-fn store_err(e: StoreError) -> Response {
+pub(crate) fn store_err(e: StoreError) -> Response {
     match e {
         StoreError::NotFound(m) => api_error(StatusCode::NOT_FOUND, format!("not found: {m}")),
         other => {
@@ -85,45 +84,7 @@ pub async fn status(State(st): St) -> Response {
 
 // ------------------------------------------------------------------- stats
 
-#[derive(Deserialize)]
-pub struct RangeQuery {
-    range: Option<String>,
-}
-
-fn local_midnight_ms(days_back: i64) -> i64 {
-    let date = Local::now().date_naive() - chrono::Duration::days(days_back);
-    let naive = date.and_hms_opt(0, 0, 0).unwrap_or_default();
-    Local
-        .from_local_datetime(&naive)
-        .earliest()
-        .map(|d| d.timestamp_millis())
-        .unwrap_or(0)
-}
-
-pub async fn stats(State(st): St, Query(q): Query<RangeQuery>) -> Response {
-    let range = q.range.unwrap_or_else(|| "today".into());
-    let days: u32 = match range.as_str() {
-        "today" => 1,
-        "7d" => 7,
-        "30d" => 30,
-        _ => return api_error(StatusCode::BAD_REQUEST, "range must be today, 7d or 30d"),
-    };
-    let since = local_midnight_ms(i64::from(days) - 1);
-    let store = st.store.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        let stats = store.stats_since(since)?;
-        let series = store.daily_series(days)?;
-        Ok::<_, StoreError>((stats, series))
-    })
-    .await;
-    match res {
-        Ok(Ok((stats, series))) => {
-            Json(json!({"range": range, "stats": stats, "series": series})).into_response()
-        }
-        Ok(Err(e)) => store_err(e),
-        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
-}
+// `/api/stats` lives in `usage.rs`.
 
 #[derive(Deserialize)]
 pub struct LimitQuery {
@@ -160,6 +121,8 @@ struct ProviderView<'a> {
     docs: Option<&'a str>,
     auth_kind: &'static str,
     open_catalog: bool,
+    /// Created from the app (`POST /api/custom-providers`); deletable.
+    custom: bool,
     models: &'a [hub_registry::ModelInfo],
     accounts: Vec<AccountView>,
 }
@@ -185,7 +148,7 @@ fn default_health(a: &Account) -> AccountHealth {
     }
 }
 
-const TIER_ORDER: &[&str] = &["subscription", "paid", "cheap", "free", "local"];
+const TIER_ORDER: &[&str] = &["subscription", "paid", "cheap", "free", "local", "custom"];
 
 pub async fn providers(State(st): St) -> Response {
     let health: HashMap<String, AccountHealth> = st
@@ -195,7 +158,8 @@ pub async fn providers(State(st): St) -> Response {
         .map(|h| (h.account_id.clone(), h))
         .collect();
     let accounts = st.accounts();
-    let mut provs: Vec<&Provider> = st.registry.providers().collect();
+    let registry = st.registry();
+    let mut provs: Vec<&Provider> = registry.providers().collect();
     provs.sort_by_key(|p| {
         (
             TIER_ORDER
@@ -217,6 +181,7 @@ pub async fn providers(State(st): St) -> Response {
             docs: p.docs.as_deref(),
             auth_kind: auth_kind(&p.auth),
             open_catalog: p.open_catalog,
+            custom: crate::custom::is_custom_id(&p.id),
             models: &p.models,
             accounts: accounts
                 .iter()
@@ -264,7 +229,7 @@ fn effective_base_url(st: &AppState, acc: &Account) -> String {
     acc.base_url
         .clone()
         .filter(|b| !b.trim().is_empty())
-        .or_else(|| st.registry.get(&acc.provider).map(|p| p.base_url.clone()))
+        .or_else(|| st.registry().get(&acc.provider).map(|p| p.base_url.clone()))
         .unwrap_or_default()
 }
 
@@ -284,7 +249,8 @@ pub async fn add_account(
     Path(provider_id): Path<String>,
     Json(body): Json<NewAccount>,
 ) -> Response {
-    let Some(provider) = st.registry.get(&provider_id) else {
+    let registry = st.registry();
+    let Some(provider) = registry.get(&provider_id) else {
         return api_error(
             StatusCode::NOT_FOUND,
             format!("unknown provider: {provider_id}"),
@@ -294,23 +260,33 @@ pub async fn add_account(
         .api_key
         .map(|k| k.trim().to_string())
         .filter(|k| !k.is_empty());
+    match create_account(&st, provider, body.label, api_key, body.base_url) {
+        Ok(acc) => (StatusCode::CREATED, Json(acc)).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// Validate and store a new account (secret first, then the row) and make it live.
+pub(crate) fn create_account(
+    st: &AppState,
+    provider: &Provider,
+    label: Option<String>,
+    api_key: Option<String>,
+    base_url: Option<String>,
+) -> Result<Account, Response> {
     if provider.auth != AuthKind::None && api_key.is_none() {
-        return api_error(
+        return Err(api_error(
             StatusCode::BAD_REQUEST,
             format!("api_key is required for {}", provider.name),
-        );
+        ));
     }
-    let base_url = match clean_base_url(body.base_url) {
-        Ok(b) => b,
-        Err(r) => return r,
-    };
+    let base_url = clean_base_url(base_url)?;
     let existing = st
         .accounts()
         .iter()
         .filter(|a| a.provider == provider.id)
         .count();
-    let label = body
-        .label
+    let label = label
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| {
@@ -329,18 +305,16 @@ pub async fn add_account(
         created_at_ms: util::now_ms(),
     };
     if let Some(k) = &api_key {
-        if let Err(e) = st.secrets.set(&acc.id, k) {
-            return store_err(e);
-        }
+        st.secrets.set(&acc.id, k).map_err(store_err)?;
     }
     if let Err(e) = st.store.insert_account(&acc) {
         let _ = st.secrets.delete(&acc.id);
-        return store_err(e);
+        return Err(store_err(e));
     }
     st.forget_secret(&acc.id);
     st.reload_accounts();
     tracing::info!(provider = %acc.provider, account = %acc.id, "account added");
-    (StatusCode::CREATED, Json(acc)).into_response()
+    Ok(acc)
 }
 
 #[derive(Deserialize)]
@@ -480,7 +454,8 @@ pub async fn test_account(
         Ok(a) => a,
         Err(e) => return store_err(e),
     };
-    let Some(provider) = st.registry.get(&acc.provider) else {
+    let registry = st.registry();
+    let Some(provider) = registry.get(&acc.provider) else {
         return api_error(
             StatusCode::NOT_FOUND,
             format!("unknown provider: {}", acc.provider),
@@ -633,7 +608,8 @@ fn validate_target(st: &AppState, target: &str) -> Result<(), String> {
     if model.trim().is_empty() {
         return Err(format!("target '{target}' has no model"));
     }
-    let Some(p) = st.registry.get(prov) else {
+    let registry = st.registry();
+    let Some(p) = registry.get(prov) else {
         return Err(format!("target '{target}': unknown provider '{prov}'"));
     };
     if p.model(model).is_none() && !p.open_catalog {
@@ -842,6 +818,7 @@ fn connect_err(e: ConnectError) -> Response {
         ConnectError::UnknownClient(c) => {
             api_error(StatusCode::NOT_FOUND, format!("unknown client: {c}"))
         }
+        ConnectError::Invalid(m) => api_error(StatusCode::BAD_REQUEST, m),
         ConnectError::Manual(name, instructions) => api_error(
             StatusCode::CONFLICT,
             format!("{name} must be configured manually:\n{instructions}"),
@@ -850,14 +827,52 @@ fn connect_err(e: ConnectError) -> Response {
     }
 }
 
-pub async fn connect_client(State(st): St, Path(id): Path<String>) -> Response {
+/// `POST /api/clients/{id}/connect` with an optional body
+/// `{model_overrides: {slot: model}}` (see `GET /api/clients/{id}`).
+pub async fn connect_client(
+    State(st): St,
+    Path(id): Path<String>,
+    body: Option<Json<ConnectOptions>>,
+) -> Response {
     let hub = hub_endpoint(&st);
-    match tokio::task::spawn_blocking(move || hub_connect::connect(&Env::from_system(), &id, &hub))
-        .await
+    let opts = body.map(|Json(b)| b).unwrap_or_default();
+    match tokio::task::spawn_blocking(move || {
+        hub_connect::connect_with(&Env::from_system(), &id, &hub, &opts)
+    })
+    .await
     {
         Ok(Ok(r)) => Json(r).into_response(),
         Ok(Err(e)) => connect_err(e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `GET /api/clients/{id}`: `ClientDetails` (info + model slots + mapping).
+pub async fn client_details(State(st): St, Path(id): Path<String>) -> Response {
+    let hub = hub_endpoint(&st);
+    match tokio::task::spawn_blocking(move || {
+        hub_connect::client_details(&Env::from_system(), &id, &hub)
+    })
+    .await
+    {
+        Ok(Ok(r)) => Json(r).into_response(),
+        Ok(Err(e)) => connect_err(e),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// `POST /api/clients/{id}/preview` `{model_overrides?}` -> `{instructions}`:
+/// the copy-paste config with that mapping; nothing is written.
+pub async fn preview_client(
+    State(st): St,
+    Path(id): Path<String>,
+    body: Option<Json<ConnectOptions>>,
+) -> Response {
+    let hub = hub_endpoint(&st);
+    let opts = body.map(|Json(b)| b).unwrap_or_default();
+    match hub_connect::preview_instructions(&id, &hub, &opts) {
+        Ok(instructions) => Json(json!({ "instructions": instructions })).into_response(),
+        Err(e) => connect_err(e),
     }
 }
 
@@ -877,39 +892,68 @@ pub async fn disconnect_client(Path(id): Path<String>) -> Response {
 struct ModelEntry {
     id: String,
     provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     context: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_output: Option<u64>,
     input_per_mtok: f64,
     output_per_mtok: f64,
+    /// Model capabilities. For `hub/<profile>` entries: the union over the
+    /// profile's targets that have an enabled account (the router skips
+    /// targets that lack a capability a request needs, e.g. vision).
+    caps: Vec<hub_registry::Capability>,
     available: bool,
 }
 
 pub async fn models(State(st): St) -> Response {
     let cfg = st.router_config();
     let accounts = st.accounts();
+    let registry = st.registry();
     let mut out: Vec<ModelEntry> = Vec::new();
     for p in &cfg.profiles {
-        let available = p.tiers.iter().flat_map(|t| &t.targets).any(|t| {
-            t.split_once('/')
-                .is_some_and(|(prov, _)| accounts.iter().any(|a| a.enabled && a.provider == prov))
-        });
+        let mut available = false;
+        let mut caps: Vec<hub_registry::Capability> = Vec::new();
+        for t in p.tiers.iter().flat_map(|t| &t.targets) {
+            let Some((prov, model)) = t.split_once('/') else {
+                continue;
+            };
+            if !accounts.iter().any(|a| a.enabled && a.provider == prov) {
+                continue;
+            }
+            available = true;
+            if let Some(m) = registry.get(prov).and_then(|p| p.model(model)) {
+                for c in &m.caps {
+                    if !caps.contains(c) {
+                        caps.push(*c);
+                    }
+                }
+            }
+        }
         out.push(ModelEntry {
             id: format!("{PROFILE_PREFIX}{}", p.id),
             provider: "hub".into(),
+            name: (!p.description.is_empty()).then(|| p.description.clone()),
             context: 0,
+            max_output: None,
             input_per_mtok: 0.0,
             output_per_mtok: 0.0,
+            caps,
             available,
         });
     }
-    for p in st.registry.providers() {
+    for p in registry.providers() {
         let available = accounts.iter().any(|a| a.enabled && a.provider == p.id);
         for m in &p.models {
             out.push(ModelEntry {
                 id: format!("{}/{}", p.id, m.id),
                 provider: p.id.clone(),
+                name: m.name.clone(),
                 context: m.context,
+                max_output: m.max_output,
                 input_per_mtok: m.input_per_mtok,
                 output_per_mtok: m.output_per_mtok,
+                caps: m.caps.clone(),
                 available,
             });
         }

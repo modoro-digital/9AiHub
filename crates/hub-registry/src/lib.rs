@@ -130,12 +130,57 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/anthropic.toml"),
     ),
     (
+        "cerebras.toml",
+        include_str!("../../../providers/cerebras.toml"),
+    ),
+    (
+        "chutes.toml",
+        include_str!("../../../providers/chutes.toml"),
+    ),
+    (
+        "cohere.toml",
+        include_str!("../../../providers/cohere.toml"),
+    ),
+    (
+        "dashscope.toml",
+        include_str!("../../../providers/dashscope.toml"),
+    ),
+    (
         "deepseek.toml",
         include_str!("../../../providers/deepseek.toml"),
     ),
     (
+        "fireworks.toml",
+        include_str!("../../../providers/fireworks.toml"),
+    ),
+    (
         "gemini.toml",
         include_str!("../../../providers/gemini.toml"),
+    ),
+    ("groq.toml", include_str!("../../../providers/groq.toml")),
+    (
+        "hyperbolic.toml",
+        include_str!("../../../providers/hyperbolic.toml"),
+    ),
+    (
+        "minimax.toml",
+        include_str!("../../../providers/minimax.toml"),
+    ),
+    (
+        "mistral.toml",
+        include_str!("../../../providers/mistral.toml"),
+    ),
+    (
+        "moonshot.toml",
+        include_str!("../../../providers/moonshot.toml"),
+    ),
+    (
+        "nebius.toml",
+        include_str!("../../../providers/nebius.toml"),
+    ),
+    (
+        "nvidia.toml",
+        include_str!("../../../providers/nvidia.toml"),
     ),
     (
         "ollama.toml",
@@ -149,6 +194,16 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         "openrouter.toml",
         include_str!("../../../providers/openrouter.toml"),
     ),
+    (
+        "siliconflow.toml",
+        include_str!("../../../providers/siliconflow.toml"),
+    ),
+    (
+        "together.toml",
+        include_str!("../../../providers/together.toml"),
+    ),
+    ("xai.toml", include_str!("../../../providers/xai.toml")),
+    ("zai.toml", include_str!("../../../providers/zai.toml")),
 ];
 
 fn invalid(file: &str, message: impl Into<String>) -> RegistryError {

@@ -229,7 +229,8 @@ impl Ctx {
             input_tokens: usage.input_tokens + usage.cache_read_tokens,
             ..usage
         };
-        let cost = st.registry.cost(&a.provider, &a.model, &cost_usage);
+        let registry = st.registry();
+        let cost = registry.cost(&a.provider, &a.model, &cost_usage);
         let latency = self.started.elapsed().as_millis() as u64;
         let now = Instant::now();
         match &error {
@@ -251,8 +252,7 @@ impl Ctx {
             ),
         }
         st.router.record_spend(a, cost, &util::today());
-        let input_price = st
-            .registry
+        let input_price = registry
             .get(&a.provider)
             .and_then(|p| p.model(&a.model))
             .map(|m| m.input_per_mtok)
@@ -459,9 +459,10 @@ async fn run_attempts(
     let fmt = ctx.fmt;
     let mut failures: Vec<Failure> = Vec::new();
 
+    let registry = st.registry();
     for (i, a) in attempts.iter().enumerate() {
         let n = i + 1;
-        let Some(provider) = st.registry.get(&a.provider) else {
+        let Some(provider) = registry.get(&a.provider) else {
             continue;
         };
         let Some(account) = st.account(&a.account_id) else {
@@ -1130,7 +1131,8 @@ pub async fn list_models(State(st): State<Arc<AppState>>) -> Response {
         })
         .collect();
     let accounts = st.accounts();
-    for p in st.registry.providers() {
+    let registry = st.registry();
+    for p in registry.providers() {
         if !accounts.iter().any(|a| a.enabled && a.provider == p.id) {
             continue;
         }

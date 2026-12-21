@@ -1,12 +1,16 @@
 //! Local persistence: config file (TOML), SQLite usage ledger, secret storage.
 //!
 //! CONTRACT: [`Paths`], [`Config`], [`Account`], [`RequestLog`], [`Stats`],
-//! [`DailyPoint`], [`ProviderStat`], [`Store`], [`SecretStore`].
+//! [`DailyPoint`], [`ProviderStat`], [`Store`], [`SecretStore`], and the
+//! analytics types in [`analytics`] ([`Insights`], [`SeriesPoint`],
+//! [`BreakdownRow`], [`RouteStat`], [`Dimension`]).
 #![forbid(unsafe_code)]
 
+pub mod analytics;
 mod fsutil;
 mod secrets;
 mod store;
+pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 #[cfg(test)]
 mod tests;
@@ -293,16 +297,34 @@ pub struct DailyPoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct Stats {
     pub requests: u64,
     pub errors: u64,
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cost_usd: f64,
+    /// Tokens removed by Squeeze before the request went upstream.
     pub saved_tokens: u64,
     pub saved_usd: f64,
     pub avg_latency_ms: f64,
     pub by_provider: Vec<ProviderStat>,
+    /// Prompt-cache reads reported by upstreams.
+    pub cache_read_tokens: u64,
+    /// Prompt-cache writes reported by upstreams.
+    pub cache_write_tokens: u64,
+    /// `cache_read_tokens + cache_write_tokens`.
+    pub cached_tokens: u64,
+    /// Median latency of successful requests (ms; 0 when none).
+    pub p50_latency_ms: u64,
+    /// 95th percentile latency of successful requests (ms; 0 when none).
+    pub p95_latency_ms: u64,
+    /// `errors / requests` (0..1).
+    pub error_rate: f64,
+    /// Requests that needed more than one upstream attempt.
+    pub fallbacks: u64,
+    /// `fallbacks / requests` (0..1).
+    pub fallback_rate: f64,
 }
 
 /// SQLite-backed store. Cheap to clone (shared connection behind a mutex).

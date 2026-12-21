@@ -22,7 +22,8 @@ pub enum HubEvent {
 pub struct AppState {
     pub paths: Paths,
     pub config: RwLock<Config>,
-    pub registry: Arc<Registry>,
+    /// Swappable provider catalog; read it with [`AppState::registry`].
+    registry: RwLock<Arc<Registry>>,
     pub router: Arc<Router>,
     pub store: Store,
     pub secrets: SecretStore,
@@ -37,6 +38,8 @@ pub struct AppState {
     /// Secret cache: account id → secret (None = no secret stored).
     secret_cache: RwLock<HashMap<String, Option<String>>>,
     shutdown_tx: watch::Sender<bool>,
+    /// Serialises custom provider file writes/deletes.
+    pub(crate) provider_files: parking_lot::Mutex<()>,
 }
 
 impl AppState {
@@ -69,7 +72,7 @@ impl AppState {
         Ok(Self {
             paths,
             config: RwLock::new(config),
-            registry,
+            registry: RwLock::new(registry),
             router,
             store,
             secrets,
@@ -81,7 +84,26 @@ impl AppState {
             accounts: RwLock::new(HashMap::new()),
             secret_cache: RwLock::new(HashMap::new()),
             shutdown_tx,
+            provider_files: parking_lot::Mutex::new(()),
         })
+    }
+
+    /// Current provider catalog (cheap `Arc` clone; hold it for the whole operation).
+    pub fn registry(&self) -> Arc<Registry> {
+        self.registry.read().clone()
+    }
+
+    /// Make `registry` live for the admin API, the proxy and the router.
+    pub fn set_registry(&self, registry: Arc<Registry>) {
+        self.router.set_registry(registry.clone());
+        *self.registry.write() = registry;
+    }
+
+    /// Re-read built-in + user provider files and make them live.
+    pub fn reload_registry(&self) -> Result<(), hub_registry::RegistryError> {
+        let reg = Registry::with_overrides(&self.paths.providers_dir)?;
+        self.set_registry(Arc::new(reg));
+        Ok(())
     }
 
     /// Pick the HTTP client for `url` (loopback targets bypass proxies).

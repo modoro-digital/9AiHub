@@ -7,10 +7,12 @@
 
 mod admin;
 mod auth;
+mod custom;
 mod events;
 mod proxy;
 mod state;
 mod upstream;
+mod usage;
 mod util;
 
 use std::net::{IpAddr, SocketAddr};
@@ -19,7 +21,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::http::{header, HeaderName, HeaderValue, Method};
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router as AxumRouter;
 use hub_registry::Registry;
 use hub_router::Router;
@@ -391,11 +393,15 @@ fn cors_layer() -> CorsLayer {
 pub fn build_app(state: Arc<AppState>) -> AxumRouter {
     let api = AxumRouter::new()
         .route("/api/status", get(admin::status))
-        .route("/api/stats", get(admin::stats))
+        .route("/api/stats", get(usage::stats))
+        .route("/api/usage/breakdown", get(usage::breakdown))
+        .route("/api/topology", get(usage::topology_view))
         .route("/api/requests", get(admin::requests))
         .route("/api/events", get(events::events))
         .route("/api/providers", get(admin::providers))
         .route("/api/providers/{id}/accounts", post(admin::add_account))
+        .route("/api/custom-providers", post(custom::create))
+        .route("/api/custom-providers/{id}", delete(custom::delete))
         .route(
             "/api/accounts/{id}",
             patch(admin::patch_account).delete(admin::delete_account),
@@ -410,7 +416,9 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             get(admin::get_settings).put(admin::put_settings),
         )
         .route("/api/clients", get(admin::clients))
+        .route("/api/clients/{id}", get(admin::client_details))
         .route("/api/clients/{id}/connect", post(admin::connect_client))
+        .route("/api/clients/{id}/preview", post(admin::preview_client))
         .route(
             "/api/clients/{id}/disconnect",
             post(admin::disconnect_client),

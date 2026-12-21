@@ -1,0 +1,63 @@
+# verified: 2026-12-21 https://docs.z.ai/guides/overview/pricing
+# verified: 2026-12-21 https://docs.z.ai/guides/llm/glm-5.4
+# verified: 2026-12-21 https://docs.z.ai/guides/llm/glm-5.3
+# verified: 2026-12-21 https://docs.z.ai/guides/vlm/glm-5.3-flash
+# verified: 2026-12-21 https://docs.z.ai/scenario-example
+# verified: 2026-12-21 https://docs.z.ai/devpack/tool/others
+# verified: 2026-12-21 https://docs.z.ai/api-reference/introduction
+# Prices in USD per 1M tokens (pay-as-you-go); cached-input storage is free for a limited time.
+# Uses Z.ai's Anthropic-compatible endpoint (the one Z.ai documents for Claude Code). Its
+# OpenAI-compatible endpoint lives at /api/paas/v4, which the openai-chat wire cannot address.
+# The docs present this endpoint for the GLM Coding Plan; billing against a pay-as-you-go
+# balance is not stated explicitly.
+id = "zai"
+name = "Z.ai (GLM)"
+wire = "anthropic-messages"
+base_url = "https://api.z.ai/api/anthropic"
+auth = { kind = "bearer" }
+docs = "https://docs.z.ai"
+key_url = "https://z.ai/manage-apikey/apikey-list"
+tier = "cheap"
+
+[headers]
+anthropic-version = "2023-06-01"
+
+[[models]]
+id = "glm-5.4"
+name = "GLM-5.4"
+context = 1000000
+max_output = 128000
+input_per_mtok = 1.40
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.26
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "glm-5.3"
+name = "GLM-5.3"
+context = 1000000
+max_output = 128000
+input_per_mtok = 1.40
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.26
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "glm-5.3-flashx"
+name = "GLM-5.3-FlashX"
+context = 1000000
+max_output = 128000
+input_per_mtok = 0.37
+output_per_mtok = 1.25
+cache_read_per_mtok = 0.075
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "glm-5.3-flash"
+name = "GLM-5.3-Flash"
+context = 1000000
+max_output = 128000
+input_per_mtok = 0.15
+output_per_mtok = 0.50
+cache_read_per_mtok = 0.03
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

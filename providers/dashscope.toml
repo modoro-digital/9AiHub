@@ -1,0 +1,47 @@
+# verified: 2026-12-21 https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope
+# verified: 2026-12-21 https://www.alibabacloud.com/help/en/model-studio/model-pricing
+# verified: 2026-12-21 https://www.alibabacloud.com/help/en/model-studio/text-generation-model
+# verified: 2026-12-21 https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash
+# Alibaba Cloud Model Studio, International (Singapore) region. Prices in USD per 1M tokens.
+# Keys are region-bound: create the key in the Singapore region. The newer per-workspace host
+# (https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode) can be set as a
+# per-account base URL override.
+# qwen3.7-plus is tiered: the <=256K-token rate is listed (>256K: $1.20 / $4.80); the docs mark
+# the <=256K rate with a limited-time 20% discount. qwen4-max max_output is the non-thinking limit.
+id = "dashscope"
+name = "Alibaba Cloud Model Studio (Qwen)"
+wire = "openai-chat"
+base_url = "https://dashscope-intl.aliyuncs.com/compatible-mode"
+auth = { kind = "bearer" }
+docs = "https://www.alibabacloud.com/help/en/model-studio"
+key_url = "https://modelstudio.console.alibabacloud.com/model/settings/api-key"
+tier = "cheap"
+
+[[models]]
+id = "qwen4-max"
+name = "Qwen4 Max"
+context = 1000000
+max_output = 131072
+input_per_mtok = 1.50
+output_per_mtok = 4.50
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "qwen3.7-plus"
+name = "Qwen3.7 Plus"
+context = 1000000
+max_output = 128000
+input_per_mtok = 0.40
+output_per_mtok = 1.60
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "qwen3.8-flash"
+name = "Qwen3.8 Flash"
+context = 1000000
+max_output = 131072
+input_per_mtok = 0.15
+output_per_mtok = 0.47
+cache_read_per_mtok = 0.016
+cache_write_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

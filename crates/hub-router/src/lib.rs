@@ -8,7 +8,7 @@
 #![forbid(unsafe_code)]
 
 use hub_registry::{Capability, Registry};
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -433,14 +433,15 @@ fn truncate_chars(s: &str, max: usize) -> String {
 
 /// Thread-safe router. Wrap in `Arc` and share.
 pub struct Router {
-    registry: Arc<Registry>,
+    /// Swappable so provider files can be added at runtime ([`Router::set_registry`]).
+    registry: RwLock<Arc<Registry>>,
     state: Mutex<State>,
 }
 
 impl Router {
     pub fn new(registry: Arc<Registry>, config: RouterConfig) -> Self {
         Self {
-            registry,
+            registry: RwLock::new(registry),
             state: Mutex::new(State {
                 config,
                 accounts: Vec::new(),
@@ -450,8 +451,14 @@ impl Router {
             }),
         }
     }
-    pub fn registry(&self) -> &Arc<Registry> {
-        &self.registry
+    /// Current registry snapshot.
+    pub fn registry(&self) -> Arc<Registry> {
+        self.registry.read().clone()
+    }
+    /// Replace the provider catalog (e.g. after a custom provider file was added).
+    /// Plans already in progress keep the snapshot they started with.
+    pub fn set_registry(&self, registry: Arc<Registry>) {
+        *self.registry.write() = registry;
     }
     pub fn config(&self) -> RouterConfig {
         self.state.lock().config.clone()
@@ -471,7 +478,8 @@ impl Router {
     /// the model is neither listed nor allowed by an open catalog.
     fn resolve_provider_model(&self, s: &str) -> Option<(String, String)> {
         let (prov, model) = s.split_once('/')?;
-        let p = self.registry.get(prov)?;
+        let registry = self.registry();
+        let p = registry.get(prov)?;
         if model.is_empty() {
             return None;
         }
@@ -498,7 +506,8 @@ impl Router {
         if let Some(t) = self.resolve_provider_model(name) {
             return Ok(Some(Resolved::Direct(vec![t])));
         }
-        let found = self.registry.find_model(name);
+        let registry = self.registry();
+        let found = registry.find_model(name);
         if !found.is_empty() {
             return Ok(Some(Resolved::Direct(
                 found
@@ -624,6 +633,7 @@ impl Router {
         now: Instant,
         cooling: &mut Vec<CoolingCandidate>,
     ) -> Result<Vec<Attempt>, RouteError> {
+        let registry = self.registry();
         let mut attempts: Vec<Attempt> = Vec::new();
         let mut skipped_since_last: Vec<String> = Vec::new();
         let mut all_skips: Vec<String> = Vec::new();
@@ -662,7 +672,7 @@ impl Router {
             }
             for (idx, (prov_id, model_id)) in g.targets.iter().enumerate() {
                 let target = format!("{prov_id}/{model_id}");
-                let Some(provider) = self.registry.get(prov_id) else {
+                let Some(provider) = registry.get(prov_id) else {
                     skip(
                         format!("{target}: unknown provider"),
                         &mut skipped_since_last,
@@ -1799,5 +1809,20 @@ mod tests {
             .plan(&req("anthropic/claude-opus-5.5"), now)
             .expect("plan");
         assert_eq!(ids(&p), vec!["or:openrouter/anthropic/claude-opus-5.5"]);
+    }
+
+    #[test]
+    fn set_registry_swaps_catalog() {
+        let r = router();
+        let now = Instant::now();
+        r.set_accounts(vec![acct("n1", "newp", "New")]);
+        // Unknown provider: falls back to the default profile (which has no accounts now).
+        assert!(r.plan(&req("newp/new-model"), now).is_err());
+        let mut reg = (*r.registry()).clone();
+        reg.insert(provider("newp", false, vec![model("new-model", 1000, ALL)]));
+        r.set_registry(Arc::new(reg));
+        assert!(r.registry().get("newp").is_some());
+        let p = r.plan(&req("newp/new-model"), now).expect("plan");
+        assert_eq!(ids(&p), vec!["n1:newp/new-model"]);
     }
 }

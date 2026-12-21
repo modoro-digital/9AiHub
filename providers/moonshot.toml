@@ -1,0 +1,46 @@
+# verified: 2026-12-21 https://platform.kimi.ai/docs/api/overview
+# verified: 2026-12-21 https://platform.kimi.ai/docs/api/messages
+# verified: 2026-12-21 https://platform.kimi.ai/docs/pricing/chat
+# verified: 2026-12-21 https://www.kimi.ai/resources/kimi-k3-1-pro-pricing
+# verified: 2026-12-21 https://kimi.com/resources/kimi-k3-pricing
+# Prices in USD per 1M tokens. input = cache miss, cache_read = cache hit. K3 cache writes are
+# billed separately by TTL; the rate is not published on the pages above, so the default is used.
+# K2-series models retire at the end of December 2026 and are not listed. Uses Moonshot's
+# Anthropic-compatible endpoint; the OpenAI-compatible one is https://api.moonshot.ai/v1.
+id = "moonshot"
+name = "Moonshot AI (Kimi)"
+wire = "anthropic-messages"
+base_url = "https://api.moonshot.ai/anthropic"
+auth = { kind = "bearer" }
+docs = "https://platform.kimi.ai/docs"
+tier = "cheap"
+
+[headers]
+anthropic-version = "2023-06-01"
+
+[[models]]
+id = "kimi-k3.1-pro"
+name = "Kimi K3.1 Pro"
+context = 1048576
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "kimi-k3.1-pro-highspeed"
+name = "Kimi K3.1 Pro Highspeed"
+context = 1048576
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "kimi-k3"
+name = "Kimi K3"
+context = 1048576
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+cache_read_per_mtok = 0.30
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

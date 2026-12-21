@@ -63,8 +63,10 @@ echo "$DEEPSEEK_API_KEY"   | 9aihub add-key deepseek
 - `--base-url` overrides the provider's URL for this account (for example a remote Ollama).
 - Keys are stored in your OS keychain. Set `NINEAIHUB_SECRETS=file` to use a `0600` file instead.
 
-Provider ids: `anthropic`, `openai`, `gemini`, `openrouter`, `deepseek`, `ollama`. List them with
-`9aihub providers`.
+Built-in provider ids: `anthropic`, `openai`, `gemini`, `openrouter`, `deepseek`, `ollama`, `zai`,
+`minimax`, `moonshot`, `dashscope`, `xai`, `mistral`, `groq`, `cerebras`, `cohere`, `together`,
+`fireworks`, `nvidia`, `nebius`, `siliconflow`, `hyperbolic`, `chutes`. List them with
+`9aihub providers`; the full table is in the [README](../README.md#supported-providers).
 
 **Ollama** needs no API key, but the router only uses providers that have an enabled account, so
 register it too: `9aihub add-key ollama` (no key is asked for). Add `--base-url` if Ollama isn't

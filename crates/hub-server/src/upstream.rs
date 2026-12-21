@@ -118,9 +118,9 @@ pub fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
         }
         return None;
     }
-    let when = chrono::DateTime::parse_from_rfc2822(v).ok()?;
-    let delta = when.with_timezone(&chrono::Utc) - chrono::Utc::now();
-    delta.to_std().ok()
+    let when = jiff::fmt::rfc2822::parse(v).ok()?.timestamp();
+    let ms = when.as_millisecond() - jiff::Timestamp::now().as_millisecond();
+    u64::try_from(ms).ok().map(Duration::from_millis)
 }
 
 /// Read at most `cap` bytes of a response body.

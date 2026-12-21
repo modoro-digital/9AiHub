@@ -409,25 +409,46 @@ fn detection_by_dirs_and_path() {
     )
     .unwrap();
     let bin = d.path().join("bin");
-    write(&bin.join("codex"), "#!/bin/sh\n");
-    write(&bin.join("opencode"), "#!/bin/sh\n");
+    for b in [
+        "codex", "opencode", "qwen", "droid", "kilo", "zed", "crush", "goose", "aider",
+    ] {
+        write(&bin.join(b), "#!/bin/sh\n");
+    }
+    fs::create_dir_all(
+        d.path()
+            .join(".vscode/extensions/rooveterinaryinc.roo-cline-3.30.0"),
+    )
+    .unwrap();
+    fs::create_dir_all(d.path().join(".continue")).unwrap();
     let env = env.with_path_dirs(vec![bin]);
     for c in clients(&env, &hub()) {
         assert!(c.detected, "{} not detected", c.id);
         assert!(!c.connected);
+        assert!(!c.description.is_empty(), "{}", c.id);
+        assert!(c.docs_url.starts_with("https://"), "{}", c.id);
     }
     let modes: Vec<_> = clients(&env, &hub())
         .into_iter()
-        .map(|c| (c.id, c.mode))
+        .map(|c| (c.id, c.mode, c.mappable))
         .collect();
+    let s = |id: &str, m: &str, map: bool| (id.to_string(), m.to_string(), map);
     assert_eq!(
         modes,
         vec![
-            ("claude-code".to_string(), "auto".to_string()),
-            ("codex".into(), "manual".into()),
-            ("opencode".into(), "auto".into()),
-            ("cline".into(), "manual".into()),
-            ("cursor".into(), "manual".into()),
+            s("claude-code", "auto", true),
+            s("codex", "manual", false),
+            s("opencode", "auto", true),
+            s("qwen-code", "auto", true),
+            s("droid", "auto", true),
+            s("cline", "manual", false),
+            s("kilo-code", "manual", false),
+            s("roo-code", "manual", false),
+            s("continue", "manual", false),
+            s("zed", "manual", false),
+            s("crush", "manual", false),
+            s("goose", "manual", false),
+            s("aider", "manual", false),
+            s("cursor", "manual", false),
         ]
     );
 }
@@ -450,11 +471,26 @@ fn connected_requires_hub_url() {
 #[test]
 fn manual_clients_return_instructions() {
     let (_d, env) = setup();
-    for id in ["cline", "cursor"] {
+    for id in [
+        "cline",
+        "cursor",
+        "kilo-code",
+        "roo-code",
+        "continue",
+        "zed",
+        "crush",
+        "goose",
+        "aider",
+    ] {
         match connect(&env, id, &hub()) {
             Err(ConnectError::Manual(_, instr)) => {
-                assert!(instr.contains("http://127.0.0.1:31391/v1"), "{id}: {instr}");
-                if id == "cline" {
+                let url = if id == "goose" {
+                    "OPENAI_HOST: http://127.0.0.1:31391"
+                } else {
+                    "http://127.0.0.1:31391/v1"
+                };
+                assert!(instr.contains(url), "{id}: {instr}");
+                if id != "cursor" {
                     assert!(instr.contains("sk-hub-test123"), "{id}: {instr}");
                     assert!(instr.contains("hub/balanced"), "{id}: {instr}");
                 }
@@ -466,8 +502,11 @@ fn manual_clients_return_instructions() {
             Err(ConnectError::Manual(..))
         ));
         let i = info_for(&env, id);
-        assert_eq!(i.instructions.contains("sk-hub-test123"), id == "cline");
-        assert_eq!(i.config_path, None);
+        assert_eq!(i.instructions.contains("sk-hub-test123"), id != "cursor");
+        assert!(
+            i.instructions.contains("(Docs: https://") || id == "cursor",
+            "{id}"
+        );
     }
     assert!(info_for(&env, "cline")
         .instructions
@@ -511,4 +550,304 @@ fn hub_root_normalization() {
         hub_root("http://127.0.0.1:31391/v1/"),
         "http://127.0.0.1:31391"
     );
+}
+
+// ------------------------------------------------------ model mapping ----
+
+fn opts(pairs: &[(&str, &str)]) -> ConnectOptions {
+    ConnectOptions {
+        model_overrides: pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    }
+}
+
+#[test]
+fn claude_model_mapping_roundtrip_and_partial_reconnect() {
+    let (_d, env) = setup();
+    let f = claude_settings(&env);
+    let original = r#"{
+  "env": {
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-6",
+    "KEEP": "1"
+  }
+}
+"#;
+    write(&f, original);
+    let o = opts(&[
+        ("opus", "hub/best"),
+        ("haiku", "zai/glm-5.4"),
+        ("sonnet", " "),
+    ]);
+    let r = crate::connect_with(&env, "claude-code", &hub(), &o).unwrap();
+    assert!(r.message.contains("opus → hub/best"), "{}", r.message);
+    let v = read_json(&f);
+    assert_eq!(v["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "hub/best");
+    assert_eq!(v["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "zai/glm-5.4");
+    assert!(v["env"].get("ANTHROPIC_DEFAULT_SONNET_MODEL").is_none());
+    assert!(v["env"].get("ANTHROPIC_MODEL").is_none());
+
+    let d = crate::client_details(&env, "claude-code", &hub()).unwrap();
+    assert!(d.info.connected && d.info.mappable);
+    assert_eq!(d.protocol, "anthropic");
+    assert_eq!(d.endpoint, "http://127.0.0.1:31391");
+    let keys: Vec<_> = d.slots.iter().map(|s| s.key.as_str()).collect();
+    assert_eq!(keys, vec!["opus", "sonnet", "haiku", "subagent", "model"]);
+    let opus = &d.slots[0];
+    assert_eq!(opus.value.as_deref(), Some("hub/best"));
+    assert!(opus.managed);
+    assert_eq!(opus.setting, "env.ANTHROPIC_DEFAULT_OPUS_MODEL");
+    assert!(!d.slots[1].managed && d.slots[1].value.is_none());
+    assert_eq!(
+        d.model_overrides,
+        [("haiku", "zai/glm-5.4"), ("opus", "hub/best")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    );
+    assert!(d
+        .info
+        .instructions
+        .contains("ANTHROPIC_DEFAULT_HAIKU_MODEL"));
+
+    // Re-connect with only opus remapped: haiku is undone, opus's recorded
+    // previous value stays the user's original.
+    crate::connect_with(&env, "claude-code", &hub(), &opts(&[("opus", "hub/fast")])).unwrap();
+    let v = read_json(&f);
+    assert_eq!(v["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "hub/fast");
+    assert!(v["env"].get("ANTHROPIC_DEFAULT_HAIKU_MODEL").is_none());
+
+    // Plain connect drops every override.
+    connect(&env, "claude-code", &hub()).unwrap();
+    assert_eq!(
+        read_json(&f)["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"],
+        "claude-opus-4-6"
+    );
+    crate::connect_with(
+        &env,
+        "claude-code",
+        &hub(),
+        &opts(&[("opus", "hub/best"), ("subagent", "hub/fast")]),
+    )
+    .unwrap();
+    disconnect(&env, "claude-code").unwrap();
+    assert_eq!(fs::read_to_string(&f).unwrap(), original);
+    assert!(!fsutil::state_path(&f).exists());
+}
+
+#[test]
+fn invalid_overrides_are_rejected_untouched() {
+    let (_d, env) = setup();
+    let f = claude_settings(&env);
+    write(&f, "{}");
+    for o in [
+        opts(&[("gpt", "hub/best")]),
+        opts(&[("opus", "hub best")]),
+        opts(&[("opus", "a\"b")]),
+    ] {
+        assert!(matches!(
+            crate::connect_with(&env, "claude-code", &hub(), &o),
+            Err(ConnectError::Invalid(_))
+        ));
+    }
+    assert_eq!(fs::read_to_string(&f).unwrap(), "{}");
+    assert!(!fsutil::state_path(&f).exists());
+    assert!(matches!(
+        crate::connect_with(&env, "cline", &hub(), &opts(&[("model", "hub/best")])),
+        Err(ConnectError::Invalid(_))
+    ));
+    assert!(matches!(
+        crate::client_details(&env, "vim", &hub()),
+        Err(ConnectError::UnknownClient(_))
+    ));
+}
+
+#[test]
+fn opencode_main_and_small_model() {
+    let (_d, env) = setup();
+    let f = opencode_dir(&env).join("opencode.json");
+    let o = opts(&[("model", "hub/best"), ("small_model", "hub/fast")]);
+    crate::connect_with(&env, "opencode", &hub(), &o).unwrap();
+    let v = read_json(&f);
+    assert_eq!(v["model"], "9aihub/hub/best");
+    assert_eq!(v["small_model"], "9aihub/hub/fast");
+    let models = &v["provider"]["9aihub"]["models"];
+    assert!(models.get("hub/best").is_some() && models.get("hub/fast").is_some());
+    let d = crate::client_details(&env, "opencode", &hub()).unwrap();
+    assert_eq!(d.slots[0].value.as_deref(), Some("hub/best"));
+    assert_eq!(d.slots[0].default.as_deref(), Some("hub/balanced"));
+    assert_eq!(d.slots[1].value.as_deref(), Some("hub/fast"));
+    // dropping small_model removes it
+    crate::connect_with(&env, "opencode", &hub(), &opts(&[("model", "hub/best")])).unwrap();
+    assert!(read_json(&f).get("small_model").is_none());
+    disconnect(&env, "opencode").unwrap();
+    assert_eq!(read_json(&f), serde_json::json!({}));
+}
+
+#[test]
+fn qwen_roundtrip_keeps_user_providers() {
+    let (_d, env) = setup();
+    let f = env.home.join(".qwen/settings.json");
+    let original = r#"{
+  "security": {
+    "auth": {
+      "selectedType": "qwen-oauth"
+    }
+  },
+  "modelProviders": {
+    "openai": [
+      {
+        "id": "gpt-4o",
+        "envKey": "OPENAI_API_KEY",
+        "baseUrl": "https://api.openai.com/v1"
+      }
+    ]
+  },
+  "model": {
+    "name": "qwen3-coder-plus"
+  }
+}
+"#;
+    write(&f, original);
+    assert!(!info_for(&env, "qwen-code").connected);
+    crate::connect_with(&env, "qwen-code", &hub(), &opts(&[("model", "hub/best")])).unwrap();
+    let v = read_json(&f);
+    assert_eq!(v["security"]["auth"]["selectedType"], "openai");
+    assert_eq!(v["model"]["name"], "hub/best");
+    assert_eq!(v["env"][QWEN_KEY_VAR], "sk-hub-test123");
+    let arr = v["modelProviders"]["openai"].as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["id"], "gpt-4o");
+    assert_eq!(arr[1]["id"], "hub/best");
+    assert_eq!(arr[1]["baseUrl"], "http://127.0.0.1:31391/v1");
+    assert_eq!(arr[1]["envKey"], QWEN_KEY_VAR);
+    assert!(info_for(&env, "qwen-code").connected);
+
+    // switching model replaces our entry instead of piling up entries
+    crate::connect_with(&env, "qwen-code", &hub(), &opts(&[("model", "hub/fast")])).unwrap();
+    let v = read_json(&f);
+    let ids: Vec<_> = v["modelProviders"]["openai"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids, vec!["gpt-4o", "hub/fast"]);
+
+    disconnect(&env, "qwen-code").unwrap();
+    assert_eq!(fs::read_to_string(&f).unwrap(), original);
+}
+
+#[test]
+fn qwen_new_file_creates_array() {
+    let (_d, env) = setup();
+    let f = env.home.join(".qwen/settings.json");
+    connect(&env, "qwen-code", &hub()).unwrap();
+    let v = read_json(&f);
+    assert_eq!(v["modelProviders"]["openai"][0]["id"], "hub/balanced");
+    assert!(info_for(&env, "qwen-code").connected);
+    disconnect(&env, "qwen-code").unwrap();
+    assert_eq!(read_json(&f), serde_json::json!({}));
+}
+
+#[test]
+fn droid_custom_models_roundtrip() {
+    let (_d, env) = setup();
+    let f = env.home.join(".factory/settings.json");
+    let original = r#"{
+  "customModels": [
+    {
+      "model": "llama3",
+      "displayName": "Local",
+      "baseUrl": "http://localhost:11434/v1",
+      "provider": "generic-chat-completion-api"
+    }
+  ],
+  "autonomyLevel": "medium"
+}
+"#;
+    write(&f, original);
+    crate::connect_with(&env, "droid", &hub(), &opts(&[("fast", "hub/fast")])).unwrap();
+    let v = read_json(&f);
+    let arr = v["customModels"].as_array().unwrap();
+    assert_eq!(arr.len(), 3);
+    assert_eq!(arr[0]["displayName"], "Local");
+    assert_eq!(arr[1]["id"], "9aihub-primary");
+    assert_eq!(arr[1]["model"], "hub/balanced");
+    assert_eq!(arr[1]["provider"], "anthropic");
+    assert_eq!(arr[1]["baseUrl"], "http://127.0.0.1:31391");
+    assert_eq!(arr[1]["apiKey"], "sk-hub-test123");
+    assert_eq!(arr[2]["model"], "hub/fast");
+    assert!(info_for(&env, "droid").connected);
+    let d = crate::client_details(&env, "droid", &hub()).unwrap();
+    assert_eq!(d.slots[1].value.as_deref(), Some("hub/fast"));
+    assert!(d.slots[1].managed);
+    assert!(d.slots[2].value.is_none() && !d.slots[2].managed);
+
+    connect(&env, "droid", &hub()).unwrap();
+    assert_eq!(read_json(&f)["customModels"].as_array().unwrap().len(), 2);
+    disconnect(&env, "droid").unwrap();
+    assert_eq!(fs::read_to_string(&f).unwrap(), original);
+    assert!(!info_for(&env, "droid").connected);
+}
+
+#[test]
+fn droid_rejects_non_array_custom_models_untouched() {
+    let (_d, env) = setup();
+    let f = env.home.join(".factory/settings.json");
+    write(&f, "{\"customModels\": {}}");
+    assert!(matches!(
+        connect(&env, "droid", &hub()),
+        Err(ConnectError::Parse { .. })
+    ));
+    assert_eq!(fs::read_to_string(&f).unwrap(), "{\"customModels\": {}}");
+}
+
+#[test]
+fn manual_clients_report_connected_from_their_config() {
+    let (_d, env) = setup();
+    assert!(!info_for(&env, "continue").connected);
+    write(
+        &env.home.join(".continue/config.yaml"),
+        "models:\n  - apiBase: http://localhost:31391/v1\n",
+    );
+    let i = info_for(&env, "continue");
+    assert!(i.connected && i.detected);
+    assert!(i.config_path.unwrap().ends_with("config.yaml"));
+    write(
+        &env.home.join(".aider.conf.yml"),
+        "openai-api-base: https://other:31391/v1\n",
+    );
+    assert!(!info_for(&env, "aider").connected);
+    write(
+        &env.home.join(".config/zed/settings.json"),
+        "{ // zed allows comments\n \"api_url\": \"http://127.0.0.1:31391/v1\" }",
+    );
+    assert!(info_for(&env, "zed").connected);
+}
+
+#[test]
+fn preview_reflects_overrides() {
+    let i = crate::preview_instructions(
+        "claude-code",
+        &hub(),
+        &opts(&[("sonnet", "hub/balanced"), ("haiku", "hub/fast")]),
+    )
+    .unwrap();
+    assert!(
+        i.contains("\"ANTHROPIC_DEFAULT_HAIKU_MODEL\": \"hub/fast\""),
+        "{i}"
+    );
+    assert!(
+        i.contains("\"ANTHROPIC_AUTH_TOKEN\": \"sk-hub-test123\""),
+        "{i}"
+    );
+    let q = crate::preview_instructions("qwen-code", &hub(), &ConnectOptions::default()).unwrap();
+    assert!(q.contains("\"modelProviders\""), "{q}");
+    assert!(q.contains("\"id\": \"hub/balanced\""), "{q}");
+    assert!(matches!(
+        crate::preview_instructions("claude-code", &hub(), &opts(&[("x", "y")])),
+        Err(ConnectError::Invalid(_))
+    ));
 }

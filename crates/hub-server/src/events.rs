@@ -1,4 +1,5 @@
-//! `GET /api/events`: SSE stream of request logs and periodic account health.
+//! `GET /api/events`: SSE stream of request logs (`request` + `flow`) and
+//! periodic account health.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -21,13 +22,22 @@ fn health_event(st: &AppState) -> Option<Event> {
 }
 
 pub async fn events(State(st): State<Arc<AppState>>) -> Response {
-    let requests = BroadcastStream::new(st.events.subscribe()).filter_map(|r| async move {
-        match r {
-            Ok(HubEvent::Request(log)) => Event::default().event("request").json_data(&*log).ok(),
-            // Lagged: the UI refetches on its own; just skip.
-            Err(_) => None,
-        }
-    });
+    let requests = BroadcastStream::new(st.events.subscribe())
+        .filter_map(|r| async move {
+            match r {
+                Ok(HubEvent::Request(log)) => {
+                    let req = Event::default().event("request").json_data(&*log).ok();
+                    let flow = Event::default()
+                        .event("flow")
+                        .json_data(crate::usage::flow_of(&log))
+                        .ok();
+                    Some(stream::iter(req.into_iter().chain(flow)))
+                }
+                // Lagged: the UI refetches on its own; just skip.
+                Err(_) => None,
+            }
+        })
+        .flatten();
     let st_h = st.clone();
     let mut interval = tokio::time::interval(HEALTH_EVERY);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

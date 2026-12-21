@@ -79,6 +79,11 @@ pub trait ConfigDoc {
     fn snapshot(&self, path: &[String]) -> Option<Snapshot>;
     /// Create an empty container at `path` (parent must exist).
     fn create_container(&mut self, path: &[String]) -> Result<()>;
+    /// Create the container at `path` that will hold key `child`. JSON makes
+    /// an array when `child` is an element selector (`[field=value]`).
+    fn create_container_for(&mut self, path: &[String], _child: &str) -> Result<()> {
+        self.create_container(path)
+    }
     fn set(&mut self, path: &[String], value: &serde_json::Value) -> Result<()>;
     fn restore(&mut self, path: &[String], snap: &Snapshot) -> Result<()>;
     fn remove(&mut self, path: &[String]);
@@ -105,7 +110,7 @@ pub fn apply(
         for i in 1..s.path.len() {
             let parent = &s.path[..i];
             if !doc.exists(parent) {
-                doc.create_container(parent)?;
+                doc.create_container_for(parent, &s.path[i])?;
                 if !state.created.iter().any(|c| c.as_slice() == parent) {
                     state.created.push(parent.to_vec());
                 }
@@ -124,21 +129,41 @@ pub fn apply(
     Ok(())
 }
 
+/// Undo one recorded change: restore the previous value or remove the key.
+pub fn revert_entry(doc: &mut dyn ConfigDoc, e: &Prev) -> Result<()> {
+    match &e.previous {
+        Some(snap) => {
+            // Parents may have been removed by the user meanwhile.
+            for i in 1..e.path.len() {
+                if !doc.exists(&e.path[..i]) {
+                    doc.create_container_for(&e.path[..i], &e.path[i])?;
+                }
+            }
+            doc.restore(&e.path, snap)
+        }
+        None => {
+            doc.remove(&e.path);
+            Ok(())
+        }
+    }
+}
+
+/// Undo recorded changes that `settings` no longer asks for (e.g. a model
+/// override the user cleared) and forget them, so a re-connect with fewer
+/// overrides leaves exactly what a fresh connect would.
+pub fn prune_stale(doc: &mut dyn ConfigDoc, settings: &[Setting], state: &mut State) -> Result<()> {
+    let wanted = |p: &KeyPath| settings.iter().any(|s| &s.path == p);
+    for e in state.entries.iter().rev().filter(|e| !wanted(&e.path)) {
+        revert_entry(doc, e)?;
+    }
+    state.entries.retain(|e| wanted(&e.path));
+    Ok(())
+}
+
 /// Undo exactly what `state` records; unrelated keys are left alone.
 pub fn revert(doc: &mut dyn ConfigDoc, state: &State) -> Result<()> {
     for e in state.entries.iter().rev() {
-        match &e.previous {
-            Some(snap) => {
-                // Parents may have been removed by the user meanwhile.
-                for i in 1..e.path.len() {
-                    if !doc.exists(&e.path[..i]) {
-                        doc.create_container(&e.path[..i])?;
-                    }
-                }
-                doc.restore(&e.path, snap)?;
-            }
-            None => doc.remove(&e.path),
-        }
+        revert_entry(doc, e)?;
     }
     let mut created = state.created.clone();
     created.sort_by_key(|c| std::cmp::Reverse(c.len()));
@@ -190,6 +215,10 @@ impl JsonDoc {
         let p = self
             .at_mut(parent)
             .ok_or_else(|| shape_err("<json>", parent))?;
+        // An element selector needs an array; never write it as an object key.
+        if crate::ojson::selector(last).is_some() && !p.is_arr() {
+            return Err(shape_err("<json>", parent));
+        }
         if p.insert(last, v) {
             Ok(())
         } else {
@@ -203,10 +232,14 @@ impl ConfigDoc for JsonDoc {
         self.at(path).is_some()
     }
     fn is_container(&self, path: &[String]) -> bool {
-        self.at(path).is_some_and(J::is_obj)
+        self.at(path).is_some_and(|j| j.is_obj() || j.is_arr())
     }
     fn container_is_empty(&self, path: &[String]) -> bool {
-        matches!(self.at(path), Some(J::Obj(m)) if m.is_empty())
+        match self.at(path) {
+            Some(J::Obj(m)) => m.is_empty(),
+            Some(J::Arr(a)) => a.is_empty(),
+            _ => false,
+        }
     }
     fn snapshot(&self, path: &[String]) -> Option<Snapshot> {
         let v = self.at(path)?;
@@ -217,6 +250,13 @@ impl ConfigDoc for JsonDoc {
     }
     fn create_container(&mut self, path: &[String]) -> Result<()> {
         self.put(path, J::Obj(Vec::new()))
+    }
+    fn create_container_for(&mut self, path: &[String], child: &str) -> Result<()> {
+        if crate::ojson::selector(child).is_some() {
+            self.put(path, J::Arr(Vec::new()))
+        } else {
+            self.create_container(path)
+        }
     }
     fn set(&mut self, path: &[String], value: &serde_json::Value) -> Result<()> {
         self.put(path, J::from(value))

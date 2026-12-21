@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api, subscribeEvents, type AccountHealth, type ProviderView, type Range, type RequestLog } from "./api";
+import { emitFlow } from "./flow";
+import {
+  api,
+  subscribeEvents,
+  type AccountHealth,
+  type AccountPatch,
+  type Dimension,
+  type NewCustomProvider,
+  type ProviderView,
+  type Range,
+  type RequestLog,
+} from "./api";
 
 export const qk = {
   status: ["status"] as const,
@@ -10,7 +21,10 @@ export const qk = {
   profiles: ["profiles"] as const,
   settings: ["settings"] as const,
   clients: ["clients"] as const,
+  client: (id: string) => ["clients", id] as const,
   models: ["models"] as const,
+  breakdown: (r: Range, by: Dimension) => ["breakdown", r, by] as const,
+  topology: (w: string) => ["topology", w] as const,
 };
 
 export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 15_000 });
@@ -20,6 +34,17 @@ export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: ap
 export const useProfiles = () => useQuery({ queryKey: qk.profiles, queryFn: api.profiles });
 export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settings });
 export const useClients = () => useQuery({ queryKey: qk.clients, queryFn: api.clients });
+export const useClientDetails = (id: string | null) =>
+  useQuery({ queryKey: qk.client(id ?? ""), queryFn: () => api.clientDetails(id!), enabled: !!id });
+export const useBreakdown = (r: Range, by: Dimension) =>
+  useQuery({
+    queryKey: qk.breakdown(r, by),
+    queryFn: () => api.breakdown(r, by),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+export const useTopology = (w = "15m") =>
+  useQuery({ queryKey: qk.topology(w), queryFn: () => api.topology(w), refetchInterval: 10_000 });
 export const useModels = () => useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000 });
 
 /** Request log. Polls only while the SSE stream is down. */
@@ -46,12 +71,20 @@ export function useAccountMutations() {
       onSuccess: after,
     }),
     patch: useMutation({
-      mutationFn: (v: { id: string; enabled?: boolean; label?: string }) =>
-        api.patchAccount(v.id, { enabled: v.enabled, label: v.label }),
+      mutationFn: ({ id, ...patch }: { id: string } & AccountPatch) => api.patchAccount(id, patch),
       onSuccess: after,
     }),
     remove: useMutation({ mutationFn: (id: string) => api.deleteAccount(id), onSuccess: after }),
     test: useMutation({ mutationFn: (id: string) => api.testAccount(id) }),
+  };
+}
+
+export function useCustomProviderMutations() {
+  const inv = useInvalidate();
+  const after = () => inv(qk.providers, qk.models);
+  return {
+    create: useMutation({ mutationFn: (b: NewCustomProvider) => api.createCustomProvider(b), onSuccess: after }),
+    remove: useMutation({ mutationFn: (id: string) => api.deleteCustomProvider(id), onSuccess: after }),
   };
 }
 
@@ -83,8 +116,10 @@ export function useHubEvents(): { live: boolean; lastEventAt: number | null } {
           qc.setQueryData<RequestLog[]>(qk.requests, (prev) =>
             prev ? [e.data, ...prev.filter((r) => r.id !== e.data.id)].slice(0, 500) : prev,
           );
-        } else {
+        } else if (e.type === "health") {
           applyHealth(qc, e.data);
+        } else if (e.type === "flow") {
+          emitFlow(e.data);
         }
       },
       setLive,

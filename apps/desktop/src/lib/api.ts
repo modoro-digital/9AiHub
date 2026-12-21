@@ -4,10 +4,17 @@ import type {
   Account,
   AccountHealth,
   AccountPatch,
+  BreakdownResponse,
+  Dimension,
+  FlowEvent,
+  ClientDetails,
   ClientInfo,
+  ConnectOptions,
   ConnectReport,
+  CreatedCustomProvider,
   ModelEntry,
   NewAccount,
+  NewCustomProvider,
   ProfilesDoc,
   ProviderView,
   Range,
@@ -16,6 +23,7 @@ import type {
   StatsResponse,
   Status,
   TestResult,
+  Topology,
 } from "./types";
 
 export * from "./types";
@@ -75,6 +83,9 @@ export const api = {
   providers: () => request<ProviderView[]>("GET", "/api/providers"),
   addAccount: (provider: string, body: NewAccount) =>
     request<Account>("POST", `/api/providers/${enc(provider)}/accounts`, body),
+  createCustomProvider: (body: NewCustomProvider) =>
+    request<CreatedCustomProvider>("POST", "/api/custom-providers", body),
+  deleteCustomProvider: (id: string) => request<void>("DELETE", `/api/custom-providers/${enc(id)}`),
   patchAccount: (id: string, body: AccountPatch) => request<Account>("PATCH", `/api/accounts/${enc(id)}`, body),
   deleteAccount: (id: string) => request<void>("DELETE", `/api/accounts/${enc(id)}`),
   testAccount: (id: string, model?: string) =>
@@ -84,12 +95,22 @@ export const api = {
   settings: () => request<Settings>("GET", "/api/settings"),
   saveSettings: (s: Settings) => request<Settings>("PUT", "/api/settings", s),
   clients: () => request<ClientInfo[]>("GET", "/api/clients"),
-  connectClient: (id: string) => request<ConnectReport>("POST", `/api/clients/${enc(id)}/connect`),
+  connectClient: (id: string, opts?: ConnectOptions) =>
+    request<ConnectReport>("POST", `/api/clients/${enc(id)}/connect`, opts ?? {}),
+  clientDetails: (id: string) => request<ClientDetails>("GET", `/api/clients/${enc(id)}`),
+  previewClient: (id: string, opts: ConnectOptions) =>
+    request<{ instructions: string }>("POST", `/api/clients/${enc(id)}/preview`, opts),
   disconnectClient: (id: string) => request<ConnectReport>("POST", `/api/clients/${enc(id)}/disconnect`),
   models: () => request<ModelEntry[]>("GET", "/api/models"),
+  breakdown: (range: Range, by: Dimension) =>
+    request<BreakdownResponse>("GET", `/api/usage/breakdown?range=${range}&by=${by}`),
+  topology: (window = "15m") => request<Topology>("GET", `/api/topology?window=${enc(window)}`),
 };
 
-export type HubEvent = { type: "request"; data: RequestLog } | { type: "health"; data: AccountHealth[] };
+export type HubEvent =
+  | { type: "request"; data: RequestLog }
+  | { type: "health"; data: AccountHealth[] }
+  | { type: "flow"; data: FlowEvent };
 
 /**
  * Subscribe to `/api/events`. Uses fetch streaming (EventSource can't send the
@@ -145,6 +166,7 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
             const parsed: unknown = JSON.parse(data.join("\n"));
             if (event === "request") onEvent({ type: "request", data: parsed as RequestLog });
             else if (event === "health") onEvent({ type: "health", data: parsed as AccountHealth[] });
+            else if (event === "flow") onEvent({ type: "flow", data: parsed as FlowEvent });
           } catch {
             /* ignore malformed frame */
           }

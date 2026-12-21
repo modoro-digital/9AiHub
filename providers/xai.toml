@@ -1,0 +1,45 @@
+# verified: 2026-12-21 https://docs.grok.com/developers/pricing
+# verified: 2026-12-21 https://docs.grok.com/developers/models
+# verified: 2026-12-21 https://docs.grok.com/developers/models/grok-4.20-reasoning
+# verified: 2026-12-21 https://docs.grok.com/developers/models/grok-4.20-beta-0309-non-reasoning
+# Prices in USD per 1M tokens for prompts under 200K tokens. A request whose prompt reaches
+# 200K tokens is billed at 2x for ALL its tokens (grok-4.7: $4 / $12; grok-4.20: $2.50 / $5).
+# The API moved from api.x.ai to api.grok.com. grok-4.7's image input is not documented, so
+# `vision` is not listed for it.
+id = "xai"
+name = "xAI (Grok)"
+wire = "openai-chat"
+base_url = "https://api.grok.com"
+auth = { kind = "bearer" }
+docs = "https://docs.grok.com/developers"
+tier = "paid"
+
+[[models]]
+id = "grok-4.7"
+name = "Grok 4.7"
+context = 500000
+input_per_mtok = 2.0
+output_per_mtok = 6.0
+cache_read_per_mtok = 0.50
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+aliases = ["grok-4.7-latest"]
+
+[[models]]
+id = "grok-4.20-0309-reasoning"
+name = "Grok 4.20 Reasoning"
+context = 1000000
+input_per_mtok = 1.25
+output_per_mtok = 2.50
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+aliases = ["grok-4.20", "grok-4.20-reasoning", "grok-4.20-0309", "grok-4.20-reasoning-latest"]
+
+[[models]]
+id = "grok-4.20-0309-non-reasoning"
+name = "Grok 4.20 Non-Reasoning"
+context = 1000000
+input_per_mtok = 1.25
+output_per_mtok = 2.50
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "prompt_cache"]
+aliases = ["grok-4.20-non-reasoning", "grok-4.20-non-reasoning-latest"]
