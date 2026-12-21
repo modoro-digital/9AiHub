@@ -7,6 +7,7 @@ members = [
   "crates/hub-registry",
   "crates/hub-router",
   "crates/hub-store",
+  "crates/hub-bridge",
   "crates/hub-connect",
   "crates/hub-server",
   "crates/cli",
@@ -27,6 +28,7 @@ hub-squeeze = { path = "crates/hub-squeeze" }
 hub-registry = { path = "crates/hub-registry" }
 hub-router = { path = "crates/hub-router" }
 hub-store = { path = "crates/hub-store" }
+hub-bridge = { path = "crates/hub-bridge" }
 hub-connect = { path = "crates/hub-connect" }
 hub-server = { path = "crates/hub-server" }
 
