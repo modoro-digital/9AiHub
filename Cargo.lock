@@ -1566,7 +1566,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hub-bridge",
  "hub-connect",
+ "hub-ir",
  "hub-registry",
  "hub-server",
  "hub-store",
