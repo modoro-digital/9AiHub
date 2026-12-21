@@ -131,8 +131,8 @@ export interface ModelInfo {
 export interface ProviderView {
   id: string;
   name: string;
-  /** "openai_chat" | "anthropic_messages" | "gemini" */
-  wire: string;
+  /** hub-ir::WireFormat (kebab-case): "openai-chat" | "anthropic-messages" | "gemini" */
+  wire: "openai-chat" | "anthropic-messages" | "gemini" | (string & {});
   base_url: string;
   /** "subscription" | "paid" | "cheap" | "free" | "local" */
   tier: string;

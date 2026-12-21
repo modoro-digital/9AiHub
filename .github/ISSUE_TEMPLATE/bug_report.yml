@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in 9AIHub doesn't work as expected
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Never paste API keys or your `sk-hub-…` key.** Redact them in logs and config.
+        Security issues: please report privately via the Security tab instead (see SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. `9aihub connect claude-code`
+        2. Run `claude` and ask …
+        3. See error …
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Router / fallback
+        - Format translation (OpenAI / Anthropic / Gemini)
+        - Squeeze
+        - Client connect / disconnect
+        - CLI
+        - Desktop app
+        - Provider catalog (prices, models)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client tool
+      options:
+        - Claude Code
+        - OpenCode
+        - Cline
+        - Cursor
+        - Codex CLI
+        - Other / none
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+      placeholder: "e.g. anthropic/claude-sonnet-5-5 via hub/balanced"
+  - type: textarea
+    id: route-reason
+    attributes:
+      label: Route reason / error output
+      description: The route reason from the Live page or log, and any error message. Redact keys.
+      render: text
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`9aihub doctor` output"
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: 9AIHub version
+      placeholder: "9aihub --version, or the desktop app's Settings page"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux
+    validations:
+      required: true

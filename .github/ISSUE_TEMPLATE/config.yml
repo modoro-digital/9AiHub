@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/modoro-digital/9AiHub/security/advisories/new
+    about: Please report security issues privately, not as public issues.
+  - name: Documentation
+    url: https://github.com/modoro-digital/9AiHub/tree/main/docs
+    about: Setup guides for every client, configuration and routing reference.

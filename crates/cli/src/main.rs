@@ -1,3 +1,800 @@
+//! `9aihub` — one local endpoint for every AI coding tool.
+#![forbid(unsafe_code)]
+
+use std::io::{BufRead, IsTerminal, Write};
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use clap::{Parser, Subcommand};
+use hub_connect::{ConnectError, Env, HubEndpoint};
+use hub_registry::{AuthKind, Registry};
+use hub_store::{Account, Config, Paths, SecretStore, Store};
+use serde_json::{json, Value};
+
+#[derive(Parser)]
+#[command(
+    name = "9aihub",
+    version,
+    about = "9AIHub — one local endpoint for every AI coding tool",
+    long_about = "Routes Claude Code, Codex, Cursor, Cline and OpenCode through one local \
+                  endpoint with tiered fallback, multi-account rotation, cost tracking and \
+                  Squeeze token savings.\n\nRun without a subcommand to start the server."
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Start the router (default when no subcommand is given)
+    Serve {
+        /// Host to bind (default from config: 127.0.0.1)
+        #[arg(long)]
+        host: Option<String>,
+        /// Port to bind (default from config: 31391)
+        #[arg(long)]
+        port: Option<u16>,
+    },
+    /// Point a client tool at 9AIHub (claude-code, codex, opencode, cline, cursor)
+    Connect { client: String },
+    /// Revert a client tool's configuration
+    Disconnect { client: String },
+    /// List supported client tools and their connection state
+    Clients,
+    /// Show the running server's status and today's usage
+    Status,
+    /// Print the local API key (masked unless --show)
+    Key {
+        #[arg(long)]
+        show: bool,
+    },
+    /// Add a provider API key. Reads the key from stdin: `echo $KEY | 9aihub add-key anthropic`
+    AddKey {
+        /// Provider id (see `9aihub providers`)
+        provider: String,
+        /// Display label for this account
+        #[arg(long)]
+        label: Option<String>,
+        /// Override the provider base URL (e.g. remote Ollama or a proxy)
+        #[arg(long)]
+        base_url: Option<String>,
+    },
+    /// List providers and configured accounts
+    Providers,
+    /// Diagnose configuration, port, database, secrets and client connections
+    Doctor {
+        /// Also send a tiny test request through each enabled account (needs a running server)
+        #[arg(long)]
+        network: bool,
+    },
+}
+
+fn init_tracing(default: &str) {
+    use tracing_subscriber::EnvFilter;
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_writer(std::io::stderr)
+        .try_init();
+}
+
 fn main() {
-    println!("9aihub {}", env!("CARGO_PKG_VERSION"));
+    let cli = Cli::parse();
+    let serve = matches!(cli.cmd, None | Some(Cmd::Serve { .. }));
+    init_tracing(if serve { "info" } else { "warn" });
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: cannot start runtime: {e}");
+            std::process::exit(1);
+        }
+    };
+    let res = rt.block_on(run(cli));
+    if let Err(e) = res {
+        eprintln!("error: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let paths = Paths::resolve();
+    match cli.cmd.unwrap_or(Cmd::Serve {
+        host: None,
+        port: None,
+    }) {
+        Cmd::Serve { host, port } => serve(paths, host, port).await,
+        Cmd::Connect { client } => connect(&paths, &client),
+        Cmd::Disconnect { client } => disconnect(&client),
+        Cmd::Clients => list_clients(&paths),
+        Cmd::Status => status(&paths).await,
+        Cmd::Key { show } => key(&paths, show),
+        Cmd::AddKey {
+            provider,
+            label,
+            base_url,
+        } => add_key(&paths, &provider, label, base_url).await,
+        Cmd::Providers => providers(&paths).await,
+        Cmd::Doctor { network } => doctor(&paths, network).await,
+    }
+}
+
+// ------------------------------------------------------------------ helpers
+
+fn load_config(paths: &Paths) -> Result<Config> {
+    paths.ensure_dirs()?;
+    Config::load_or_create(&paths.config_file)
+        .with_context(|| format!("cannot read {}", paths.config_file.display()))
+}
+
+/// Address clients should use to reach the hub.
+fn local_base_url(cfg: &Config) -> String {
+    let host = match cfg.host.trim() {
+        "0.0.0.0" | "" | "localhost" => "127.0.0.1".to_string(),
+        "::" | "[::]" => "[::1]".to_string(),
+        h if h.contains(':') && !h.starts_with('[') => format!("[{h}]"),
+        h => h.to_string(),
+    };
+    format!("http://{host}:{}", cfg.port)
+}
+
+fn hub_endpoint(cfg: &Config) -> HubEndpoint {
+    HubEndpoint {
+        base_url: local_base_url(cfg),
+        api_key: cfg.api_key.clone(),
+        default_model: format!("hub/{}", cfg.router.default_profile),
+    }
+}
+
+fn local_http() -> reqwest::Client {
+    reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(2))
+        .build()
+        .unwrap_or_default()
+}
+
+/// Is a 9AIHub server answering at the configured address?
+async fn server_running(cfg: &Config) -> bool {
+    let url = format!("{}/health", local_base_url(cfg));
+    match local_http()
+        .get(url)
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r
+            .json::<Value>()
+            .await
+            .map(|v| v.get("status").and_then(Value::as_str) == Some("ok"))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+async fn admin(
+    cfg: &Config,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value> {
+    let url = format!("{}{path}", local_base_url(cfg));
+    let mut rb = local_http()
+        .request(method, &url)
+        .bearer_auth(&cfg.api_key)
+        .timeout(Duration::from_secs(60));
+    if let Some(b) = body {
+        rb = rb.json(&b);
+    }
+    let resp = rb
+        .send()
+        .await
+        .with_context(|| format!("cannot reach {url}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if !status.is_success() {
+        let msg = v
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or(text);
+        bail!("{status}: {msg}");
+    }
+    Ok(v)
+}
+
+fn registry(paths: &Paths) -> Registry {
+    match Registry::with_overrides(&paths.providers_dir) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("warning: {e}; using built-in providers only");
+            Registry::builtin()
+        }
+    }
+}
+
+fn mask(key: &str) -> String {
+    hub_server::mask_key(key)
+}
+
+// -------------------------------------------------------------------- serve
+
+async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<()> {
+    let handle = hub_server::start(hub_server::ServerOptions {
+        paths: paths.clone(),
+        host,
+        port,
+    })
+    .await?;
+    let base = handle.base_url();
+    let accounts = handle.state().accounts();
+    let enabled: Vec<String> = {
+        let mut v: Vec<String> = accounts
+            .iter()
+            .filter(|a| a.enabled)
+            .map(|a| a.provider.clone())
+            .collect();
+        v.dedup();
+        v
+    };
+    let ui = std::env::var_os(hub_server::UI_DIR_ENV).is_some();
+    let version = env!("CARGO_PKG_VERSION");
+    println!();
+    println!("  9AIHub v{version} — one local endpoint for every AI coding tool");
+    println!();
+    println!("  Endpoint   {base}");
+    println!("             Anthropic  POST {base}/v1/messages");
+    println!("             OpenAI     POST {base}/v1/chat/completions");
+    println!(
+        "  API key    {}   (full key: 9aihub key --show)",
+        mask(&handle.api_key)
+    );
+    if enabled.is_empty() {
+        println!("  Accounts   none yet");
+    } else {
+        println!(
+            "  Accounts   {} enabled ({})",
+            accounts.iter().filter(|a| a.enabled).count(),
+            enabled.join(", ")
+        );
+    }
+    if ui {
+        println!("  Dashboard  {base}/?token=<your key>");
+    } else {
+        println!(
+            "  Dashboard  open the 9AIHub desktop app (or set {}=<dist dir>)",
+            hub_server::UI_DIR_ENV
+        );
+    }
+    println!("  Config     {}", paths.config_file.display());
+    println!();
+    println!("  Next steps");
+    let mut step = 1;
+    if enabled.is_empty() {
+        println!("    {step}. echo $ANTHROPIC_API_KEY | 9aihub add-key anthropic   (or openai, gemini, openrouter, deepseek)");
+        step += 1;
+    }
+    println!("    {step}. 9aihub connect claude-code   (or codex, opencode, cline, cursor)");
+    step += 1;
+    println!("    {step}. use your tool as usual — `9aihub status` shows usage and savings");
+    println!();
+    println!("  Press Ctrl-C to stop.");
+    println!();
+    let _ = std::io::stdout().flush();
+    handle.run_until_signal().await;
+    Ok(())
+}
+
+// ------------------------------------------------------------ connect/clients
+
+fn connect(paths: &Paths, client: &str) -> Result<()> {
+    let cfg = load_config(paths)?;
+    match hub_connect::connect(&Env::from_system(), client, &hub_endpoint(&cfg)) {
+        Ok(r) => {
+            println!("{}", r.message);
+            for f in &r.changed_files {
+                println!("  changed  {f}");
+            }
+            for b in &r.backups {
+                println!("  backup   {b}");
+            }
+            Ok(())
+        }
+        Err(ConnectError::Manual(name, instructions)) => {
+            println!("{name} must be configured manually:\n");
+            println!("{instructions}");
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn disconnect(client: &str) -> Result<()> {
+    match hub_connect::disconnect(&Env::from_system(), client) {
+        Ok(r) => {
+            println!("{}", r.message);
+            for f in &r.changed_files {
+                println!("  changed  {f}");
+            }
+            Ok(())
+        }
+        Err(ConnectError::Manual(name, instructions)) => {
+            println!("{name} is configured manually. {instructions}");
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn list_clients(paths: &Paths) -> Result<()> {
+    let cfg = load_config(paths)?;
+    let list = hub_connect::clients(&Env::from_system(), &hub_endpoint(&cfg));
+    println!(
+        "{:<13} {:<10} {:<10} {:<7} CONFIG",
+        "CLIENT", "DETECTED", "CONNECTED", "MODE"
+    );
+    for c in list {
+        println!(
+            "{:<13} {:<10} {:<10} {:<7} {}",
+            c.id,
+            if c.detected { "yes" } else { "no" },
+            if c.connected { "yes" } else { "no" },
+            c.mode,
+            c.config_path.unwrap_or_else(|| "-".into())
+        );
+    }
+    println!("\nConnect one with `9aihub connect <client>`.");
+    Ok(())
+}
+
+// ------------------------------------------------------------------- status
+
+async fn status(paths: &Paths) -> Result<()> {
+    let cfg = load_config(paths)?;
+    if !server_running(&cfg).await {
+        println!(
+            "9AIHub is not running at {}. Start it with `9aihub serve`.",
+            local_base_url(&cfg)
+        );
+        return Ok(());
+    }
+    let s = admin(&cfg, reqwest::Method::GET, "/api/status", None).await?;
+    let t = admin(&cfg, reqwest::Method::GET, "/api/stats?range=today", None).await?;
+    let st = &t["stats"];
+    let f = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let u = |v: &Value| v.as_u64().unwrap_or(0);
+    println!(
+        "9AIHub v{} running at {}",
+        s["version"].as_str().unwrap_or("?"),
+        s["base_url"].as_str().unwrap_or("?")
+    );
+    println!(
+        "  uptime {}s · default profile hub/{} · squeeze {} · secrets in {}",
+        u(&s["uptime_s"]),
+        s["default_profile"].as_str().unwrap_or("?"),
+        if s["squeeze_enabled"].as_bool().unwrap_or(false) {
+            "on"
+        } else {
+            "off"
+        },
+        s["secrets_backend"].as_str().unwrap_or("?")
+    );
+    println!("Today");
+    println!(
+        "  requests {} ({} errors) · avg latency {:.0} ms",
+        u(&st["requests"]),
+        u(&st["errors"]),
+        f(&st["avg_latency_ms"])
+    );
+    println!(
+        "  tokens in {} / out {} · cost ${:.4}",
+        u(&st["input_tokens"]),
+        u(&st["output_tokens"]),
+        f(&st["cost_usd"])
+    );
+    println!(
+        "  squeeze saved {} tokens (≈ ${:.4})",
+        u(&st["saved_tokens"]),
+        f(&st["saved_usd"])
+    );
+    if let Some(bp) = st["by_provider"].as_array().filter(|a| !a.is_empty()) {
+        println!("By provider");
+        for p in bp {
+            println!(
+                "  {:<12} {:>5} req  {:>3} err  ${:.4}",
+                p["provider"].as_str().unwrap_or("?"),
+                u(&p["requests"]),
+                u(&p["errors"]),
+                f(&p["cost_usd"])
+            );
+        }
+    }
+    Ok(())
+}
+
+fn key(paths: &Paths, show: bool) -> Result<()> {
+    let cfg = load_config(paths)?;
+    if show {
+        println!("{}", cfg.api_key);
+    } else {
+        println!(
+            "{}   (use --show to print the full key)",
+            mask(&cfg.api_key)
+        );
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ add-key
+
+fn read_secret(provider_name: &str) -> Result<String> {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        eprintln!(
+            "Paste your {provider_name} API key and press Enter.\n\
+             (Input is visible; to avoid that, pipe it: echo $KEY | 9aihub add-key <provider>)"
+        );
+        eprint!("> ");
+        let _ = std::io::stderr().flush();
+    }
+    let mut line = String::new();
+    stdin.lock().read_line(&mut line)?;
+    Ok(line.trim().to_string())
+}
+
+async fn add_key(
+    paths: &Paths,
+    provider_id: &str,
+    label: Option<String>,
+    base_url: Option<String>,
+) -> Result<()> {
+    let cfg = load_config(paths)?;
+    let reg = registry(paths);
+    let Some(provider) = reg.get(provider_id) else {
+        let ids: Vec<&str> = reg.providers().map(|p| p.id.as_str()).collect();
+        bail!(
+            "unknown provider '{provider_id}'. Known: {}",
+            ids.join(", ")
+        );
+    };
+    let keyless = provider.auth == AuthKind::None;
+    let key = if keyless && std::io::stdin().is_terminal() {
+        String::new()
+    } else {
+        read_secret(&provider.name)?
+    };
+    if !keyless && key.is_empty() {
+        bail!("no API key given");
+    }
+    if server_running(&cfg).await {
+        let mut body = json!({});
+        if let Some(l) = &label {
+            body["label"] = json!(l);
+        }
+        if !key.is_empty() {
+            body["api_key"] = json!(key);
+        }
+        if let Some(b) = &base_url {
+            body["base_url"] = json!(b);
+        }
+        let acc = admin(
+            &cfg,
+            reqwest::Method::POST,
+            &format!("/api/providers/{}/accounts", provider.id),
+            Some(body),
+        )
+        .await?;
+        println!(
+            "Added {} account '{}' ({}) via the running server.",
+            provider.name,
+            acc["label"].as_str().unwrap_or("?"),
+            acc["id"].as_str().unwrap_or("?")
+        );
+        let id = acc["id"].as_str().unwrap_or_default().to_string();
+        if !id.is_empty() {
+            match admin(
+                &cfg,
+                reqwest::Method::POST,
+                &format!("/api/accounts/{id}/test"),
+                Some(json!({})),
+            )
+            .await
+            {
+                Ok(t) if t["ok"].as_bool() == Some(true) => println!(
+                    "Test call to {} succeeded in {} ms.",
+                    t["model"].as_str().unwrap_or("?"),
+                    t["latency_ms"].as_u64().unwrap_or(0)
+                ),
+                Ok(t) => println!(
+                    "Warning: test call to {} failed: {}",
+                    t["model"].as_str().unwrap_or("?"),
+                    t["error"].as_str().unwrap_or("unknown error")
+                ),
+                Err(e) => println!("Warning: could not test the key: {e:#}"),
+            }
+        }
+        return Ok(());
+    }
+    // Offline: write directly to the store + secret store.
+    let store = Store::open(&paths.db_file)?;
+    let secrets = SecretStore::new(paths);
+    let existing = store
+        .list_accounts()?
+        .iter()
+        .filter(|a| a.provider == provider.id)
+        .count();
+    let id = {
+        let u = uuid::Uuid::new_v4().simple().to_string();
+        format!("acc_{}", &u[..12])
+    };
+    let acc = Account {
+        id: id.clone(),
+        provider: provider.id.clone(),
+        label: label.unwrap_or_else(|| {
+            if existing == 0 {
+                provider.name.clone()
+            } else {
+                format!("{} #{}", provider.name, existing + 1)
+            }
+        }),
+        enabled: true,
+        base_url: base_url
+            .map(|b| b.trim().trim_end_matches('/').to_string())
+            .filter(|b| !b.is_empty()),
+        created_at_ms: now_ms(),
+    };
+    if let Some(b) = &acc.base_url {
+        if !(b.starts_with("http://") || b.starts_with("https://")) {
+            bail!("--base-url must start with http:// or https://");
+        }
+    }
+    if !key.is_empty() {
+        secrets.set(&id, &key)?;
+    }
+    store.insert_account(&acc)?;
+    println!(
+        "Added {} account '{}' ({id}); key stored in the {} backend. It is used the next time 9AIHub starts.",
+        provider.name,
+        acc.label,
+        secrets.backend()
+    );
+    Ok(())
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+// ---------------------------------------------------------------- providers
+
+async fn providers(paths: &Paths) -> Result<()> {
+    let reg = registry(paths);
+    let accounts = Store::open(&paths.db_file)
+        .and_then(|s| s.list_accounts())
+        .unwrap_or_default();
+    for p in reg.providers() {
+        let auth = match &p.auth {
+            AuthKind::None => "no key",
+            _ => "API key",
+        };
+        println!(
+            "{:<11} {:<22} {:<6} {:<7} {} models{}",
+            p.id,
+            p.name,
+            p.tier,
+            auth,
+            p.models.len(),
+            if p.open_catalog {
+                " (open catalog)"
+            } else {
+                ""
+            }
+        );
+        for a in accounts.iter().filter(|a| a.provider == p.id) {
+            println!(
+                "            └ {} '{}' {}{}",
+                a.id,
+                a.label,
+                if a.enabled { "enabled" } else { "disabled" },
+                a.base_url
+                    .as_deref()
+                    .map(|b| format!(" base_url={b}"))
+                    .unwrap_or_default()
+            );
+        }
+    }
+    println!("\nAdd a key: echo $KEY | 9aihub add-key <provider>");
+    Ok(())
+}
+
+// ------------------------------------------------------------------- doctor
+
+struct Report {
+    problems: usize,
+}
+
+impl Report {
+    fn ok(&self, msg: impl AsRef<str>) {
+        println!("  ok    {}", msg.as_ref());
+    }
+    fn warn(&self, msg: impl AsRef<str>) {
+        println!("  warn  {}", msg.as_ref());
+    }
+    fn fail(&mut self, msg: impl AsRef<str>) {
+        self.problems += 1;
+        println!("  FAIL  {}", msg.as_ref());
+    }
+}
+
+async fn doctor(paths: &Paths, network: bool) -> Result<()> {
+    let mut r = Report { problems: 0 };
+    println!("9AIHub doctor (v{})", env!("CARGO_PKG_VERSION"));
+
+    println!("Config");
+    let cfg = match load_config(paths) {
+        Ok(c) => {
+            r.ok(format!("config readable: {}", paths.config_file.display()));
+            c
+        }
+        Err(e) => {
+            r.fail(format!("{e:#}"));
+            println!("\n1 problem found.");
+            return Ok(());
+        }
+    };
+    if cfg.api_key.starts_with("sk-hub-") {
+        r.ok(format!("local API key present ({})", mask(&cfg.api_key)));
+    } else {
+        r.warn("local API key does not look like sk-hub-…");
+    }
+    match Registry::with_overrides(&paths.providers_dir) {
+        Ok(reg) => r.ok(format!("{} providers loaded", reg.providers().count())),
+        Err(e) => r.fail(format!("provider override files: {e}")),
+    }
+
+    println!("Server");
+    let running = server_running(&cfg).await;
+    if running {
+        r.ok(format!("9AIHub is running at {}", local_base_url(&cfg)));
+    } else {
+        let host = if cfg.host == "localhost" {
+            "127.0.0.1"
+        } else {
+            cfg.host.as_str()
+        };
+        match std::net::TcpListener::bind((host, cfg.port)) {
+            Ok(_) => r.ok(format!("port {} is free (server not running)", cfg.port)),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => r.fail(format!(
+                "port {} is used by another program; run `9aihub serve --port <n>` or change `port` in the config",
+                cfg.port
+            )),
+            Err(e) => r.fail(format!("cannot bind {host}:{}: {e}", cfg.port)),
+        }
+    }
+
+    println!("Storage");
+    let store = match Store::open(&paths.db_file) {
+        Ok(s) => {
+            r.ok(format!("database ok: {}", paths.db_file.display()));
+            Some(s)
+        }
+        Err(e) => {
+            r.fail(format!("database: {e}"));
+            None
+        }
+    };
+    let secrets = SecretStore::new(paths);
+    match secrets.backend() {
+        "keychain" => r.ok("secrets stored in the OS keychain"),
+        b => r.warn(format!(
+            "secrets stored in a {b} ({}) — OS keychain unavailable or NINEAIHUB_SECRETS=file",
+            paths.secrets_file.display()
+        )),
+    }
+
+    println!("Accounts");
+    let accounts = store
+        .as_ref()
+        .and_then(|s| s.list_accounts().ok())
+        .unwrap_or_default();
+    let reg = registry(paths);
+    if accounts.is_empty() {
+        r.warn("no provider accounts yet: echo $KEY | 9aihub add-key <provider>");
+    }
+    for a in &accounts {
+        let keyless = reg
+            .get(&a.provider)
+            .map(|p| p.auth == AuthKind::None)
+            .unwrap_or(false);
+        let has_secret = matches!(secrets.get(&a.id), Ok(Some(_)));
+        let name = format!("{} '{}' ({})", a.provider, a.label, a.id);
+        if reg.get(&a.provider).is_none() {
+            r.fail(format!("{name}: unknown provider"));
+        } else if !a.enabled {
+            r.warn(format!("{name}: disabled"));
+        } else if !keyless && !has_secret {
+            r.fail(format!("{name}: no API key stored"));
+        } else if network {
+            if !running {
+                r.warn(format!("{name}: start the server to run a network test"));
+                continue;
+            }
+            match admin(
+                &cfg,
+                reqwest::Method::POST,
+                &format!("/api/accounts/{}/test", a.id),
+                Some(json!({})),
+            )
+            .await
+            {
+                Ok(t) if t["ok"].as_bool() == Some(true) => r.ok(format!(
+                    "{name}: test call to {} ok ({} ms)",
+                    t["model"].as_str().unwrap_or("?"),
+                    t["latency_ms"].as_u64().unwrap_or(0)
+                )),
+                Ok(t) => r.fail(format!(
+                    "{name}: test call to {} failed: {}",
+                    t["model"].as_str().unwrap_or("?"),
+                    t["error"].as_str().unwrap_or("?")
+                )),
+                Err(e) => r.fail(format!("{name}: {e:#}")),
+            }
+        } else {
+            r.ok(format!("{name}: enabled"));
+        }
+    }
+
+    println!("Clients");
+    for c in hub_connect::clients(&Env::from_system(), &hub_endpoint(&cfg)) {
+        let state = match (c.detected, c.connected, c.mode.as_str()) {
+            (_, true, _) => "connected".to_string(),
+            (true, false, "manual") => "detected (manual setup: see `9aihub connect`)".into(),
+            (true, false, _) => format!("detected, not connected → 9aihub connect {}", c.id),
+            (false, _, _) => "not detected".into(),
+        };
+        r.ok(format!("{:<12} {state}", c.id));
+    }
+
+    println!();
+    match r.problems {
+        0 => println!("No problems found."),
+        1 => println!("1 problem found."),
+        n => println!("{n} problems found."),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_parses() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+        let c = Cli::try_parse_from(["9aihub", "serve", "--port", "0"]).expect("parse");
+        assert!(matches!(c.cmd, Some(Cmd::Serve { port: Some(0), .. })));
+        let c = Cli::try_parse_from(["9aihub"]).expect("parse");
+        assert!(c.cmd.is_none());
+        let c =
+            Cli::try_parse_from(["9aihub", "add-key", "openai", "--label", "work"]).expect("parse");
+        assert!(matches!(c.cmd, Some(Cmd::AddKey { .. })));
+    }
+
+    #[test]
+    fn base_url_from_config() {
+        let mut cfg = Config::default();
+        assert_eq!(local_base_url(&cfg), "http://127.0.0.1:31391");
+        cfg.host = "0.0.0.0".into();
+        assert_eq!(local_base_url(&cfg), "http://127.0.0.1:31391");
+    }
 }

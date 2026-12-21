@@ -1,0 +1,53 @@
+9AIHub
+Copyright (c) 2026 9AIHub contributors
+
+This product is licensed under the MIT License (see LICENSE).
+
+ORIGINAL WORK
+-------------
+9AIHub is an original implementation. No source code from other projects has been
+copied into this repository. Ideas were informed by public documentation and by studying
+how existing LLM routers and gateways behave, but no code was copied. If code is ever adapted from
+another project, it will be listed below with its license and attribution.
+
+Adapted code: none.
+
+THIRD-PARTY DEPENDENCIES
+------------------------
+9AIHub binaries and the desktop app link or bundle third-party open-source packages,
+each under its own license. The license policy is enforced in CI by cargo-deny
+(see deny.toml). Major dependencies:
+
+Rust (crates.io)
+  tokio, axum, tower-http, hyper, bytes, tracing .... MIT
+  reqwest, serde, serde_json, toml, clap,
+  thiserror, anyhow, uuid, rand, regex, chrono,
+  parking_lot, keyring, dirs, futures ................ MIT OR Apache-2.0
+  rustls, hyper-rustls ................................ Apache-2.0 OR ISC OR MIT
+  rustls-webpki, untrusted ............................ ISC
+  ring ................................................ Apache-2.0 AND ISC
+  webpki-roots (Mozilla CA bundle data) ............... CDLA-Permissive-2.0
+  rusqlite ............................................ MIT
+  libsqlite3-sys ...................................... MIT
+  SQLite (bundled by libsqlite3-sys) .................. Public domain
+  ICU4X components (icu_*, zerovec, yoke, ...) ........ Unicode-3.0
+  matchit ............................................. MIT AND BSD-3-Clause
+  subtle .............................................. BSD-3-Clause
+  option-ext .......................................... MPL-2.0 (unmodified)
+  tauri, tauri-build (desktop app) .................... MIT OR Apache-2.0
+
+JavaScript (npm, desktop app UI)
+  react, react-dom, @tanstack/react-query, recharts,
+  tailwindcss, vite, clsx, tailwind-merge ............. MIT
+  @tauri-apps/api, @tauri-apps/cli .................... MIT OR Apache-2.0
+  lucide-react ........................................ ISC
+
+The full license texts of these packages are distributed with their sources
+(crates.io / npmjs.com). Run `cargo deny list` for a complete, current inventory of Rust
+dependencies.
+
+TRADEMARKS
+----------
+Claude, Anthropic, OpenAI, Codex, Gemini, Cursor, Cline, OpenCode, OpenRouter, DeepSeek
+and Ollama are trademarks of their respective owners. 9AIHub is not affiliated with or
+endorsed by any of them; the names are used only to describe compatibility.

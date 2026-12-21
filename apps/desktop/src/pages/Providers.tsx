@@ -21,8 +21,8 @@ import { ConfirmDialog, Dialog, useToast } from "@/components/ui/overlay";
 import { HealthPill, ProviderAvatar, TierBadge } from "@/components/common";
 
 const WIRE_LABEL: Record<string, string> = {
-  openai_chat: "OpenAI-compatible",
-  anthropic_messages: "Anthropic Messages",
+  "openai-chat": "OpenAI-compatible",
+  "anthropic-messages": "Anthropic Messages",
   gemini: "Gemini",
 };
 

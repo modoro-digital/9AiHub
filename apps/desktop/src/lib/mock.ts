@@ -44,7 +44,7 @@ const PROVIDERS: ProviderDef[] = [
   {
     id: "anthropic",
     name: "Anthropic",
-    wire: "anthropic_messages",
+    wire: "anthropic-messages",
     base_url: "https://api.anthropic.com",
     tier: "paid",
     key_url: "https://console.anthropic.com/settings/keys",
@@ -60,7 +60,7 @@ const PROVIDERS: ProviderDef[] = [
   {
     id: "openai",
     name: "OpenAI",
-    wire: "openai_chat",
+    wire: "openai-chat",
     base_url: "https://api.openai.com/v1",
     tier: "paid",
     key_url: "https://platform.openai.com/api-keys",
@@ -91,7 +91,7 @@ const PROVIDERS: ProviderDef[] = [
   {
     id: "openrouter",
     name: "OpenRouter",
-    wire: "openai_chat",
+    wire: "openai-chat",
     base_url: "https://openrouter.ai/api/v1",
     tier: "cheap",
     key_url: "https://openrouter.ai/settings/keys",
@@ -108,7 +108,7 @@ const PROVIDERS: ProviderDef[] = [
   {
     id: "ollama",
     name: "Ollama",
-    wire: "openai_chat",
+    wire: "openai-chat",
     base_url: "http://127.0.0.1:11434/v1",
     tier: "local",
     key_url: null,

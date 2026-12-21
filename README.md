@@ -1,0 +1,336 @@
+<div align="center">
+
+# 9AIHub
+
+**One local endpoint for every AI coding tool.**
+Smart fallback, multi-account keys, explainable routing, and fewer tokens spent on noisy tool output.
+
+[![CI](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml/badge.svg)](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/modoro-digital/9AiHub?include_prereleases&sort=semver)](https://github.com/modoro-digital/9AiHub/releases)
+
+![9AIHub desktop app: overview](docs/images/overview.png)
+
+</div>
+
+> **Status: v0.1 (pre-release).** The core crates are tested; the HTTP server and CLI are being
+> wired up now. Expect rough edges and breaking config changes until 0.2.
+
+---
+
+## Why 9AIHub
+
+You use Claude Code in one terminal, OpenCode in another, Cline in your editor. Each one wants its
+own key, its own base URL, its own config file. When one key hits a rate limit, your agent stalls.
+When you want to know what all of this costs, you open five dashboards.
+
+| The problem | What 9AIHub does |
+|---|---|
+| Every tool needs separate setup | `9aihub connect claude-code` writes the config for you, with a backup. `9aihub disconnect` puts it back. |
+| One 429 and your agent stops | **Profiles** fall back across tiers and providers before the first byte reaches your tool. |
+| "Why did it use *that* model?" | Every request records **why** it was routed where it was: which candidates were skipped and the reason. |
+| Several keys for one provider | **Multi-account** round-robin with per-key cooldowns. A rate-limited key rests; the others keep working. |
+| Agents paste huge `git diff`, test and build logs into context | **Squeeze** compresses noisy tool output before it is sent. It never touches file reads. |
+| No idea what you spend | A **savings ledger** tracks tokens, cost, and what Squeeze saved, per request and per day. |
+| Runaway spend | **Daily budgets** per tier. When a tier hits its cap, routing moves on to the next tier. |
+
+Proxy speed is not the selling point here. Your latency comes from the model, not the router. The point
+is setup in one command, routing you can explain, and costs you can see.
+
+## How it works
+
+```
+  Claude Code ─┐                    ┌───────────────── 9aihub (127.0.0.1:31391) ─────────────────┐
+  OpenCode    ─┤  OpenAI Chat or    │                                                             │
+  Cline       ─┼─ Anthropic ───────▶│  decode ─▶ Squeeze ─▶ Router ─▶ translate ─▶ upstream call   │
+  Cursor      ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
+  Codex (v0.2)─┘                    │                          │                                  │
+                                    │        ledger: tokens · cost · savings · route reason      │
+                                    └──────────────────────────┼──────────────────────────────────┘
+                                                               │  profile hub/balanced
+                         ┌─────────────────────────────────────┼──────────────────────────┐
+                         ▼                                     ▼                          ▼
+                 tier "primary"                         tier "cheap"                tier "local"
+        Anthropic · OpenAI · Gemini · OpenRouter   DeepSeek · Haiku · Luna · …     Ollama
+```
+
+1. Your tool sends a normal OpenAI Chat Completions or Anthropic Messages request.
+2. 9AIHub decodes it into one internal format, Squeezes the tool results, and picks an ordered list
+   of candidates from your profile.
+3. It translates the request to the provider's wire format (OpenAI, Anthropic or Gemini), streams the
+   answer back in *your tool's* format, and logs metadata to a local SQLite ledger.
+
+## Quick start
+
+### 1. Install
+
+```bash
+# From source (Rust 1.85+; on Debian/Ubuntu first: sudo apt-get install pkg-config libdbus-1-dev)
+cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
+```
+
+- **Prebuilt binaries** for Linux (x86_64, aarch64), macOS (Intel, Apple Silicon) and Windows (x86_64)
+  are attached to each [GitHub Release](https://github.com/modoro-digital/9AiHub/releases), with SHA-256 sums.
+- **Desktop app** installers (`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`) are on the same release page.
+  They are unsigned for now.
+- **Homebrew** tap: coming soon.
+
+### 2. Run it, add a key, connect your tool
+
+```bash
+9aihub                                          # start the router on http://127.0.0.1:31391
+echo "$ANTHROPIC_API_KEY" | 9aihub add-key anthropic   # key is read from stdin, stored in your OS keychain
+9aihub connect claude-code                      # point Claude Code at 9AIHub (backup + reversible)
+```
+
+Restart `claude`, run `/status`, and you should see the 9AIHub base URL. That's it.
+Add more keys (`openai`, `gemini`, `openrouter`, `deepseek`) and the default `hub/balanced` profile
+starts using them as fallbacks.
+
+Full walkthrough: [docs/getting-started.md](docs/getting-started.md).
+
+### CLI at a glance
+
+| Command | What it does |
+|---|---|
+| `9aihub` / `9aihub serve [--host H] [--port P]` | Run the router (default command) |
+| `9aihub connect <client>` | Configure a client to use 9AIHub (auto clients), or print exact manual steps |
+| `9aihub disconnect <client>` | Remove only what 9AIHub wrote and restore overwritten values |
+| `9aihub clients` | List supported clients: detected, connected, auto or manual |
+| `9aihub status` | Show whether the router is running, its address, and today's numbers |
+| `9aihub key [--show]` | Print your local `sk-hub-…` client key (masked unless `--show`) |
+| `9aihub add-key <provider> [--label L] [--base-url URL]` | Add a provider account; the key is read from stdin (or prompted for) |
+| `9aihub providers` | List providers and your configured accounts |
+| `9aihub doctor [--network]` | Check config, port, database, secrets and client setup; `--network` also sends a tiny test request per account |
+
+## Features
+
+### Profiles: pick a strategy, not a model
+
+Send the model name `hub/<profile>` and 9AIHub walks the profile's tiers in order. Inside a tier,
+targets are tried in order, and each provider's accounts are rotated round-robin. Send a concrete name
+instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass profiles.
+
+**`hub/best`**: strongest models first; falls back only on failure.
+
+| Tier | Targets |
+|---|---|
+| frontier | Claude Fable 5.2, GPT-6.3 Astra, Gemini 4 Carbon (direct, then via OpenRouter) |
+| strong | Claude Opus 5.5, Gemini 4 Argon, Claude Opus 5.5 via OpenRouter |
+
+**`hub/balanced`** (default): strong mid-size models, then cheap providers, then local.
+
+| Tier | Targets |
+|---|---|
+| primary | Claude Sonnet 5.5, GPT-6.2 Sol, Gemini Helium (direct, then via OpenRouter) |
+| cheap | DeepSeek V4 Pro, DeepSeek V4.1 Flash (direct, then OpenRouter), Gemini 3.8 Flash, Claude Haiku 5.5, GPT-6 Luna, … |
+| local | Ollama `qwen3-coder`, `qwen3.5` |
+
+**`hub/cheap`**: cheapest capable models first, then local.
+
+| Tier | Targets |
+|---|---|
+| cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro (direct and via OpenRouter) |
+| local | Ollama `qwen3-coder`, `qwen3.5` |
+
+Profiles are plain config: edit them, add your own, set a per-tier daily budget.
+Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md).
+
+### Explainable routing
+
+Each request in the log carries a route reason, for example:
+
+```
+model_map 'claude-*' → hub/balanced; balanced/cheap #2: deepseek/deepseek-flash via 'personal'
+(skipped: anthropic key 'work' cooling down 42s for claude-sonnet-5-5, openai/gpt-6.2-sol: no enabled openai account, …)
+```
+
+Errors are classified before deciding what to do. Auth and quota failures cool down **that key**;
+rate limits back off **that key and model**; 5xx and timeouts get a short cooldown; a bad request is
+returned to you verbatim and never cools down a healthy key. Fallback only happens before the first
+token is streamed, so you never get half an answer from one model and half from another.
+
+### Squeeze: smaller tool output, same signal
+
+Coding agents paste raw command output into context: 300-line passing test runs, `npm install`
+progress, recursive listings, giant diffs. Squeeze rewrites those tool results before they go
+upstream: it strips ANSI and progress redraws, keeps failing tests and drops passing ones, summarizes
+listings, dedupes repeated build lines, and caps oversized output with head + tail.
+
+On our 10 recorded real-world fixtures (cargo/pytest/go test, cargo build, npm install, git
+diff/status/log, `ls -R`, `rg`), Squeeze cuts the tool-result text by **82.6%** in total (from 64%
+to 99.6% per fixture; `git diff` 32%). Those fixtures are deliberately noisy. A real session also
+carries system prompts, code, and file reads that Squeeze never touches, so **expect much less per
+session: the design target is roughly 20 to 40% fewer input tokens on tool-heavy agent sessions.**
+We have not benchmarked full sessions yet; treat that range as a goal, not a measurement.
+
+Squeeze **never** modifies file-read tools (`Read`, `read_file`, `view`, …) or `cat`/`head`/`sed`
+style commands, because your agent's next Edit call must match those bytes exactly. Short errors
+(under 4,000 characters) pass through untouched. Output is never made longer.
+Details: [docs/squeeze.md](docs/squeeze.md).
+
+### Savings ledger
+
+Every request records tokens in/out, cache reads/writes, cost (from the provider's TOML pricing),
+tokens saved by Squeeze and the dollar value of that saving. The desktop app shows totals for
+today, 7 and 30 days.
+
+### Multi-account round-robin
+
+Add several keys for the same provider (`--label work`, `--label personal`). The router rotates
+between them and tracks health per key: cooldown state, last error, latency, success and failure counts.
+
+### Budgets
+
+Set `daily_budget_usd` on any tier. Once today's spend on that tier reaches the cap, the tier is
+skipped (and the route reason says so) until the next day.
+
+### Desktop app
+
+A Tauri 2 tray app (React + TypeScript) with the router running in-process: overview, live request
+stream with route reasons, providers and keys, profiles, one-click client connect, settings,
+and a ⌘K command palette. Closing the window keeps the router running in the tray.
+
+![Live requests](docs/images/live.png)
+
+Details: [docs/desktop.md](docs/desktop.md).
+
+## Supported clients
+
+| Client | Setup | How |
+|---|---|---|
+| **Claude Code** | Auto | Sets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `~/.claude/settings.json`. Claude Code keeps its own `claude-*` model names; 9AIHub routes them. |
+| **OpenCode** | Auto | Adds a `9aihub` provider (`@ai-sdk/openai-compatible`) and default model to `~/.config/opencode/opencode.json`. |
+| **Cline** | Manual | Settings → API Provider *OpenAI Compatible*, base URL `http://127.0.0.1:31391/v1`, your `sk-hub-…` key. Cline stores this in VS Code storage, so we can't write it. |
+| **Cursor** | Manual | Override the OpenAI base URL. **Caveat:** Cursor sends requests from its own servers, so `127.0.0.1` is unreachable; you need a tunnel (ngrok, cloudflared) protected by your `sk-hub` key. Chat/Agent only, not Tab. |
+| **Codex CLI** | Manual (auto in v0.2) | Codex only talks to custom providers over the OpenAI **Responses API**. 9AIHub v0.1 serves Chat Completions and Messages, so Codex waits for `/v1/responses` in v0.2. |
+
+`connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
+a file it can't parse, and records exactly what it changed so `disconnect` restores only that.
+Per-client details and sources: [docs/clients.md](docs/clients.md).
+
+Any other tool that speaks OpenAI Chat Completions or Anthropic Messages works too: point it at
+`http://127.0.0.1:31391/v1` (OpenAI) or `http://127.0.0.1:31391` (Anthropic) with your `sk-hub-…` key.
+
+## Supported providers
+
+Generated from [`providers/*.toml`](providers/). Prices and model lists were verified on 2026-12-21.
+
+| Provider | Id | Default tier | Wire format | Models listed | Notes |
+|---|---|---|---|---|---|
+| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
+| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
+| Google Gemini | `gemini` | paid | `gemini` | 6 | |
+| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Open catalog: any pulled model tag; no key |
+| OpenAI | `openai` | paid | `openai-chat` | 4 | |
+| OpenRouter | `openrouter` | paid | `openai-chat` | 11 | Open catalog: any `vendor/model` slug |
+
+Adding a provider that speaks an existing wire format is a TOML file plus one line of Rust in the
+built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
+
+## Configuration
+
+`config.toml` is created on first run with a fresh local key and the built-in profiles.
+
+| OS | Config (`config.toml`, `providers/`) | Data (`9aihub.db`) |
+|---|---|---|
+| Linux | `~/.config/9aihub/` | `~/.local/share/9aihub/` |
+| macOS | `~/Library/Application Support/9aihub/` | same |
+| Windows | `%APPDATA%\9aihub\` | same |
+
+| Variable | Effect |
+|---|---|
+| `NINEAIHUB_HOME` | Put everything (config, providers, database, secrets file) in this one directory |
+| `NINEAIHUB_SECRETS=file` | Store API keys in a `0600` `secrets.json` instead of the OS keychain (headless servers, CI) |
+
+```toml
+host = "127.0.0.1"
+port = 31391
+api_key = "sk-hub-…"          # generated; clients send this as Bearer / x-api-key
+retention_days = 30
+
+[router]
+default_profile = "balanced"
+
+# Rewrite client model names before routing. Longest matching glob wins.
+[router.model_map]
+"claude-*" = "hub/balanced"
+"gpt-*"    = "hub/cheap"
+
+[[router.profiles]]
+id = "work"
+description = "Sonnet first, DeepSeek as a capped fallback"
+
+  [[router.profiles.tiers]]
+  name = "primary"
+  targets = ["anthropic/claude-sonnet-5-5", "openrouter/anthropic/claude-sonnet-5.5"]
+
+  [[router.profiles.tiers]]
+  name = "cheap"
+  targets = ["deepseek/deepseek-flash"]
+  daily_budget_usd = 2.0
+
+[squeeze]
+enabled = true
+min_chars = 400
+max_chars = 24000
+exempt_tools = []
+```
+
+The `profiles` list replaces the built-ins, so keep the generated `best`/`balanced`/`cheap` entries
+if you still want them. Full reference: [docs/configuration.md](docs/configuration.md).
+
+## Privacy & security
+
+- **Local only.** The router binds to `127.0.0.1`. Clients and the admin API must present your
+  local `sk-hub-…` key.
+- **Keys in your OS keychain** (macOS Keychain, Windows Credential Manager, Secret Service on Linux).
+  If no keychain is available, keys go to a `0600` file and 9AIHub warns you. Keys never go into
+  SQLite or logs.
+- **Metadata-only logs.** The ledger stores model, tokens, cost, latency, status and route reason,
+  not your prompts or completions.
+- **No telemetry.** 9AIHub talks to the providers you configure and nothing else.
+
+Found a vulnerability? See [SECURITY.md](SECURITY.md).
+
+## Subscriptions & Terms of Service
+
+9AIHub **never reads, stores, or proxies subscription OAuth tokens** (Claude Pro/Max, ChatGPT Plus,
+and similar). It works with **official API keys** from each provider.
+
+Consumer subscriptions are licensed for the vendor's own apps. Anthropic, for example, does not allow
+third-party tools to route requests through Free, Pro or Max plan credentials or to intermediate
+Claude.ai session tokens. See Anthropic's
+[Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance).
+Passing your subscription token through a proxy would put your account at risk, so we don't build it.
+
+**Planned for v0.2, experimental:** a *CLI Bridge* that runs **your own installed, unmodified
+official CLI** (for example `claude -p`), which signs in through the vendor's own flow. 9AIHub never
+sees the credential. Because these CLIs are agents with their own tools and prompts, the bridge will
+suit chat, planning and review requests rather than full agent loops. It will be opt-in, local only,
+and carry a per-vendor ToS note.
+
+## Roadmap
+
+**v0.2**
+- OpenAI **Responses API** (`/v1/responses`), then automatic Codex CLI setup
+- **CLI Bridge** for official vendor CLIs (opt-in, experimental)
+- More cheap providers: Z.ai GLM, MiniMax, Moonshot Kimi, Qwen, xAI, Groq, Mistral
+- **Headless web dashboard**: the desktop UI served by the binary, for servers and Docker
+- **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
+
+Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.
+
+## Contributing
+
+The fastest way to help: **add a provider or fix a model price. That's a TOML pull request.**
+Start with [docs/adding-a-provider.md](docs/adding-a-provider.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Docs: [Getting started](docs/getting-started.md) · [Configuration](docs/configuration.md) ·
+[Profiles & routing](docs/profiles-and-routing.md) · [Squeeze](docs/squeeze.md) ·
+[Clients](docs/clients.md) · [Desktop app](docs/desktop.md) · [Architecture](docs/architecture.md) ·
+[Admin API](docs/admin-api.md)
+
+## License
+
+[MIT](LICENSE). See [NOTICE](NOTICE) for third-party licenses.

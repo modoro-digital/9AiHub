@@ -1,20 +1,399 @@
 //! 9AIHub HTTP server: OpenAI/Anthropic-compatible proxy + admin API.
+//!
+//! [`start`] binds the listener, spawns the axum server on the current tokio
+//! runtime and returns a [`ServerHandle`]. Dropping the handle does NOT stop the
+//! server (the desktop shell relies on this); call [`ServerHandle::shutdown`].
 #![forbid(unsafe_code)]
 
-use std::net::SocketAddr;
+mod admin;
+mod auth;
+mod events;
+mod proxy;
+mod state;
+mod upstream;
+mod util;
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use axum::http::{header, HeaderName, HeaderValue, Method};
+use axum::routing::{get, patch, post};
+use axum::Router as AxumRouter;
+use hub_registry::Registry;
+use hub_router::Router;
+use hub_store::{Account, Config, SecretStore, Store};
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+pub use state::{AppState, HubEvent};
+pub use util::mask_key;
+
+/// Environment variable that allows binding a non-loopback host.
+pub const ALLOW_REMOTE_ENV: &str = "NINEAIHUB_ALLOW_REMOTE";
+/// Environment variable pointing at a built UI (`apps/desktop/dist`) to serve at `/`.
+pub const UI_DIR_ENV: &str = "NINEAIHUB_UI_DIR";
 
 pub struct ServerOptions {
     pub paths: hub_store::Paths,
+    /// Overrides `config.host` for this run (not persisted).
     pub host: Option<String>,
+    /// Overrides `config.port` for this run (not persisted). `Some(0)` = ephemeral port.
     pub port: Option<u16>,
 }
 
 pub struct ServerHandle {
     pub addr: SocketAddr,
     pub api_key: String,
+    state: Arc<AppState>,
+    join: tokio::task::JoinHandle<()>,
 }
 
+impl ServerHandle {
+    /// `http://<addr>`
+    pub fn base_url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// Shared server state (used by tests and the CLI).
+    pub fn state(&self) -> &Arc<AppState> {
+        &self.state
+    }
+
+    /// Gracefully stop the server and wait for it to finish (open streams are closed).
+    pub async fn shutdown(self) {
+        self.state.trigger_shutdown();
+        let _ = tokio::time::timeout(Duration::from_secs(10), self.join).await;
+    }
+
+    /// Run until the server stops (after [`ServerHandle::shutdown`] from elsewhere or a fatal error).
+    pub async fn wait(self) {
+        let _ = self.join.await;
+    }
+
+    /// Run until Ctrl-C / SIGTERM, then shut down gracefully.
+    pub async fn run_until_signal(self) {
+        shutdown_signal().await;
+        tracing::info!("shutting down");
+        self.shutdown().await;
+    }
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = term => {},
+    }
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if h.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    h.parse::<IpAddr>()
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
+}
+
+/// Start the server: load config, open the store, bind, and spawn serving.
 pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
-    let _ = opts;
-    todo!("hub-server: start")
+    let paths = opts.paths;
+    paths
+        .ensure_dirs()
+        .with_context(|| format!("cannot create {}", paths.config_dir.display()))?;
+    let first_run = !paths.config_file.exists();
+    let mut config = Config::load_or_create(&paths.config_file)
+        .with_context(|| format!("cannot load {}", paths.config_file.display()))?;
+    let persisted_host = config.host.clone();
+    let persisted_port = config.port;
+    if let Some(h) = opts.host.filter(|h| !h.trim().is_empty()) {
+        config.host = h;
+    }
+    if let Some(p) = opts.port {
+        config.port = p;
+    }
+    if !is_loopback_host(&config.host) {
+        let allowed = std::env::var(ALLOW_REMOTE_ENV)
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if !allowed {
+            anyhow::bail!(
+                "refusing to bind non-loopback host '{}': 9AIHub is a local router. \
+                 Set {ALLOW_REMOTE_ENV}=1 to override (anyone who can reach the port and \
+                 knows the API key can spend your provider credits)",
+                config.host
+            );
+        }
+        tracing::warn!(
+            host = %config.host,
+            "!!! binding a NON-LOOPBACK address ({ALLOW_REMOTE_ENV}=1). Every client on the network \
+             that knows the API key can use your provider accounts. !!!"
+        );
+    }
+
+    let registry = match Registry::with_overrides(&paths.providers_dir) {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::error!(error = %e, "invalid provider override file; using built-in providers only");
+            Registry::builtin()
+        }
+    };
+    let registry = Arc::new(registry);
+    let store = Store::open(&paths.db_file)
+        .with_context(|| format!("cannot open database {}", paths.db_file.display()))?;
+    let secrets = SecretStore::new(&paths);
+
+    let bind_host = config
+        .host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    let bind_host = if bind_host.eq_ignore_ascii_case("localhost") {
+        "127.0.0.1".to_string()
+    } else {
+        bind_host.to_string()
+    };
+    let ip: IpAddr = bind_host
+        .parse()
+        .with_context(|| format!("invalid host '{}'", config.host))?;
+    let listener = match tokio::net::TcpListener::bind(SocketAddr::new(ip, config.port)).await {
+        Ok(l) => l,
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            anyhow::bail!(
+                "port {} is in use — is 9AIHub already running? use --port",
+                config.port
+            );
+        }
+        Err(e) => return Err(e).with_context(|| format!("cannot bind {}:{}", ip, config.port)),
+    };
+    let addr = listener.local_addr()?;
+
+    if first_run {
+        maybe_add_local_ollama(&store).await;
+    }
+
+    let router = Arc::new(Router::new(registry.clone(), config.router.clone()));
+    let api_key = config.api_key.clone();
+    // Keep the persisted host/port in the in-memory config so saving settings does not
+    // persist one-off CLI overrides.
+    let mut mem_config = config.clone();
+    mem_config.host = persisted_host;
+    mem_config.port = persisted_port;
+    let state = Arc::new(AppState::new(
+        paths.clone(),
+        mem_config,
+        registry,
+        router,
+        store,
+        secrets,
+        addr,
+    )?);
+    state.reload_accounts();
+    state.warm_budgets();
+    state.prune_logs();
+
+    let app = build_app(state.clone());
+    let shutdown_state = state.clone();
+    let join = tokio::spawn(async move {
+        let res = axum::serve(listener, app)
+            .with_graceful_shutdown(async move { shutdown_state.wait_shutdown().await })
+            .await;
+        if let Err(e) = res {
+            tracing::error!(error = %e, "server error");
+        }
+    });
+
+    // Daily maintenance: log retention pruning.
+    let maint = state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(6 * 3600));
+        tick.tick().await;
+        loop {
+            tokio::select! {
+                _ = tick.tick() => maint.prune_logs(),
+                _ = maint.wait_shutdown() => break,
+            }
+        }
+    });
+
+    tracing::info!(%addr, "9AIHub listening");
+    Ok(ServerHandle {
+        addr,
+        api_key,
+        state,
+        join,
+    })
+}
+
+/// First run only: if a local Ollama answers quickly, add an enabled keyless account.
+async fn maybe_add_local_ollama(store: &Store) {
+    let has = store
+        .list_accounts()
+        .map(|a| a.iter().any(|a| a.provider == "ollama"))
+        .unwrap_or(true);
+    if has {
+        return;
+    }
+    let client = match reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_millis(300))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let ok = client
+        .get("http://127.0.0.1:11434/api/tags")
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    if !ok {
+        return;
+    }
+    let acc = Account {
+        id: util::new_account_id(),
+        provider: "ollama".into(),
+        label: "Local Ollama".into(),
+        enabled: true,
+        base_url: None,
+        created_at_ms: util::now_ms(),
+    };
+    match store.insert_account(&acc) {
+        Ok(()) => tracing::info!("detected local Ollama; added account 'Local Ollama'"),
+        Err(e) => tracing::warn!(error = %e, "could not add Local Ollama account"),
+    }
+}
+
+fn cors_layer() -> CorsLayer {
+    let origins = [
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+        "http://localhost:1420",
+        "http://127.0.0.1:1420",
+    ];
+    let origins: Vec<HeaderValue> = origins
+        .iter()
+        .filter_map(|o| HeaderValue::from_str(o).ok())
+        .collect();
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            HeaderName::from_static("x-api-key"),
+            HeaderName::from_static("anthropic-version"),
+            HeaderName::from_static("anthropic-beta"),
+        ])
+        .expose_headers([
+            HeaderName::from_static("x-9aihub-route"),
+            HeaderName::from_static("x-9aihub-attempts"),
+        ])
+        .max_age(Duration::from_secs(600))
+}
+
+/// Build the axum application for `state` (exposed for embedding/tests).
+pub fn build_app(state: Arc<AppState>) -> AxumRouter {
+    let api = AxumRouter::new()
+        .route("/api/status", get(admin::status))
+        .route("/api/stats", get(admin::stats))
+        .route("/api/requests", get(admin::requests))
+        .route("/api/events", get(events::events))
+        .route("/api/providers", get(admin::providers))
+        .route("/api/providers/{id}/accounts", post(admin::add_account))
+        .route(
+            "/api/accounts/{id}",
+            patch(admin::patch_account).delete(admin::delete_account),
+        )
+        .route("/api/accounts/{id}/test", post(admin::test_account))
+        .route(
+            "/api/profiles",
+            get(admin::get_profiles).put(admin::put_profiles),
+        )
+        .route(
+            "/api/settings",
+            get(admin::get_settings).put(admin::put_settings),
+        )
+        .route("/api/clients", get(admin::clients))
+        .route("/api/clients/{id}/connect", post(admin::connect_client))
+        .route(
+            "/api/clients/{id}/disconnect",
+            post(admin::disconnect_client),
+        )
+        .route("/api/models", get(admin::models));
+
+    let proxy = AxumRouter::new()
+        .route("/v1/messages", post(proxy::anthropic_messages))
+        .route("/v1/messages/count_tokens", post(proxy::count_tokens))
+        .route("/v1/chat/completions", post(proxy::openai_chat))
+        .route("/v1/models", get(proxy::list_models));
+
+    let mut app = AxumRouter::new()
+        .route("/health", get(admin::health))
+        .merge(api)
+        .merge(proxy)
+        .route("/api/{*rest}", axum::routing::any(admin::api_not_found))
+        .route("/v1/{*rest}", axum::routing::any(proxy::v1_not_found));
+
+    if let Some(dir) = std::env::var_os(UI_DIR_ENV).filter(|v| !v.is_empty()) {
+        let dir = std::path::PathBuf::from(dir);
+        let index = dir.join("index.html");
+        if index.is_file() {
+            tracing::info!(dir = %dir.display(), "serving desktop UI at /");
+            let serve = tower_http::services::ServeDir::new(&dir)
+                .fallback(tower_http::services::ServeFile::new(index));
+            app = app.fallback_service(serve);
+        } else {
+            tracing::warn!(dir = %dir.display(), "{UI_DIR_ENV} has no index.html; UI not served");
+        }
+    }
+
+    // Body limit: requests with images can be large.
+    app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_key,
+    ))
+    .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
+    .layer(cors_layer())
+    .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loopback_detection() {
+        assert!(is_loopback_host("127.0.0.1"));
+        assert!(is_loopback_host("localhost"));
+        assert!(is_loopback_host("::1"));
+        assert!(is_loopback_host("[::1]"));
+        assert!(!is_loopback_host("0.0.0.0"));
+        assert!(!is_loopback_host("192.168.1.2"));
+    }
 }

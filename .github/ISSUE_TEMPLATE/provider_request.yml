@@ -1,0 +1,60 @@
+name: Provider or model request
+description: Ask for a new provider, a new model, or a price/model update
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Providers are TOML files in `providers/`. If you can, open a PR directly:
+        see docs/adding-a-provider.md. We only add **official APIs** (no web scraping, no subscription-token reuse).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type
+      options:
+        - New provider
+        - New model for an existing provider
+        - Price or context-window correction
+        - Model removed / renamed upstream
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      placeholder: "e.g. Mistral"
+    validations:
+      required: true
+  - type: dropdown
+    id: wire
+    attributes:
+      label: API format
+      description: Which wire format does the API speak?
+      options:
+        - OpenAI-compatible Chat Completions
+        - Anthropic Messages-compatible
+        - Google Gemini
+        - Something else (needs a new translator)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: models
+    attributes:
+      label: Models, context windows and prices
+      description: Model ids exactly as the API expects them, context window, USD per 1M input/output tokens, tools/vision support.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Links to the official model list and pricing pages.
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contribution
+      options:
+        - label: I'm willing to open a PR with the TOML file

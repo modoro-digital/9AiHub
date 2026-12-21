@@ -89,9 +89,11 @@ impl ContentPart {
         match self {
             ContentPart::Text { text } => text.clone(),
             ContentPart::Thinking { text, .. } => text.clone(),
-            ContentPart::ToolResult { content, .. } => {
-                content.iter().map(|p| p.plain_text()).collect::<Vec<_>>().join("\n")
-            }
+            ContentPart::ToolResult { content, .. } => content
+                .iter()
+                .map(|p| p.plain_text())
+                .collect::<Vec<_>>()
+                .join("\n"),
             _ => String::new(),
         }
     }
@@ -105,10 +107,16 @@ pub struct Message {
 
 impl Message {
     pub fn user_text(s: impl Into<String>) -> Self {
-        Message { role: Role::User, content: vec![ContentPart::text(s)] }
+        Message {
+            role: Role::User,
+            content: vec![ContentPart::text(s)],
+        }
     }
     pub fn assistant_text(s: impl Into<String>) -> Self {
-        Message { role: Role::Assistant, content: vec![ContentPart::text(s)] }
+        Message {
+            role: Role::Assistant,
+            content: vec![ContentPart::text(s)],
+        }
     }
 }
 
@@ -170,9 +178,9 @@ impl ChatRequest {
         self.messages.iter().any(|m| {
             m.content.iter().any(|p| match p {
                 ContentPart::Image { .. } => true,
-                ContentPart::ToolResult { content, .. } => {
-                    content.iter().any(|c| matches!(c, ContentPart::Image { .. }))
-                }
+                ContentPart::ToolResult { content, .. } => content
+                    .iter()
+                    .any(|c| matches!(c, ContentPart::Image { .. })),
                 _ => false,
             })
         })
@@ -242,18 +250,49 @@ pub struct ChatResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamEvent {
-    Start { id: String, model: String },
-    TextStart { index: usize },
-    TextDelta { index: usize, text: String },
-    ThinkingStart { index: usize },
-    ThinkingDelta { index: usize, text: String },
-    ThinkingSignature { index: usize, signature: String },
-    ToolUseStart { index: usize, id: String, name: String },
-    ToolInputDelta { index: usize, partial_json: String },
-    BlockStop { index: usize },
-    Usage { usage: Usage },
-    Stop { stop_reason: StopReason },
-    Error { message: String },
+    Start {
+        id: String,
+        model: String,
+    },
+    TextStart {
+        index: usize,
+    },
+    TextDelta {
+        index: usize,
+        text: String,
+    },
+    ThinkingStart {
+        index: usize,
+    },
+    ThinkingDelta {
+        index: usize,
+        text: String,
+    },
+    ThinkingSignature {
+        index: usize,
+        signature: String,
+    },
+    ToolUseStart {
+        index: usize,
+        id: String,
+        name: String,
+    },
+    ToolInputDelta {
+        index: usize,
+        partial_json: String,
+    },
+    BlockStop {
+        index: usize,
+    },
+    Usage {
+        usage: Usage,
+    },
+    Stop {
+        stop_reason: StopReason,
+    },
+    Error {
+        message: String,
+    },
 }
 
 #[cfg(test)]
