@@ -13,7 +13,7 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 
 </div>
 
-> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 22 providers
+> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 40 providers
 > and 14 coding tools. It is early software: expect rough edges and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
@@ -148,6 +148,41 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 | cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro (direct and via OpenRouter) |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
+**`hub/free`**: official free tiers only, strongest free coding models first, then local. Costed at $0.
+
+| Tier | Targets |
+|---|---|
+| free | NVIDIA Kimi K3, NVIDIA DeepSeek V4 Pro, OpenRouter GLM-5.3 `:free`, NVIDIA GLM-5.3, Gemini 3.8 Flash, Cerebras / Groq Qwen 3.8 27B, Cohere Command A+, GPT-OSS 120B (Cerebras, Groq, SambaNova), Requesty Gemma 4 31B, Gemini 3.5 Flash-Lite |
+| local | Ollama `qwen3-coder`, `qwen3.5` |
+
+### Code for free
+
+`hub/free` routes only to models listed in a provider's official free tier, so you can run a coding
+agent without a card. Get one or more of these keys (all free, no subscription tokens involved):
+
+| Key | Where | What you get |
+|---|---|---|
+| NVIDIA API Catalog | [build.nvidia.com](https://build.nvidia.com) | Kimi K3, DeepSeek V4 Pro, GLM-5.3 on a trial with no per-token charge (~40 RPM) |
+| Google AI Studio | [aistudio.google.com](https://aistudio.google.com) | Gemini 3.8 Flash and 3.5 Flash-Lite on a key without billing (small daily caps) |
+| Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai) | Qwen 3.8 27B and GPT-OSS 120B, about 1M tokens/day |
+| Groq | [console.groq.com](https://console.groq.com) | GPT-OSS and Qwen 3.8 27B, 100 requests/day per model |
+| OpenRouter | [openrouter.ai](https://openrouter.ai) | `:free` models such as GLM-5.3, 50 requests/day (1,000 after a $10 top-up) |
+| Cohere | [dashboard.cohere.com](https://dashboard.cohere.com) | Command A+, free until rate limits |
+| SambaNova, Requesty | [cloud.sambanova.ai](https://cloud.sambanova.ai), [app.requesty.ai](https://app.requesty.ai) | GPT-OSS 120B / Gemma 4 31B, small daily caps |
+
+```bash
+9aihub add-key nvidia        # paste the key when prompted; repeat for each provider
+9aihub add-key gemini
+9aihub connect claude-code --map opus=hub/free --map sonnet=hub/free --map haiku=hub/free
+```
+
+The desktop app's **Providers → Free tier** filter lists every free tier with its limits and a
+sign-up link. Requests routed through `hub/free` are recorded at $0 for free-tier models; the same
+model reached any other way (for example `gemini/gemini-3.8-flash` directly) keeps its paid price,
+because Gemini, Groq and Cerebras bill the same model ids on paid keys. Free tiers change often and
+are rate limited: add several providers so `hub/free` can fall back, and keep local models as the
+last tier.
+
 Profiles are plain config: edit them, add your own, set a per-tier daily budget.
 Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md).
 
@@ -245,30 +280,48 @@ Messages works too: point it at
 
 Generated from [`providers/*.toml`](providers/). Prices and model lists were verified on 2026-12-21.
 
-| Provider | Id | Default tier | Wire format | Models listed | Notes |
-|---|---|---|---|---|---|
-| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | International (Singapore) region; keys are region-bound |
-| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
-| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Paid-tier context limits |
-| Chutes | `chutes` | paid | `openai-chat` | 4 | Open catalog |
-| Cohere | `cohere` | free | `openai-chat` | 1 | OpenAI Compatibility API; Command A+ free until rate limits |
-| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
-| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | Open catalog: any `accounts/<owner>/models/<model>` path |
-| Google Gemini | `gemini` | paid | `gemini` | 6 | |
-| Groq | `groq` | cheap | `openai-chat` | 3 | |
-| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | Open catalog; tool calling documented for GLM models only |
-| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
-| Mistral AI | `mistral` | paid | `openai-chat` | 4 | |
-| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | Anthropic-compatible endpoint |
-| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | Open catalog |
-| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Open catalog; free trial endpoints, no per-token price |
-| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Open catalog: any pulled model tag; no key |
-| OpenAI | `openai` | paid | `openai-chat` | 4 | |
-| OpenRouter | `openrouter` | paid | `openai-chat` | 11 | Open catalog: any `vendor/model` slug |
-| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | Open catalog (international site) |
-| Together AI | `together` | paid | `openai-chat` | 6 | Open catalog |
-| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | Prices double for prompts ≥200K tokens |
-| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
+| Provider | Id | Default tier | Wire format | Models listed | Free tier | Notes |
+|---|---|---|---|---|---|---|
+| AI21 Labs (Jamba) | `ai21` | paid | `openai-chat` | 2 | Trial credit | Max 4,096 output tokens; no streaming with tools |
+| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | | International (Singapore) region; keys are region-bound |
+| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | | |
+| Baseten Model APIs | `baseten` | cheap | `openai-chat` | 1 | | Open catalog |
+| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | Paid-tier context limits |
+| Chutes | `chutes` | paid | `openai-chat` | 4 | | Open catalog |
+| Cohere | `cohere` | free | `openai-chat` | 1 | Yes (`hub/free`) | OpenAI Compatibility API; Command A+ free until rate limits |
+| DeepInfra | `deepinfra` | cheap | `openai-chat` | 3 | | Open catalog; `path` override (`/v1/openai/chat/completions`) |
+| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | | |
+| Featherless | `featherless` | paid | `openai-chat` | 1 | | Open catalog; tool calling not documented |
+| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | | Open catalog: any `accounts/<owner>/models/<model>` path |
+| Google Gemini | `gemini` | paid | `gemini` | 6 | Yes (`hub/free`) | |
+| Groq | `groq` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | |
+| Hugging Face Inference Providers | `huggingface` | paid | `openai-chat` | 1 | | Open catalog; HF token; listed model pins a provider (`:novita`) |
+| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | | Open catalog; tool calling documented for GLM models only |
+| Inception (Mercury) | `inception` | cheap | `openai-chat` | 2 | | Mercury diffusion models; launch discount on Mercury 3 |
+| Jan (local) | `jan` | local | `openai-chat` | 0 | Local | Open catalog; port 1337; optional key |
+| llama.cpp server (local) | `llamacpp` | local | `openai-chat` | 0 | Local | Open catalog; default port 9931 (older builds: 8080) |
+| LM Studio (local) | `lmstudio` | local | `openai-chat` | 0 | Local | Open catalog; no key; port 1234 |
+| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
+| Mistral AI | `mistral` | paid | `openai-chat` | 4 | | |
+| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | | Anthropic-compatible endpoint |
+| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | | Open catalog |
+| Novita AI | `novita` | cheap | `openai-chat` | 3 | | Open catalog |
+| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Yes (`hub/free`) | Open catalog; free trial endpoints, no per-token price |
+| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Local | Open catalog: any pulled model tag; no key |
+| OpenAI | `openai` | paid | `openai-chat` | 4 | | |
+| OpenRouter | `openrouter` | paid | `openai-chat` | 12 | Yes (`hub/free`) | Open catalog: any `vendor/model` slug |
+| OVHcloud AI Endpoints | `ovhcloud` | cheap | `openai-chat` | 3 | | EU; case-sensitive model ids |
+| Requesty | `requesty` | paid | `openai-chat` | 2 | Yes (`hub/free`) | Open catalog; 5% top-up fee not included |
+| SambaNova Cloud | `sambanova` | free | `openai-chat` | 4 | Yes (`hub/free`) | Preview models; prices unpublished in docs (costed at $0) |
+| Scaleway Generative APIs | `scaleway` | cheap | `openai-chat` | 3 | Trial credit | EU; prices are EUR stored as-is |
+| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | | Open catalog (international site) |
+| StepFun | `stepfun` | cheap | `openai-chat` | 1 | | International platform |
+| Together AI | `together` | paid | `openai-chat` | 6 | | Open catalog |
+| Upstage (Solar) | `upstage` | cheap | `openai-chat` | 2 | | Prices exclude VAT |
+| Vercel AI Gateway | `vercel` | paid | `openai-chat` | 2 | Trial credit | Open catalog; provider list prices, no markup |
+| vLLM (local) | `vllm` | local | `openai-chat` | 0 | Local | Open catalog; key only if started with `--api-key` |
+| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | | Prices double for prompts ≥200K tokens |
+| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
 
 Adding a provider that speaks an existing wire format is a TOML file plus one line of Rust in the
 built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).

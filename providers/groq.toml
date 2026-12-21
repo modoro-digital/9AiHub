@@ -1,6 +1,7 @@
 # verified: 2026-12-21 https://console.groq.com/docs/models
 # verified: 2026-12-21 https://console.groq.com/docs/model/openai/gpt-oss-120b
 # verified: 2026-12-21 https://console.groq.com/docs/model/qwen/qwen3.8-27b
+# verified: 2026-12-21 https://console.groq.com/docs/rate-limits (free plan limits)
 # Prices in USD per 1M tokens, on-demand tier. Only models with published per-token prices are
 # listed (Llama 3.x and the MiniMax preview are "contact sales"). qwen/qwen3.8-27b is a preview
 # model that Groq may withdraw at short notice.
@@ -10,7 +11,14 @@ wire = "openai-chat"
 base_url = "https://api.groq.com/openai"
 auth = { kind = "bearer" }
 docs = "https://console.groq.com/docs"
+signup_url = "https://console.groq.com"
 tier = "cheap"
+
+[free_tier]
+available = true
+notes = "Free plan: 10 RPM, 100 req/day, 8K TPM, 200K tokens/day per model"
+docs_url = "https://console.groq.com/docs/rate-limits"
+models = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 
 [[models]]
 id = "openai/gpt-oss-120b"

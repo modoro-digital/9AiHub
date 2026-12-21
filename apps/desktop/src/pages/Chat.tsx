@@ -23,7 +23,7 @@ const SETTINGS_KEY = "9aihub.chat.settingsOpen";
 
 const PROMPTS = [
   { title: "Write a rate limiter", body: "Write a token-bucket rate limiter in Rust with no dependencies." },
-  { title: "Explain the profiles", body: "Explain the difference between hub/best, hub/balanced and hub/cheap." },
+  { title: "Explain the profiles", body: "Explain the difference between hub/best, hub/balanced, hub/cheap and hub/free." },
   { title: "Review a diff", body: "Review this diff for bugs and edge cases:\n\n" },
   { title: "Draft a commit message", body: "Write a conventional commit message for these changes:\n\n" },
 ];

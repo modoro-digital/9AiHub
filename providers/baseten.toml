@@ -1,0 +1,24 @@
+# verified: 2026-12-21 https://docs.baseten.co/inference/model-apis/coding-agents
+# verified: 2026-12-21 https://docs.baseten.co/inference/model-apis/pricing-and-limits
+# verified: 2026-12-21 https://www.baseten.co/pricing/
+# Baseten Model APIs, OpenAI-compatible (https://inference.baseten.co/v1). Prices in USD per 1M
+# tokens. Baseten does not publish the served context window; GLM-5.3's native 1M window is
+# listed (see zai.toml). Unverified accounts are limited to 15 RPM / 100K TPM.
+id = "baseten"
+name = "Baseten Model APIs"
+wire = "openai-chat"
+base_url = "https://inference.baseten.co"
+auth = { kind = "bearer" }
+docs = "https://docs.baseten.co/inference/model-apis/overview"
+signup_url = "https://www.baseten.co"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Baseten)"
+context = 1000000
+input_per_mtok = 1.40
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.14
+caps = ["tools", "streaming", "thinking", "prompt_cache"]

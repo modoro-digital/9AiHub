@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import {
+  Gift,
   BookOpen,
   Brain,
   Check,
@@ -25,6 +26,7 @@ import { ConfirmDialog, Sheet, useToast } from "@/components/ui/overlay";
 import { HealthPill, ProviderLogo, TierBadge } from "@/components/common";
 import { accountState, fmtPrice, remainingMs, WIRE_LABEL } from "./status";
 import { useTestRunnerCtx } from "./testRunner";
+import { FreeTierBadge, hasFreeTier } from "./FreeTier";
 
 const AUTH_LABEL: Record<string, string> = { bearer: "Bearer token", header: "API key header", none: "No key" };
 
@@ -54,6 +56,7 @@ export function ProviderDrawer({
               <div className="flex items-center gap-2">
                 <h2 className="truncate text-[15px] font-semibold">{p.name}</h2>
                 <TierBadge tier={p.tier} />
+                {hasFreeTier(p) && <FreeTierBadge />}
               </div>
               <p className="truncate font-mono text-[11.5px] text-faint">{p.id}</p>
             </div>
@@ -114,6 +117,32 @@ function DrawerBody({
           </span>
           <CopyButton value={p.base_url} label="Copy base URL" />
         </div>
+        {p.free_tier?.available && (
+          <div className="border-t border-line bg-good/6 px-3 py-2.5 text-[12px]">
+            <p className="flex items-center gap-1.5 font-medium text-good">
+              <Gift className="size-3.5" aria-hidden /> Free tier
+            </p>
+            {p.free_tier.notes && <p className="mt-0.5 text-muted">{p.free_tier.notes}</p>}
+            {(p.free_tier.models?.length ?? 0) > 0 && (
+              <p className="mt-1 text-faint">
+                Used by <code className="font-mono text-fg">hub/free</code>:{" "}
+                <span className="font-mono">{p.free_tier.models?.join(", ")}</span>
+              </p>
+            )}
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+              {p.signup_url && (
+                <a href={p.signup_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-accent hover:underline">
+                  Sign up <ExternalLink className="size-3" />
+                </a>
+              )}
+              {p.free_tier.docs_url && (
+                <a href={p.free_tier.docs_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-accent hover:underline">
+                  Free-tier limits <ExternalLink className="size-3" />
+                </a>
+              )}
+            </div>
+          </div>
+        )}
         {(p.docs || p.key_url) && (
           <div className="flex items-center gap-4 border-t border-line bg-surface-2/40 px-3 py-2 text-[12px]">
             {p.docs && (

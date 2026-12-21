@@ -1,0 +1,37 @@
+# verified: 2026-12-21 https://console.upstage.ai/docs/capabilities/generate/chat
+# verified: 2026-12-21 https://console.upstage.ai/docs/models/solar-pro-4
+# verified: 2026-12-21 https://console.upstage.ai/docs/models/solar-mini-4-5
+# verified: 2026-12-21 https://www.upstage.ai/pricing/api
+# Upstage Solar, OpenAI-compatible (base https://api.upstage.ai/v1). Prices in USD per 1M tokens,
+# excluding 10% VAT. Solar Mini 4.5 has a temporary 70% discount until Jan 6 that is not applied.
+id = "upstage"
+name = "Upstage (Solar)"
+wire = "openai-chat"
+base_url = "https://api.upstage.ai"
+auth = { kind = "bearer" }
+docs = "https://console.upstage.ai/docs"
+key_url = "https://console.upstage.ai/api-keys"
+signup_url = "https://console.upstage.ai"
+tier = "cheap"
+
+[[models]]
+id = "solar-pro4"
+name = "Solar Pro 4"
+context = 512000
+max_output = 128000
+input_per_mtok = 0.30
+output_per_mtok = 1.20
+cache_read_per_mtok = 0.06
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+aliases = ["solar-pro4-260806"]
+
+[[models]]
+id = "solar-mini-4-5"
+name = "Solar Mini 4.5"
+context = 512000
+max_output = 128000
+input_per_mtok = 0.10
+output_per_mtok = 0.40
+cache_read_per_mtok = 0.01
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+aliases = ["solar-mini-4-5-261203"]

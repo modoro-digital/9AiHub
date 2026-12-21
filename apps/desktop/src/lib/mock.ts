@@ -92,6 +92,8 @@ let PROVIDERS: ProviderDef[] = [
     models: [
       m("gemini-2.5-pro", 1_048_576, 1.25, 10, ["tools", "vision", "streaming", "thinking"], "Gemini 2.5 Pro"),
       m("gemini-2.5-flash", 1_048_576, 0.3, 2.5, ["tools", "vision", "streaming"], "Gemini 2.5 Flash"),
+      m("gemini-3.8-flash", 1_048_576, 0.75, 3.75, ["tools", "vision", "streaming", "thinking"], "Gemini 3.8 Flash"),
+      m("gemini-3.5-flash-lite", 1_048_576, 0.3, 2.5, ["tools", "vision", "streaming"], "Gemini 3.5 Flash-Lite"),
     ],
   },
   {
@@ -109,6 +111,7 @@ let PROVIDERS: ProviderDef[] = [
       m("qwen/qwen3-coder", 262_144, 0.22, 0.95, ["tools", "streaming"]),
       m("z-ai/glm-4.6", 202_752, 0.4, 1.75, ["tools", "streaming"]),
       m("moonshotai/kimi-k2", 131_072, 0.38, 1.52, ["tools", "streaming"]),
+      m("z-ai/glm-5.3:free", 1_048_576, 0, 0, ["tools", "streaming", "thinking"], "GLM-5.3 (free)"),
     ],
   },
   {
@@ -128,17 +131,37 @@ let PROVIDERS: ProviderDef[] = [
   },
   ...(
     [
+      ["lmstudio", "LM Studio (local)", "http://127.0.0.1:1234", "https://lmstudio.ai/docs/developer/openai-compat"],
+      ["vllm", "vLLM (local)", "http://127.0.0.1:8000", "https://docs.vllm.ai"],
+      ["llamacpp", "llama.cpp server (local)", "http://127.0.0.1:9931", "https://github.com/ggml-org/llama.cpp"],
+      ["jan", "Jan (local)", "http://127.0.0.1:1337", "https://docs.jan.ai/desktop/api-server"],
+    ] as const
+  ).map(
+    ([id, name, base_url, docs]): ProviderDef => ({
+      id,
+      name,
+      wire: "openai-chat",
+      base_url,
+      tier: "local",
+      key_url: null,
+      docs,
+      auth_kind: "none",
+      open_catalog: true,
+      models: [],
+    }),
+  ),
+  ...(
+    [
       // id, name, tier, base, models: [id, ctx, in, out]
       ["deepseek", "DeepSeek", "cheap", "https://api.deepseek.com", [["deepseek-chat", 128_000, 0.28, 0.42], ["deepseek-reasoner", 128_000, 0.28, 0.42]]],
       ["xai", "xAI", "paid", "https://api.x.ai", [["grok-4", 256_000, 3, 15], ["grok-code-fast-1", 256_000, 0.2, 1.5]]],
       ["mistral", "Mistral AI", "paid", "https://api.mistral.ai", [["mistral-large-latest", 128_000, 2, 6], ["devstral-medium", 128_000, 0.4, 2], ["codestral-latest", 256_000, 0.3, 0.9]]],
-      ["cohere", "Cohere", "paid", "https://api.cohere.ai/compatibility", [["command-a-03-2025", 256_000, 2.5, 10]]],
-      ["perplexity", "Perplexity", "paid", "https://api.perplexity.ai", [["sonar-pro", 200_000, 3, 15], ["sonar", 128_000, 1, 1]]],
-      ["groq", "Groq", "cheap", "https://api.groq.com/openai", [["moonshotai/kimi-k2-instruct", 131_072, 1, 3], ["openai/gpt-oss-120b", 131_072, 0.15, 0.75]]],
+      ["cohere", "Cohere", "free", "https://api.cohere.ai/compatibility", [["command-a-plus-05-2026", 128_000, 0, 0]]],
+      ["groq", "Groq", "cheap", "https://api.groq.com/openai", [["openai/gpt-oss-120b", 131_072, 0.33, 0.71], ["qwen/qwen3.8-27b", 131_072, 0.8, 4]]],
       ["together", "Together AI", "cheap", "https://api.together.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3.1", 131_072, 0.6, 1.7]]],
       ["fireworks", "Fireworks AI", "cheap", "https://api.fireworks.ai/inference", [["accounts/fireworks/models/kimi-k2-instruct", 131_072, 0.6, 2.5], ["accounts/fireworks/models/glm-4p6", 202_752, 0.55, 2.19]]],
-      ["cerebras", "Cerebras", "cheap", "https://api.cerebras.ai", [["qwen-3-coder-480b", 131_072, 2, 2], ["gpt-oss-120b", 131_072, 0.35, 0.75]]],
-      ["nvidia", "NVIDIA NIM", "cheap", "https://integrate.api.nvidia.com", [["moonshotai/kimi-k2-instruct", 131_072, 0, 0], ["qwen/qwen3-coder-480b-a35b-instruct", 262_144, 0, 0]]],
+      ["cerebras", "Cerebras", "cheap", "https://api.cerebras.ai", [["qwen-3.8-27b", 131_072, 0.99, 1.49], ["gpt-oss-120b", 131_072, 0.35, 0.75]]],
+      ["nvidia", "NVIDIA NIM", "free", "https://integrate.api.nvidia.com", [["moonshotai/kimi-k3", 1_048_576, 0, 0], ["deepseek-ai/deepseek-v4-pro", 1_000_000, 0, 0], ["z-ai/glm-5.3", 1_048_576, 0, 0]]],
       ["nebius", "Nebius AI Studio", "cheap", "https://api.studio.nebius.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.4, 1.8], ["deepseek-ai/DeepSeek-V3-0324", 163_840, 0.5, 1.5]]],
       ["siliconflow", "SiliconFlow", "cheap", "https://api.siliconflow.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.25, 1], ["zai-org/GLM-4.6", 202_752, 0.5, 1.9]]],
       ["hyperbolic", "Hyperbolic", "cheap", "https://api.hyperbolic.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3", 131_072, 0.25, 0.25]]],
@@ -147,6 +170,20 @@ let PROVIDERS: ProviderDef[] = [
       ["minimax", "MiniMax", "cheap", "https://api.minimax.io", [["MiniMax-M2", 204_800, 0.3, 1.2]]],
       ["dashscope", "Alibaba Cloud (Qwen)", "cheap", "https://dashscope-intl.aliyuncs.com/compatible-mode", [["qwen3-coder-plus", 1_000_000, 1, 5], ["qwen3-max", 262_144, 1.2, 6]]],
       ["chutes", "Chutes", "cheap", "https://llm.chutes.ai", [["deepseek-ai/DeepSeek-V3.1", 163_840, 0.2, 0.8], ["zai-org/GLM-4.6", 202_752, 0.4, 1.75]]],
+      ["sambanova", "SambaNova Cloud", "free", "https://api.sambanova.ai", [["gpt-oss-120b", 128_000, 0, 0], ["gemma-4-31B-it", 128_000, 0, 0]]],
+      ["requesty", "Requesty", "paid", "https://router.requesty.ai", [["google/gemma-4-31b-it", 128_000, 0, 0], ["openai/gpt-6-luna", 1_050_000, 0.1, 0.5]]],
+      ["vercel", "Vercel AI Gateway", "paid", "https://ai-gateway.vercel.sh", [["google/gemini-helium", 1_048_576, 1.5, 7.5], ["mistral/mistral-5-flash", 1_000_000, 0.21, 0.6]]],
+      ["huggingface", "Hugging Face Inference Providers", "paid", "https://router.huggingface.co", [["deepseek-ai/DeepSeek-V4.1-Flash:novita", 1_000_000, 0.3, 1.2]]],
+      ["deepinfra", "DeepInfra", "cheap", "https://api.deepinfra.com/v1/openai", [["deepseek-ai/DeepSeek-V4-Pro-0813", 1_048_576, 1.3, 2.6], ["tencent/Hy4-flash", 1_048_576, 0.07, 0.281]]],
+      ["novita", "Novita AI", "cheap", "https://api.novita.ai/openai", [["deepseek/deepseek-v4.1-flash", 1_000_000, 0.3, 1.2], ["qwen/qwen4-35b-a3b", 1_000_000, 0.057, 0.339]]],
+      ["inception", "Inception (Mercury)", "cheap", "https://api.inceptionlabs.ai", [["mercury-3", 1_000_000, 0.1, 0.35]]],
+      ["ai21", "AI21 Labs (Jamba)", "paid", "https://api.ai21.com/studio", [["jamba-large", 256_000, 2, 8], ["jamba-mini", 256_000, 0.2, 0.4]]],
+      ["upstage", "Upstage (Solar)", "cheap", "https://api.upstage.ai", [["solar-pro4", 512_000, 0.3, 1.2], ["solar-mini-4-5", 512_000, 0.1, 0.4]]],
+      ["scaleway", "Scaleway Generative APIs", "cheap", "https://api.scaleway.ai", [["qwen3.8-27b", 256_000, 0.6, 3.3], ["gpt-oss-120b", 128_000, 0.15, 0.6]]],
+      ["ovhcloud", "OVHcloud AI Endpoints", "cheap", "https://oai.endpoints.kepler.ai.cloud.ovh.net", [["Qwen3.8-27B", 262_144, 0.47, 3.19], ["gpt-oss-120b", 131_072, 0.09, 0.47]]],
+      ["baseten", "Baseten Model APIs", "cheap", "https://inference.baseten.co", [["zai-org/GLM-5.3", 1_000_000, 1.4, 4.4]]],
+      ["featherless", "Featherless", "paid", "https://api.featherless.ai", [["zai-org/GLM-5.3", 256_000, 1.4, 4.4]]],
+      ["stepfun", "StepFun", "cheap", "https://api.stepfun.ai", [["step-3.7-flash", 256_000, 0.2, 1.15]]],
     ] as [string, string, string, string, [string, number, number, number][]][]
   ).map(
     ([id, name, tier, base_url, ms]): ProviderDef => ({
@@ -176,6 +213,107 @@ let PROVIDERS: ProviderDef[] = [
     models: [m("qwen3-coder-30b-a3b", 131_072, 0, 0, ["tools", "streaming"]), m("gpt-oss-20b", 131_072, 0, 0, ["tools", "streaming"])],
   },
 ];
+
+// Official free tiers (mirrors the `[free_tier]` blocks in /providers/*.toml).
+const FREE_TIERS: Record<string, Pick<ProviderView, "free_tier" | "signup_url">> = {
+  gemini: {
+    signup_url: "https://aistudio.google.com",
+    free_tier: {
+      available: true,
+      notes: "AI Studio keys without billing; per-model daily caps shown in AI Studio (about 20 req/day on 3.8 Flash)",
+      docs_url: "https://ai.google.dev/gemini-api/docs/rate-limits",
+      models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+    },
+  },
+  groq: {
+    signup_url: "https://console.groq.com",
+    free_tier: {
+      available: true,
+      notes: "Free plan: 10 RPM, 100 req/day, 8K TPM, 200K tokens/day per model",
+      docs_url: "https://console.groq.com/docs/rate-limits",
+      models: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+    },
+  },
+  cerebras: {
+    signup_url: "https://cloud.cerebras.ai",
+    free_tier: {
+      available: true,
+      notes: "Free trial: 1M tokens/day on GPT-OSS 120B; Qwen 3.8 27B at 300 RPM; smaller context",
+      docs_url: "https://inference-docs.cerebras.ai/support/rate-limits",
+      models: ["gpt-oss-120b", "qwen-3.8-27b"],
+    },
+  },
+  openrouter: {
+    signup_url: "https://openrouter.ai",
+    free_tier: {
+      available: true,
+      notes: ":free model variants: 50 req/day, 1,000 req/day after buying $10 of credits",
+      docs_url: "https://openrouter.ai/docs/faq",
+      models: ["z-ai/glm-5.3:free"],
+    },
+  },
+  nvidia: {
+    signup_url: "https://build.nvidia.com",
+    free_tier: {
+      available: true,
+      notes: "API Catalog trial: no per-token charge, about 40 RPM; for prototyping under the trial terms",
+      docs_url: "https://docs.api.nvidia.com/nim/reference/llm-apis",
+      models: ["moonshotai/kimi-k3", "deepseek-ai/deepseek-v4-pro", "z-ai/glm-5.3"],
+    },
+  },
+  cohere: {
+    signup_url: "https://dashboard.cohere.com",
+    free_tier: {
+      available: true,
+      notes: "Command A+ is free on trial and production keys until rate limits; trial keys are not for production",
+      docs_url: "https://docs.cohere.com/docs/command-a-plus",
+      models: ["command-a-plus-05-2026"],
+    },
+  },
+  sambanova: {
+    signup_url: "https://cloud.sambanova.ai",
+    free_tier: {
+      available: true,
+      notes: "No payment method linked: 20 RPM, 20 req/day, 200K tokens/day per model",
+      docs_url: "https://docs.sambanova.ai/docs/en/models/rate-limits",
+      models: ["gpt-oss-120b", "gemma-4-31B-it"],
+    },
+  },
+  requesty: {
+    signup_url: "https://app.requesty.ai",
+    free_tier: {
+      available: true,
+      notes: "Free models need no card or balance; daily request limit per account, each free model expires",
+      docs_url: "https://docs.requesty.ai/quickstart",
+      models: ["google/gemma-4-31b-it"],
+    },
+  },
+  vercel: {
+    signup_url: "https://vercel.com/signup",
+    free_tier: {
+      available: true,
+      notes: "Monthly free credits on a subset of models, rate limited per model; ends when you buy credits",
+      docs_url: "https://vercel.com/docs/ai-gateway/pricing",
+    },
+  },
+  scaleway: {
+    signup_url: "https://www.scaleway.com/en/generative-apis/",
+    free_tier: {
+      available: true,
+      notes: "First 1,000,000 tokens free, then pay-as-you-go",
+      docs_url: "https://www.scaleway.com/en/pricing/model-as-a-service/",
+    },
+  },
+  ai21: {
+    signup_url: "https://www.ai21.com",
+    free_tier: {
+      available: true,
+      notes: "$10 trial credit for new accounts, valid for 3 months",
+      docs_url: "https://docs.ai21.com/docs/usage-cost",
+    },
+  },
+};
+PROVIDERS = PROVIDERS.map((p) => ({ ...p, ...FREE_TIERS[p.id] }));
 
 const t0 = now() - 40 * DAY;
 let accounts: Account[] = EMPTY
@@ -253,6 +391,32 @@ let profiles: ProfilesDoc = {
       tiers: [
         { name: "Cheap", targets: ["openrouter/qwen/qwen3-coder", "openai/gpt-5-mini"], daily_budget_usd: 1 },
         { name: "Local", targets: ["ollama/qwen2.5-coder:14b", "ollama/llama3.1:8b"] },
+      ],
+    },
+    {
+      id: "free",
+      description:
+        "Official free tiers only (Gemini, Groq, Cerebras, NVIDIA, OpenRouter :free, Cohere, SambaNova, Requesty), strongest coding models first, then local models. Usage is costed at $0.",
+      tiers: [
+        {
+          name: "free",
+          targets: [
+            "nvidia/moonshotai/kimi-k3",
+            "nvidia/deepseek-ai/deepseek-v4-pro",
+            "openrouter/z-ai/glm-5.3:free",
+            "nvidia/z-ai/glm-5.3",
+            "gemini/gemini-3.8-flash",
+            "cerebras/qwen-3.8-27b",
+            "groq/qwen/qwen3.8-27b",
+            "cohere/command-a-plus-05-2026",
+            "cerebras/gpt-oss-120b",
+            "groq/openai/gpt-oss-120b",
+            "sambanova/gpt-oss-120b",
+            "requesty/google/gemma-4-31b-it",
+            "gemini/gemini-3.5-flash-lite",
+          ],
+        },
+        { name: "local", targets: ["ollama/qwen2.5-coder:14b", "ollama/llama3.1:8b"] },
       ],
     },
   ],

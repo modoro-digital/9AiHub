@@ -1,0 +1,13 @@
+# verified: 2026-12-21 https://lmstudio.ai/docs/developer/openai-compat
+# Local LM Studio server via its OpenAI-compatible endpoint (http://localhost:1234/v1, the
+# default port). Open catalog: route any loaded model as `lmstudio/<model id>` (see
+# GET /v1/models). No models are listed because ids depend on what you download.
+id = "lmstudio"
+name = "LM Studio (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:1234"
+auth = { kind = "none" }
+docs = "https://lmstudio.ai/docs/developer/openai-compat"
+signup_url = "https://lmstudio.ai/download"
+tier = "local"
+open_catalog = true
