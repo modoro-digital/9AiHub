@@ -13,8 +13,9 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 
 </div>
 
-> **Status: v0.1 (pre-release).** The core crates are tested; the HTTP server and CLI are being
-> wired up now. Expect rough edges and breaking config changes until 0.2.
+> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 22 providers
+> and 14 coding tools. It is early software: expect rough edges and possible config changes before 1.0.
+> Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
 ---
 
@@ -74,6 +75,20 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 - **Desktop app** installers (`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`) are on the same release page.
   They are unsigned for now.
 - **Homebrew** tap: coming soon.
+
+#### Opening the unsigned desktop app
+
+The desktop builds are not code-signed yet, so your OS will warn the first time you open them.
+Verify the SHA-256 sum from the release page first if you want to be sure the file is ours.
+
+- **macOS:** open the `.dmg` and drag 9AIHub to Applications. The first time, right-click the app
+  and choose **Open**, then **Open** again. If macOS says the app "is damaged", run
+  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+- **Linux:** `chmod +x 9AIHub_*.AppImage` and run it, or install the `.deb`.
+
+Prefer not to run unsigned apps? Use the CLI (`cargo install` above) and open the dashboard
+in your browser at `http://127.0.0.1:31391/`.
 
 ### 2. Run it, add a key, connect your tool
 
@@ -331,7 +346,11 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
   looks like a key is redacted.
 - **Read-only sharing is opt-in.** The viewer token (`sk-hub-view-…`) only reads redacted
   metadata on `/view/api/*`, is rate-limited and is revoked with `9aihub share --revoke`.
-- **No telemetry.** 9AIHub talks to the providers you configure and nothing else.
+- **Chat stays on your machine.** The desktop Chat screen keeps conversations in the app's local
+  IndexedDB only. They are sent to the provider you chat with and are never written to the hub's
+  logs or shared through the viewer link. Delete a conversation and it is gone.
+- **No telemetry.** 9AIHub talks to the providers you configure and nothing else: no analytics,
+  no crash reporting, no update pings.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
