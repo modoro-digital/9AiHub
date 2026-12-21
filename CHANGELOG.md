@@ -7,6 +7,8 @@ configuration.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 - **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
   binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
@@ -92,5 +94,6 @@ First public release.
 - **Desktop app** (Tauri 2): tray, overview, live requests, providers, profiles, connect, settings,
   command palette.
 
-[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/modoro-digital/9AiHub/releases/tag/v0.1.0
