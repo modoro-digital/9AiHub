@@ -3,12 +3,11 @@
 //! Creates the viewer token (`sk-hub-view-…`) if missing and prints a link
 //! with the token in the URL fragment. `--tunnel` helps expose the hub through
 //! `cloudflared` or `tailscale` when they are installed; 9AIHub never bundles
-//! or downloads them. Only `/view/*` and the static UI are reachable through a
-//! tunnel: the admin API and the proxy refuse tunnelled requests.
+//! or downloads them. Since ADR-008 the viewer link works on this computer and
+//! its LAN only: through a tunnel everybody signs in with an account, and
+//! `--tunnel cloudflare` turns on quick public access (`9aihub public`).
 
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use clap::ValueEnum;
@@ -168,161 +167,44 @@ pub async fn share(paths: &Paths, args: ShareArgs) -> Result<()> {
             Ok(())
         }
         Some(Tunnel::Tailscale) => tailscale(paths, &cfg).await,
-        Some(Tunnel::Cloudflare) => cloudflare(paths, &cfg, &state).await,
+        Some(Tunnel::Cloudflare) => cloudflare(paths, &cfg).await,
     }
 }
 
-// --------------------------------------------------------------- PATH lookup
-
-/// Find `name` on `PATH` (with `PATHEXT` on Windows). We never download tools.
-fn find_on_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    let exts: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT")
-            .unwrap_or_else(|_| ".EXE;.CMD;.BAT".into())
-            .split(';')
-            .map(str::to_string)
-            .collect()
-    } else {
-        vec![String::new()]
-    };
-    std::env::split_paths(&path).find_map(|dir| {
-        exts.iter().find_map(|ext| {
-            let p = dir.join(format!("{name}{ext}"));
-            is_executable(&p).then_some(p)
-        })
-    })
-}
-
-fn is_executable(p: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(p) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.is_file()
-    }
-}
+use hub_server::find_on_path;
 
 // ---------------------------------------------------------------- cloudflare
 
-/// The `https://<name>.trycloudflare.com` URL in a `cloudflared` log line.
-pub fn trycloudflare_url(line: &str) -> Option<String> {
-    let mut rest = line;
-    while let Some(i) = rest.find("https://") {
-        let cand: String = rest[i..]
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '/' | '.' | '-'))
-            .collect();
-        let host = cand.trim_start_matches("https://").trim_end_matches('/');
-        if host.ends_with(".trycloudflare.com")
-            && host != "api.trycloudflare.com"
-            && !host.contains('/')
-        {
-            return Some(format!("https://{host}"));
-        }
-        rest = &rest[i + "https://".len()..];
-    }
-    None
-}
-
-const CLOUDFLARED_HINT: &str = "cloudflared is not installed (9AIHub never downloads it). Install it, then run this again:
-  macOS    brew install cloudflared
-  Windows  winget install --id Cloudflare.cloudflared
-  Linux    https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/";
-
-async fn cloudflare(paths: &Paths, cfg: &Config, state: &ShareState) -> Result<()> {
-    let Some(bin) = find_on_path("cloudflared") else {
-        print_links(cfg, state);
-        println!();
-        println!("{CLOUDFLARED_HINT}");
+/// `--tunnel cloudflare`: since ADR-008 this turns on quick public access
+/// (`9aihub public setup --quick`). The hub runs `cloudflared` itself, and
+/// everything on the tunnel needs a sign-in: view-only links are local only.
+async fn cloudflare(paths: &Paths, cfg: &Config) -> Result<()> {
+    if find_on_path("cloudflared").is_none() {
+        println!("{}", hub_server::CLOUDFLARED_HINT);
         return Ok(());
-    };
+    }
     if !server_running(cfg).await {
         bail!(
             "9AIHub is not running at {}. Start it first (`9aihub serve`), then run \
-             `9aihub share --tunnel cloudflare` in another terminal",
+             `9aihub share --tunnel cloudflare` again",
             local_base_url(cfg)
         );
     }
-    let origin = local_base_url(cfg);
-    println!(
-        "Starting a Cloudflare quick tunnel: {} tunnel --url {origin}",
-        bin.display()
-    );
-    let mut child = tokio::process::Command::new(&bin)
-        .args(["tunnel", "--no-autoupdate", "--url", &origin])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .with_context(|| format!("cannot start {}", bin.display()))?;
-    // cloudflared logs to stderr; scan both streams for the public URL.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    if let Some(out) = child.stdout.take() {
-        spawn_lines(out, tx.clone());
-    }
-    if let Some(err) = child.stderr.take() {
-        spawn_lines(err, tx);
-    }
-    let url = tokio::time::timeout(Duration::from_secs(45), async {
-        while let Some(line) = rx.recv().await {
-            if let Some(u) = trycloudflare_url(&line) {
-                return Some(u);
-            }
-        }
-        None
-    })
-    .await
-    .ok()
-    .flatten();
-    let Some(url) = url else {
-        let _ = child.kill().await;
-        bail!("cloudflared did not print a trycloudflare.com URL within 45 s");
-    };
-    let state = enable(paths, false, Some(&url)).await?;
+    println!("Note: through a tunnel nothing is anonymous any more; people sign in with an");
+    println!("account (`9aihub user add <name>`). View-only links work on this computer/LAN only.");
     println!();
-    if let Some(token) = &state.token {
-        println!("Viewer link (read-only):");
-        println!();
-        println!("  {}", hub_server::viewer_link(&url, token));
-        println!();
-    }
-    println!("Anyone with this link can watch usage on this hub until you stop the tunnel");
-    println!("or run `9aihub share --revoke`. Press Ctrl-C to stop the tunnel.");
-    // Drain output so cloudflared never blocks on a full pipe.
-    tokio::spawn(async move { while rx.recv().await.is_some() {} });
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {
-            let _ = child.kill().await;
-            println!("\nTunnel stopped.");
-        }
-        status = child.wait() => {
-            println!("cloudflared exited ({})", status.map(|s| s.to_string()).unwrap_or_default());
-        }
-    }
-    Ok(())
-}
-
-fn spawn_lines<R>(r: R, tx: tokio::sync::mpsc::UnboundedSender<String>)
-where
-    R: tokio::io::AsyncRead + Unpin + Send + 'static,
-{
-    use tokio::io::AsyncBufReadExt;
-    tokio::spawn(async move {
-        let mut lines = tokio::io::BufReader::new(r).lines();
-        while let Ok(Some(l)) = lines.next_line().await {
-            if tx.send(l).is_err() {
-                break;
-            }
-        }
-    });
+    crate::remote::public(
+        paths,
+        crate::remote::PublicCmd::Setup {
+            quick: true,
+            zone: None,
+            subdomain: "hub".into(),
+            token_stdin: false,
+            owner: None,
+            allow_owner_key: false,
+        },
+    )
+    .await
 }
 
 // ----------------------------------------------------------------- tailscale
@@ -384,7 +266,7 @@ fn first_url_in<R: std::io::Read>(r: R) -> Option<String> {
     std::io::BufReader::new(r)
         .lines()
         .map_while(std::result::Result::ok)
-        .find_map(|l| trycloudflare_url(&l))
+        .find_map(|l| hub_server::trycloudflare_url(&l))
 }
 
 #[cfg(test)]
@@ -402,10 +284,10 @@ mod tests {
             Some("https://seasonal-quiet-lamp-river.trycloudflare.com")
         );
         assert_eq!(
-            trycloudflare_url("see https://api.trycloudflare.com/tunnel"),
+            hub_server::trycloudflare_url("see https://api.trycloudflare.com/tunnel"),
             None
         );
-        assert_eq!(trycloudflare_url("https://example.com"), None);
+        assert_eq!(hub_server::trycloudflare_url("https://example.com"), None);
     }
 
     #[test]

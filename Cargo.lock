@@ -1587,6 +1587,7 @@ dependencies = [
  "hub-store",
  "reqwest",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
