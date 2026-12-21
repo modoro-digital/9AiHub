@@ -48,7 +48,25 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | GET | /api/clients | – | `ClientInfo[]` |
 | POST | /api/clients/{id}/connect | – | `ConnectReport` |
 | POST | /api/clients/{id}/disconnect | – | `ConnectReport` |
-| GET | /api/models | – | flat `[{id: "provider/model", provider, context, input_per_mtok, output_per_mtok, available}]` plus `hub/<profile>` entries |
+| GET | /api/models | – | flat `[{id: "provider/model", provider, name?, context, max_output?, input_per_mtok, output_per_mtok, caps, available}]` plus `hub/<profile>` entries. See [Models](#models) |
+
+## Models
+
+`GET /api/models` lists every catalog model plus one `hub/<profile>` entry per routing profile
+(profiles come first).
+
+- `caps` is the model's capability list (`"tools"`, `"vision"`, `"streaming"`, `"thinking"`,
+  `"prompt_cache"`). For a `hub/<profile>` entry it is the union over the profile's targets whose
+  provider has an enabled account (the router skips targets that lack a capability a request
+  needs, such as images), so it is `[]` when no target is reachable.
+- `available` is true when the provider has at least one enabled account (for a profile: when at
+  least one target does).
+- `name` (display name; the description for a profile) and `max_output` are omitted when unknown.
+  Profiles report `context = 0` and zero prices: the served model decides.
+
+The proxy marks each response with `x-9aihub-route: <provider>/<model>` (the target that served
+it) and `x-9aihub-attempts: <n>` (`> 1` means it fell back). Both are listed in CORS
+`Access-Control-Expose-Headers`, so the desktop webview can read them.
 
 ## Custom endpoints
 

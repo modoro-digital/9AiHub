@@ -892,40 +892,68 @@ pub async fn disconnect_client(Path(id): Path<String>) -> Response {
 struct ModelEntry {
     id: String,
     provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     context: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_output: Option<u64>,
     input_per_mtok: f64,
     output_per_mtok: f64,
+    /// Model capabilities. For `hub/<profile>` entries: the union over the
+    /// profile's targets that have an enabled account (the router skips
+    /// targets that lack a capability a request needs, e.g. vision).
+    caps: Vec<hub_registry::Capability>,
     available: bool,
 }
 
 pub async fn models(State(st): St) -> Response {
     let cfg = st.router_config();
     let accounts = st.accounts();
+    let registry = st.registry();
     let mut out: Vec<ModelEntry> = Vec::new();
     for p in &cfg.profiles {
-        let available = p.tiers.iter().flat_map(|t| &t.targets).any(|t| {
-            t.split_once('/')
-                .is_some_and(|(prov, _)| accounts.iter().any(|a| a.enabled && a.provider == prov))
-        });
+        let mut available = false;
+        let mut caps: Vec<hub_registry::Capability> = Vec::new();
+        for t in p.tiers.iter().flat_map(|t| &t.targets) {
+            let Some((prov, model)) = t.split_once('/') else {
+                continue;
+            };
+            if !accounts.iter().any(|a| a.enabled && a.provider == prov) {
+                continue;
+            }
+            available = true;
+            if let Some(m) = registry.get(prov).and_then(|p| p.model(model)) {
+                for c in &m.caps {
+                    if !caps.contains(c) {
+                        caps.push(*c);
+                    }
+                }
+            }
+        }
         out.push(ModelEntry {
             id: format!("{PROFILE_PREFIX}{}", p.id),
             provider: "hub".into(),
+            name: (!p.description.is_empty()).then(|| p.description.clone()),
             context: 0,
+            max_output: None,
             input_per_mtok: 0.0,
             output_per_mtok: 0.0,
+            caps,
             available,
         });
     }
-    let registry = st.registry();
     for p in registry.providers() {
         let available = accounts.iter().any(|a| a.enabled && a.provider == p.id);
         for m in &p.models {
             out.push(ModelEntry {
                 id: format!("{}/{}", p.id, m.id),
                 provider: p.id.clone(),
+                name: m.name.clone(),
                 context: m.context,
+                max_output: m.max_output,
                 input_per_mtok: m.input_per_mtok,
                 output_per_mtok: m.output_per_mtok,
+                caps: m.caps.clone(),
                 available,
             });
         }

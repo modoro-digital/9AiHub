@@ -1,5 +1,5 @@
 // Tiny app-wide action bus so the command palette can trigger UI on other screens.
-export type AppAction = { type: "add-key"; provider?: string } | { type: "focus-search" };
+export type AppAction = { type: "add-key"; provider?: string } | { type: "focus-search" } | { type: "new-chat" };
 
 const EVT = "9aihub:action";
 let pending: AppAction | null = null;

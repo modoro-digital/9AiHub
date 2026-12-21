@@ -497,21 +497,45 @@ function providersView(): ProviderView[] {
 }
 
 function models(): ModelEntry[] {
+  // Same order and shape as the server: profiles first, then the catalog.
   const out: ModelEntry[] = [];
+  const enabled = (prov: string) => accounts.some((a) => a.provider === prov && a.enabled);
+  for (const pr of profiles.profiles) {
+    const caps = new Set<ModelInfo["caps"][number]>();
+    let available = false;
+    for (const t of pr.tiers.flatMap((x) => x.targets)) {
+      const i = t.indexOf("/");
+      const prov = t.slice(0, i);
+      if (!enabled(prov)) continue;
+      available = true;
+      for (const c of priceOf(prov, t.slice(i + 1))?.caps ?? []) caps.add(c);
+    }
+    out.push({
+      id: `hub/${pr.id}`,
+      provider: "hub",
+      name: pr.description || undefined,
+      context: 0,
+      input_per_mtok: 0,
+      output_per_mtok: 0,
+      caps: [...caps],
+      available,
+    });
+  }
   for (const p of PROVIDERS) {
-    const has = accounts.some((a) => a.provider === p.id && a.enabled);
+    const has = enabled(p.id);
     for (const mm of p.models)
       out.push({
         id: `${p.id}/${mm.id}`,
         provider: p.id,
+        name: mm.name,
         context: mm.context,
+        max_output: mm.max_output,
         input_per_mtok: mm.input_per_mtok,
         output_per_mtok: mm.output_per_mtok,
+        caps: mm.caps,
         available: has,
       });
   }
-  for (const pr of profiles.profiles)
-    out.push({ id: `hub/${pr.id}`, provider: "hub", context: 0, input_per_mtok: 0, output_per_mtok: 0, available: true });
   return out;
 }
 
@@ -671,4 +695,139 @@ export function mockSubscribe(on: (e: HubEvent) => void): () => void {
     clearTimeout(t);
     clearInterval(h);
   };
+}
+
+/* ---------------- Chat (`POST /v1/chat/completions`, stream) ---------------- */
+
+type MockPart = { type: string; text?: string };
+interface MockChatBody {
+  model?: string;
+  messages?: { role: string; content: string | MockPart[] }[];
+}
+
+const MOCK_CODE_ANSWER = `Here's a small, dependency-free **token bucket** in Rust. It refills lazily on each call, so there's no background thread:
+
+\`\`\`rust
+use std::time::Instant;
+
+pub struct TokenBucket {
+    capacity: f64,
+    tokens: f64,
+    refill_per_sec: f64,
+    last: Instant,
+}
+
+impl TokenBucket {
+    pub fn new(capacity: f64, refill_per_sec: f64) -> Self {
+        Self { capacity, tokens: capacity, refill_per_sec, last: Instant::now() }
+    }
+
+    /// Take \`n\` tokens if available.
+    pub fn try_take(&mut self, n: f64) -> bool {
+        let now = Instant::now();
+        let elapsed = now.duration_since(self.last).as_secs_f64();
+        self.tokens = (self.tokens + elapsed * self.refill_per_sec).min(self.capacity);
+        self.last = now;
+        if self.tokens >= n {
+            self.tokens -= n;
+            true
+        } else {
+            false
+        }
+    }
+}
+\`\`\`
+
+A few notes:
+
+- Use \`f64\` tokens so fractional refills don't get lost between calls.
+- Wrap it in a \`Mutex\` (or one bucket per worker) if several threads share it.
+- For per-key limits, keep a \`HashMap<String, TokenBucket>\` and evict idle keys.`;
+
+const MOCK_IMAGE_ANSWER = `This is a **bar chart of daily spend** over the last week:
+
+| Day | Spend | Note |
+| --- | ---: | --- |
+| Mon | $1.20 | baseline |
+| Thu | $3.85 | peak, mostly \`claude-sonnet-4-5\` |
+| Sun | $0.40 | weekend |
+
+The Thursday spike lines up with the fallback burst in your logs. Routing that traffic through \`hub/cheap\` would have cut it by roughly **60%**.`;
+
+const MOCK_PLAIN_ANSWER = `Good question. In short:
+
+1. **\`hub/best\`** tries the strongest models first and only falls back on failure.
+2. **\`hub/balanced\`** spends paid keys first, then cheap open models, then local ones.
+3. **\`hub/cheap\`** starts with the cheapest capable model.
+
+Pick a profile when you want resilience, or a specific model when you need exact behaviour. You can switch at any time from the model picker; each message footer shows which model actually answered.`;
+
+/** Fake streaming completion with the same headers and SSE framing as the real proxy. */
+export async function mockChatCompletion(body: unknown, signal?: AbortSignal): Promise<Response> {
+  await sleep(160);
+  const b = (body ?? {}) as MockChatBody;
+  const model = b.model ?? "hub/balanced";
+  const last = [...(b.messages ?? [])].reverse().find((x) => x.role === "user");
+  const parts: MockPart[] = typeof last?.content === "string" ? [{ type: "text", text: last.content }] : (last?.content ?? []);
+  const text = parts.map((x) => x.text ?? "").join(" ").toLowerCase();
+  const hasImage = parts.some((x) => x.type === "image_url");
+
+  if (/\b(fail|error)\b/.test(text)) {
+    const err = {
+      error: {
+        message:
+          "all targets failed: anthropic/claude-sonnet-4-5: 429 rate_limit_error (cooling down 47s); openai/gpt-5: 503 upstream overloaded",
+        type: "api_error",
+      },
+    };
+    return new Response(JSON.stringify(err), { status: 502, headers: { "content-type": "application/json" } });
+  }
+
+  // Profiles fall back once (the first Anthropic account is cooling down in the mock).
+  let route = model;
+  let attempts = 1;
+  if (model.startsWith("hub/")) {
+    const pr = profiles.profiles.find((x) => x.id === model.slice(4));
+    const targets = pr?.tiers.flatMap((t) => t.targets) ?? [];
+    route = targets[1] ?? targets[0] ?? "openai/gpt-5";
+    attempts = 2;
+  }
+  const answer = hasImage
+    ? MOCK_IMAGE_ANSWER
+    : /code|rust|function|implement|write|limit/.test(text)
+      ? MOCK_CODE_ANSWER
+      : MOCK_PLAIN_ANSWER;
+  const promptText = JSON.stringify(b.messages ?? []).replace(/data:image\/[^"]+/g, "");
+  const images = (b.messages ?? []).flatMap((x) => (typeof x.content === "string" ? [] : x.content)).filter((x) => x.type === "image_url").length;
+  const promptTokens = Math.round(promptText.length / 4) + images * 1100;
+  const completionTokens = Math.round(answer.length / 3.6);
+
+  const enc = new TextEncoder();
+  const frame = (o: unknown) => enc.encode(`data: ${JSON.stringify(o)}\n\n`);
+  const id = `chatcmpl-mock${uid()}`;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(ctrl) {
+      const aborted = () => signal?.aborted ?? false;
+      await sleep(380);
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: { role: "assistant", content: "" } }] }));
+      for (let i = 0; i < answer.length; ) {
+        if (aborted()) {
+          ctrl.error(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        const n = 3 + Math.floor(Math.random() * 6);
+        ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: { content: answer.slice(i, i + n) } }] }));
+        i += n;
+        await sleep(14);
+      }
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }));
+      ctrl.enqueue(frame({ id, object: "chat.completion.chunk", model: route, choices: [], usage: { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: promptTokens + completionTokens } }));
+      ctrl.enqueue(enc.encode("data: [DONE]\n\n"));
+      ctrl.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { "content-type": "text/event-stream", "x-9aihub-route": route, "x-9aihub-attempts": String(attempts) },
+  });
 }

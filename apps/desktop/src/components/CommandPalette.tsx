@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Copy, KeyRound, Moon, RefreshCw, Search, Sparkles, Sun } from "lucide-react";
+import { ArrowRight, Copy, KeyRound, MessageSquarePlus, Moon, RefreshCw, Search, Sparkles, Sun } from "lucide-react";
 import { NAV } from "./Sidebar";
 import { navigate } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
@@ -55,6 +55,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }));
     const squeezeOn = settings.data?.squeeze.enabled;
     const actions: Cmd[] = [
+      {
+        id: "new-chat",
+        label: "New chat",
+        group: "Actions",
+        icon: MessageSquarePlus,
+        keywords: "conversation message ask model talk",
+        run: () => {
+          navigate("chat");
+          dispatchAction({ type: "new-chat" });
+        },
+      },
       {
         id: "add-key",
         label: "Add provider API key…",

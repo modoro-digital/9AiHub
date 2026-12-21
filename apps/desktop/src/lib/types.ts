@@ -249,9 +249,14 @@ export interface ConnectReport {
 export interface ModelEntry {
   id: string;
   provider: string;
+  /** Display name (for `hub/<profile>`: the profile description). */
+  name?: string;
   context: number;
+  max_output?: number;
   input_per_mtok: number;
   output_per_mtok: number;
+  /** For `hub/<profile>`: union over targets with an enabled account. Missing on older servers. */
+  caps?: Capability[];
   available: boolean;
 }
 

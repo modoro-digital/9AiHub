@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Sidebar, NAV } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { navigate, useRoute } from "./lib/router";
@@ -9,6 +9,9 @@ import { ProvidersPage } from "./pages/Providers";
 import { ProfilesPage } from "./pages/Profiles";
 import { ConnectPage } from "./pages/Connect";
 import { SettingsPage } from "./pages/Settings";
+
+// Chat pulls in markdown + syntax highlighting: keep it out of the main bundle.
+const ChatPage = lazy(() => import("./pages/Chat").then((m) => ({ default: m.ChatPage })));
 
 export function App() {
   const route = useRoute();
@@ -24,7 +27,7 @@ export function App() {
         setPalette((p) => !p);
         return;
       }
-      if (mod && !e.shiftKey && !e.altKey && /^[1-6]$/.test(e.key)) {
+      if (mod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && Number(e.key) <= NAV.length) {
         e.preventDefault();
         navigate(NAV[Number(e.key) - 1].id);
       }
@@ -46,8 +49,13 @@ export function App() {
         liveCount={requests.data?.length ?? 0}
         onOpenPalette={() => setPalette(true)}
       />
-      <main className="min-w-0 flex-1 overflow-y-auto" id="main">
-        <div key={route} className="mx-auto w-full max-w-[1180px] animate-fade-in px-8 py-7">
+      <main className={route === "chat" ? "min-w-0 flex-1 overflow-hidden" : "min-w-0 flex-1 overflow-y-auto"} id="main">
+        {route === "chat" && (
+          <Suspense fallback={null}>
+            <ChatPage />
+          </Suspense>
+        )}
+        <div key={route} hidden={route === "chat"} className="mx-auto w-full max-w-[1180px] animate-fade-in px-8 py-7">
           {route === "overview" && <OverviewPage requests={requests} />}
           {route === "live" && <LivePage requests={requests} live={live} />}
           {route === "providers" && <ProvidersPage />}
