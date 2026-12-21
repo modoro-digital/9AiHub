@@ -1104,6 +1104,8 @@ async fn mock_cloudflare(token: &str) -> MockServer {
     cf
 }
 
+// The fake `cloudflared` is a /bin/sh script, so this test only runs on Unix.
+#[cfg(unix)]
 #[tokio::test]
 async fn cloudflare_setup_and_teardown_against_mock_api() {
     let hub = hub().await;
@@ -1231,6 +1233,8 @@ async fn cloudflare_setup_and_teardown_against_mock_api() {
     hub.handle.shutdown().await;
 }
 
+// The fake `cloudflared` is a /bin/sh script, so this test only runs on Unix.
+#[cfg(unix)]
 #[tokio::test]
 async fn quick_tunnel_records_its_host() {
     let hub = hub().await;
