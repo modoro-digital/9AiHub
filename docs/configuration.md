@@ -88,12 +88,12 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 
 | Key | Type | Notes |
 |---|---|---|
-| `default_profile` | string | Profile id without the `hub/` prefix. |
+| `default_profile` | string | Optional, default `"balanced"`. Profile id without the `hub/` prefix. |
 | `model_map` | table string → string | Optional. Checked before anything else. |
-| `profiles` | array of tables | The full list of profiles. **It replaces the built-ins**: if you write your own `profiles`, include `best`/`balanced`/`cheap` too if you still want them. |
+| `profiles` | array of tables | Optional, defaults to the built-in `best`/`balanced`/`cheap`. If present it is the full list of profiles and **replaces the built-ins**: include `best`/`balanced`/`cheap` too if you still want them. |
 
-If you write a `[router]` section by hand, include both `default_profile` and `profiles`; the
-generated file already has them.
+Every key in `[router]` is optional, so a hand-written section can be as small as a `model_map`;
+missing keys take the defaults above.
 
 Each profile: `id` (string, used as `hub/<id>`), `description` (optional), `tiers` (array).
 Each tier: `name`, `targets` (array of `provider/model` strings), optional `daily_budget_usd`.

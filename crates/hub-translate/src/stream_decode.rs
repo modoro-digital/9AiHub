@@ -271,6 +271,14 @@ impl DecoderState {
                         }
                         Some(index)
                     }
+                    Some("redacted_thinking") => {
+                        let index = self.alloc(BlockKind::Thinking);
+                        out.push(StreamEvent::RedactedThinking {
+                            index,
+                            data: get_str(cb.get("data")).unwrap_or_default().to_string(),
+                        });
+                        Some(index)
+                    }
                     Some("tool_use") => {
                         let index = self.alloc(BlockKind::Tool);
                         self.saw_tool = true;

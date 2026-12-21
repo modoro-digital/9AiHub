@@ -1,7 +1,4 @@
 {
-  "extra": {
-    "_hub_source_format": "openai-chat"
-  },
   "messages": [
     {
       "content": [
@@ -29,6 +26,7 @@
     }
   ],
   "model": "openai/gpt-4o",
+  "source_format": "openai-chat",
   "stream": false,
   "tool_choice": {
     "name": "describe",

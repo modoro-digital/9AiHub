@@ -692,3 +692,94 @@ async fn events_stream_delivers_requests_and_health() {
     assert_eq!(v["provider"], "openai");
     hub.handle.shutdown().await;
 }
+
+/// A Claude Code-style request: breakpoints on the last system block, the last
+/// tool and the newest user turn, plus a noisy tool result inside the cached
+/// prefix and a redacted_thinking block.
+fn claude_code_cached_request(model: &str) -> Value {
+    let mut log = String::new();
+    for i in 0..300 {
+        log.push_str(&format!(
+            "\u{1b}[32m   Compiling\u{1b}[0m crate-{} v0.1.0 (/src/crate)\n",
+            i % 3
+        ));
+    }
+    log.push_str("error[E0425]: cannot find value `x` in this scope\n");
+    json!({
+        "model": model, "max_tokens": 64,
+        "system": [
+            {"type": "text", "text": "You are Claude Code."},
+            {"type": "text", "text": "# Env\ncwd: /repo", "cache_control": {"type": "ephemeral"}}
+        ],
+        "tools": [
+            {"name": "Bash", "input_schema": {"type": "object"}},
+            {"name": "Read", "input_schema": {"type": "object"}, "cache_control": {"type": "ephemeral"}}
+        ],
+        "messages": [
+            {"role": "user", "content": [{"type": "text", "text": "build it"}]},
+            {"role": "assistant", "content": [
+                {"type": "redacted_thinking", "data": "EmwKAhgBEgy3va3p"},
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cargo build"}}
+            ]},
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": log}]},
+                {"type": "text", "text": "fix it", "cache_control": {"type": "ephemeral", "ttl": "1h"}}
+            ]}
+        ]
+    })
+}
+
+#[tokio::test]
+async fn anthropic_upstream_receives_cache_control_and_cached_prefix_is_not_squeezed() {
+    let hub = hub().await;
+    let up = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(anthropic_message("ok")))
+        .expect(1)
+        .mount(&up)
+        .await;
+    hub.add_account("anthropic", "a", &up).await;
+    let body = claude_code_cached_request("anthropic/claude-haiku-5-5");
+    let r = hub.anthropic(body.clone()).await;
+    assert_eq!(r.status(), 200);
+
+    let reqs = up.received_requests().await.unwrap();
+    let sent: Value = serde_json::from_slice(&reqs[0].body).unwrap();
+    // Every breakpoint arrives verbatim, and the tool result before the last
+    // breakpoint is byte-identical (squeezing it would invalidate the cache).
+    assert_eq!(sent["system"], body["system"]);
+    assert_eq!(sent["tools"], body["tools"]);
+    assert_eq!(sent["messages"], body["messages"]);
+    assert_eq!(
+        sent["messages"][2]["content"][1]["cache_control"]["ttl"],
+        "1h"
+    );
+
+    let logs = hub.logs(1).await;
+    assert_eq!(logs[0]["squeeze_saved_tokens"], 0);
+    hub.handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn openai_upstream_gets_no_cache_control() {
+    let hub = hub().await;
+    let up = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(openai_completion("ok")))
+        .expect(1)
+        .mount(&up)
+        .await;
+    hub.add_account("openai", "a", &up).await;
+    let r = hub
+        .anthropic(claude_code_cached_request("openai/gpt-6-luna"))
+        .await;
+    assert_eq!(r.status(), 200);
+    let reqs = up.received_requests().await.unwrap();
+    let sent = String::from_utf8_lossy(&reqs[0].body).into_owned();
+    assert!(!sent.contains("cache_control"), "{sent}");
+    assert!(!sent.contains("redacted"), "{sent}");
+    assert!(!sent.contains("EmwKAhgB"), "{sent}");
+    hub.handle.shutdown().await;
+}

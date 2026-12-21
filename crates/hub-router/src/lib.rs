@@ -128,14 +128,17 @@ pub fn default_profiles() -> Vec<Profile> {
     ]
 }
 
+/// Every field is optional when deserializing: a hand-written `[router]`
+/// table may omit `profiles` (→ [`default_profiles`]), `default_profile`
+/// (→ `"balanced"`) and `model_map` (→ empty).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RouterConfig {
     pub profiles: Vec<Profile>,
     /// Profile used when a client sends a model we cannot resolve directly.
     pub default_profile: String,
     /// Glob (`*` wildcard) on the client model name → target (`hub/<profile>` or `provider/model`).
     /// Checked before anything else. Example: `"claude-*" = "hub/balanced"`.
-    #[serde(default)]
     pub model_map: BTreeMap<String, String>,
 }
 
@@ -1640,6 +1643,23 @@ mod tests {
         let tiers: Vec<&str> = balanced.tiers.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(tiers, vec!["primary", "cheap", "local"]);
         assert_eq!(RouterConfig::default().default_profile, "balanced");
+    }
+
+    #[test]
+    fn router_config_fields_are_optional() {
+        let cfg: RouterConfig = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(cfg, RouterConfig::default());
+        let cfg: RouterConfig =
+            serde_json::from_value(serde_json::json!({"model_map": {"claude-*": "hub/cheap"}}))
+                .unwrap();
+        assert_eq!(cfg.profiles, default_profiles());
+        assert_eq!(cfg.default_profile, "balanced");
+        assert_eq!(cfg.model_map["claude-*"], "hub/cheap");
+        let cfg: RouterConfig =
+            serde_json::from_value(serde_json::json!({"default_profile": "cheap"})).unwrap();
+        assert_eq!(cfg.profiles, default_profiles());
+        assert_eq!(cfg.default_profile, "cheap");
+        assert!(cfg.model_map.is_empty());
     }
 
     #[test]

@@ -6,6 +6,10 @@
       "type": "thinking"
     },
     {
+      "data": "abc",
+      "type": "redacted_thinking"
+    },
+    {
       "text": "Rust compiles slow,\nbut the borrow checker smiles—\nno data races here.",
       "type": "text"
     }

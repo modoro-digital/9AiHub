@@ -48,20 +48,33 @@ pub enum ImageSource {
     Url { url: String },
 }
 
+/// One block of message content.
+///
+/// `cache_control` carries an Anthropic prompt-caching breakpoint (e.g.
+/// `{"type":"ephemeral"}` or `{"type":"ephemeral","ttl":"1h"}`) verbatim. It is
+/// forwarded only to Anthropic upstreams; other encoders drop it (OpenAI and
+/// Gemini cache automatically). The value is opaque to 9AIHub so new options
+/// pass through untouched.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentPart {
     Text {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_control: Option<Value>,
     },
     Image {
         source: ImageSource,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_control: Option<Value>,
     },
     /// A tool call made by the assistant.
     ToolUse {
         id: String,
         name: String,
         input: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_control: Option<Value>,
     },
     /// The result of a tool call, sent back by the client in a `user` message.
     ToolResult {
@@ -70,6 +83,8 @@ pub enum ContentPart {
         content: Vec<ContentPart>,
         #[serde(default)]
         is_error: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_control: Option<Value>,
     },
     /// Model reasoning. `signature` must be echoed back to Anthropic unchanged.
     Thinking {
@@ -77,17 +92,81 @@ pub enum ContentPart {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signature: Option<String>,
     },
+    /// Anthropic `redacted_thinking`: encrypted reasoning that must be echoed
+    /// back unchanged. Only meaningful to Anthropic; other encoders drop it.
+    RedactedThinking { data: String },
 }
 
 impl ContentPart {
     pub fn text(s: impl Into<String>) -> Self {
-        ContentPart::Text { text: s.into() }
+        ContentPart::Text {
+            text: s.into(),
+            cache_control: None,
+        }
+    }
+
+    pub fn image(source: ImageSource) -> Self {
+        ContentPart::Image {
+            source,
+            cache_control: None,
+        }
+    }
+
+    pub fn tool_use(id: impl Into<String>, name: impl Into<String>, input: Value) -> Self {
+        ContentPart::ToolUse {
+            id: id.into(),
+            name: name.into(),
+            input,
+            cache_control: None,
+        }
+    }
+
+    pub fn tool_result(
+        tool_use_id: impl Into<String>,
+        content: Vec<ContentPart>,
+        is_error: bool,
+    ) -> Self {
+        ContentPart::ToolResult {
+            tool_use_id: tool_use_id.into(),
+            content,
+            is_error,
+            cache_control: None,
+        }
+    }
+
+    /// The part's prompt-caching breakpoint, if any.
+    pub fn cache_control(&self) -> Option<&Value> {
+        match self {
+            ContentPart::Text { cache_control, .. }
+            | ContentPart::Image { cache_control, .. }
+            | ContentPart::ToolUse { cache_control, .. }
+            | ContentPart::ToolResult { cache_control, .. } => cache_control.as_ref(),
+            ContentPart::Thinking { .. } | ContentPart::RedactedThinking { .. } => None,
+        }
+    }
+
+    /// Set (or clear) the caching breakpoint. No-op for thinking parts, which
+    /// cannot carry one.
+    pub fn set_cache_control(&mut self, cc: Option<Value>) {
+        match self {
+            ContentPart::Text { cache_control, .. }
+            | ContentPart::Image { cache_control, .. }
+            | ContentPart::ToolUse { cache_control, .. }
+            | ContentPart::ToolResult { cache_control, .. } => *cache_control = cc,
+            ContentPart::Thinking { .. } | ContentPart::RedactedThinking { .. } => {}
+        }
+    }
+
+    /// Builder form of [`ContentPart::set_cache_control`].
+    pub fn with_cache_control(mut self, cc: Option<Value>) -> Self {
+        self.set_cache_control(cc);
+        self
     }
 
     /// Concatenated text of this part (recurses into tool results).
     pub fn plain_text(&self) -> String {
         match self {
-            ContentPart::Text { text } => text.clone(),
+            ContentPart::Text { text, .. } => text.clone(),
             ContentPart::Thinking { text, .. } => text.clone(),
             ContentPart::ToolResult { content, .. } => content
                 .iter()
@@ -127,6 +206,20 @@ pub struct Tool {
     pub description: Option<String>,
     /// JSON Schema for the tool input.
     pub input_schema: Value,
+    /// Anthropic prompt-caching breakpoint (see [`ContentPart`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<Value>,
+}
+
+impl Tool {
+    pub fn new(name: impl Into<String>, description: Option<String>, input_schema: Value) -> Self {
+        Tool {
+            name: name.into(),
+            description,
+            input_schema,
+            cache_control: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -167,6 +260,11 @@ pub struct ChatRequest {
     pub stream: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<ThinkingConfig>,
+    /// Wire format the request was decoded from (set by the translator).
+    /// Encoders use it to decide when client and upstream formats match, e.g.
+    /// to pass [`ChatRequest::extra`] through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_format: Option<WireFormat>,
     /// Format-specific fields we do not model. Passed through only when the
     /// client and provider share the same wire format.
     #[serde(default, skip_serializing_if = "Map::is_empty")]
@@ -184,6 +282,29 @@ impl ChatRequest {
                 _ => false,
             })
         })
+    }
+
+    /// Position of the last part carrying a prompt-caching breakpoint.
+    ///
+    /// Anthropic caches the prefix in the order `tools` → `system` →
+    /// `messages`, so a breakpoint in a message always comes after one in
+    /// the system prompt or tools.
+    pub fn last_cache_breakpoint(&self) -> Option<CacheBreakpoint> {
+        for (mi, m) in self.messages.iter().enumerate().rev() {
+            if let Some(pi) = m.content.iter().rposition(|p| p.cache_control().is_some()) {
+                return Some(CacheBreakpoint::Message {
+                    message: mi,
+                    part: pi,
+                });
+            }
+        }
+        if self.system.iter().any(|p| p.cache_control().is_some()) {
+            return Some(CacheBreakpoint::System);
+        }
+        if self.tools.iter().any(|t| t.cache_control.is_some()) {
+            return Some(CacheBreakpoint::Tools);
+        }
+        None
     }
 
     /// Rough input size estimate (chars / 4) used for context-window checks.
@@ -204,6 +325,15 @@ impl ChatRequest {
     }
 }
 
+/// Where the last prompt-caching breakpoint of a request sits.
+/// See [`ChatRequest::last_cache_breakpoint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheBreakpoint {
+    Tools,
+    System,
+    Message { message: usize, part: usize },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
@@ -215,8 +345,14 @@ pub enum StopReason {
     Error,
 }
 
+/// Token usage, normalized to Anthropic semantics.
+///
+/// `input_tokens` counts only uncached input: it EXCLUDES tokens read from the
+/// prompt cache (`cache_read_tokens`) and tokens written to it
+/// (`cache_write_tokens`). Total prompt size is the sum of the three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Usage {
+    /// Uncached input tokens (excludes cache reads and writes).
     pub input_tokens: u64,
     pub output_tokens: u64,
     #[serde(default)]
@@ -272,6 +408,12 @@ pub enum StreamEvent {
         index: usize,
         signature: String,
     },
+    /// A complete Anthropic `redacted_thinking` block (opaque `data`), closed
+    /// by a following [`StreamEvent::BlockStop`]. Non-Anthropic clients ignore it.
+    RedactedThinking {
+        index: usize,
+        data: String,
+    },
     ToolUseStart {
         index: usize,
         id: String,
@@ -301,15 +443,69 @@ mod tests {
 
     #[test]
     fn content_part_roundtrip() {
-        let p = ContentPart::ToolResult {
-            tool_use_id: "t1".into(),
-            content: vec![ContentPart::text("ok")],
-            is_error: false,
-        };
+        let p = ContentPart::tool_result("t1", vec![ContentPart::text("ok")], false);
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["type"], "tool_result");
         let back: ContentPart = serde_json::from_value(v).unwrap();
         assert_eq!(back, p);
+    }
+
+    #[test]
+    fn cache_control_serde_is_additive() {
+        let p = ContentPart::text("hi");
+        assert_eq!(
+            serde_json::to_value(&p).unwrap(),
+            serde_json::json!({"type": "text", "text": "hi"})
+        );
+        let cc = serde_json::json!({"type": "ephemeral", "ttl": "1h"});
+        let p = p.with_cache_control(Some(cc.clone()));
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["cache_control"], cc);
+        assert_eq!(serde_json::from_value::<ContentPart>(v).unwrap(), p);
+        let r = ContentPart::RedactedThinking { data: "x".into() };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"type": "redacted_thinking", "data": "x"})
+        );
+        assert_eq!(r.clone().with_cache_control(Some(cc)), r);
+    }
+
+    #[test]
+    fn last_cache_breakpoint_order() {
+        let cc = Some(serde_json::json!({"type": "ephemeral"}));
+        let mut r = ChatRequest {
+            model: "m".into(),
+            messages: vec![Message::user_text("a"), Message::assistant_text("b")],
+            ..Default::default()
+        };
+        assert_eq!(r.last_cache_breakpoint(), None);
+        r.tools.push(Tool {
+            cache_control: cc.clone(),
+            ..Tool::new("f", None, serde_json::json!({}))
+        });
+        assert_eq!(r.last_cache_breakpoint(), Some(CacheBreakpoint::Tools));
+        r.system
+            .push(ContentPart::text("s").with_cache_control(cc.clone()));
+        assert_eq!(r.last_cache_breakpoint(), Some(CacheBreakpoint::System));
+        r.messages[0].content[0].set_cache_control(cc.clone());
+        assert_eq!(
+            r.last_cache_breakpoint(),
+            Some(CacheBreakpoint::Message {
+                message: 0,
+                part: 0
+            })
+        );
+        r.messages[1]
+            .content
+            .push(ContentPart::text("c").with_cache_control(cc));
+        assert_eq!(
+            r.last_cache_breakpoint(),
+            Some(CacheBreakpoint::Message {
+                message: 1,
+                part: 1
+            })
+        );
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! Squeeze: compress tool-result content in requests to save input tokens.
 //!
 //! CONTRACT: [`squeeze_request`], [`SqueezeConfig`], [`SqueezeStats`].
-//! Rules: never modify results of file-read tools; never make output longer.
+//! Rules: never modify results of file-read tools; never make output longer;
+//! never modify tool results inside the provider's cached prompt prefix (at or
+//! before the last `cache_control` breakpoint).
 //!
 //! Pipeline per tool-result text (see [`pipeline::squeeze_text`]):
 //! `normalize` → one shape filter (`git-diff`, `git-status`, `git-log`,
@@ -18,7 +20,7 @@ mod util;
 
 use std::collections::HashMap;
 
-use hub_ir::{ChatRequest, ContentPart};
+use hub_ir::{CacheBreakpoint, ChatRequest, ContentPart};
 use serde::{Deserialize, Serialize};
 
 pub use pipeline::{squeeze_text, Squeezed};
@@ -54,31 +56,53 @@ pub struct SqueezeStats {
     pub est_tokens_saved: u64,
     pub results_seen: u32,
     pub results_squeezed: u32,
+    /// Results left untouched because they sit inside the cached prompt
+    /// prefix (at or before the last `cache_control` breakpoint).
+    #[serde(default)]
+    pub results_cache_protected: u32,
     /// Names of filters that changed something (deduplicated).
     pub filters: Vec<String>,
 }
 
 /// Compress tool results in place. Only the latest turn's tool results are
 /// guaranteed to be processed; earlier ones may be processed too (idempotent).
+///
+/// Prompt caching: when the request carries `cache_control` breakpoints, tool
+/// results at or before the last one (in message order) belong to the cached
+/// prefix. Changing them would invalidate the provider cache and cost far more
+/// than squeezing saves, so only results strictly after it are processed.
+/// Breakpoints in `tools`/`system` precede every message, so they protect
+/// nothing here.
 pub fn squeeze_request(req: &mut ChatRequest, cfg: &SqueezeConfig) -> SqueezeStats {
     let mut stats = SqueezeStats::default();
     if !cfg.enabled {
         return stats;
     }
+    let barrier = match req.last_cache_breakpoint() {
+        Some(CacheBreakpoint::Message { message, part }) => Some((message, part)),
+        _ => None,
+    };
     // tool_use id -> (tool name, shell command if any)
     let mut tools: HashMap<String, (String, Option<String>)> = HashMap::new();
-    for msg in req.messages.iter_mut() {
-        for part in msg.content.iter_mut() {
+    for (mi, msg) in req.messages.iter_mut().enumerate() {
+        for (pi, part) in msg.content.iter_mut().enumerate() {
             match part {
-                ContentPart::ToolUse { id, name, input } => {
+                ContentPart::ToolUse {
+                    id, name, input, ..
+                } => {
                     tools.insert(id.clone(), (name.clone(), exempt::command_of(input)));
                 }
                 ContentPart::ToolResult {
                     tool_use_id,
                     content,
                     is_error,
+                    ..
                 } => {
                     stats.results_seen += 1;
+                    if barrier.is_some_and(|b| (mi, pi) <= b) {
+                        stats.results_cache_protected += 1;
+                        continue;
+                    }
                     let Some((name, command)) = tools.get(tool_use_id.as_str()) else {
                         // Unknown origin: it could be a file read, so leave it alone.
                         continue;
@@ -107,7 +131,7 @@ fn result_chars(content: &[ContentPart]) -> usize {
     content
         .iter()
         .map(|p| match p {
-            ContentPart::Text { text } => util::char_len(text),
+            ContentPart::Text { text, .. } => util::char_len(text),
             _ => 0,
         })
         .sum()
@@ -121,7 +145,7 @@ fn squeeze_result(
 ) {
     let mut changed = false;
     for part in content.iter_mut() {
-        let ContentPart::Text { text } = part else {
+        let ContentPart::Text { text, .. } = part else {
             continue; // images and anything else stay as they are
         };
         let before = util::char_len(text);

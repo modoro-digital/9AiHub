@@ -2,7 +2,7 @@ mod common;
 
 use common::{assert_json_golden, load_json};
 use hub_ir::{ContentPart, ImageSource, Role, ToolChoice, WireFormat};
-use hub_translate::{decode_request, encode_request, TranslateError, SOURCE_FORMAT_KEY};
+use hub_translate::{decode_request, encode_request, TranslateError};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -49,6 +49,130 @@ fn golden_anthropic_thinking() {
 }
 
 #[test]
+fn golden_anthropic_claude_code_cache() {
+    check_all(AN, "anthropic_claude_code_cache");
+}
+
+/// Collect every `cache_control` value in a JSON tree with its JSON pointer.
+fn cache_controls(v: &serde_json::Value, path: String, out: &mut Vec<(String, serde_json::Value)>) {
+    match v {
+        serde_json::Value::Object(o) => {
+            for (k, child) in o {
+                if k == "cache_control" {
+                    out.push((path.clone(), child.clone()));
+                } else {
+                    cache_controls(child, format!("{path}/{k}"), out);
+                }
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for (i, child) in a.iter().enumerate() {
+                cache_controls(child, format!("{path}/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn anthropic_to_anthropic_preserves_cache_breakpoints() {
+    let body = load_json("requests/anthropic_claude_code_cache.json");
+    let ir = decode_request(AN, &body).unwrap();
+    assert_eq!(ir.source_format, Some(AN));
+    let out = encode_request(AN, &ir, "claude-sonnet-4-5").unwrap();
+    // System, tools and messages come back as identical JSON values,
+    // breakpoints (including the `ttl` option) and redacted_thinking included.
+    assert_eq!(out["system"], body["system"]);
+    assert_eq!(out["tools"], body["tools"]);
+    assert_eq!(out["messages"], body["messages"]);
+    let (mut want, mut got) = (Vec::new(), Vec::new());
+    cache_controls(&body, String::new(), &mut want);
+    cache_controls(&out, String::new(), &mut got);
+    assert_eq!(want.len(), 4, "fixture uses Anthropic's maximum of 4");
+    want.sort_by(|a, b| a.0.cmp(&b.0));
+    got.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(want, got);
+}
+
+#[test]
+fn cache_control_dropped_for_openai_and_gemini() {
+    let body = load_json("requests/anthropic_claude_code_cache.json");
+    let ir = decode_request(AN, &body).unwrap();
+    for (fmt, model) in [
+        (OA, "gpt-4o"),
+        (OA, "anthropic/claude-sonnet-4.5"),
+        (GE, "gemini-2.5-pro"),
+    ] {
+        let out = encode_request(fmt, &ir, model).unwrap();
+        let mut found = Vec::new();
+        cache_controls(&out, String::new(), &mut found);
+        assert!(found.is_empty(), "{fmt:?}/{model}: {found:?}");
+        let text = out.to_string();
+        assert!(
+            !text.contains("redacted"),
+            "{fmt:?}: redacted_thinking dropped"
+        );
+        assert!(!text.contains("EmwKAhgB"), "{fmt:?}: no opaque data leaks");
+    }
+}
+
+#[test]
+fn redacted_thinking_round_trip() {
+    let body = json!({"model": "claude", "max_tokens": 100, "messages": [
+        {"role": "user", "content": [{"type": "text", "text": "hi"}]},
+        {"role": "assistant", "content": [
+            {"type": "redacted_thinking", "data": "opaque=="},
+            {"type": "text", "text": "hello"}]},
+        {"role": "user", "content": [{"type": "text", "text": "more"}]}
+    ]});
+    let ir = decode_request(AN, &body).unwrap();
+    assert_eq!(
+        ir.messages[1].content[0],
+        ContentPart::RedactedThinking {
+            data: "opaque==".into()
+        }
+    );
+    // IR JSON round trip.
+    let ir_json = serde_json::to_value(&ir).unwrap();
+    assert_eq!(
+        serde_json::from_value::<hub_ir::ChatRequest>(ir_json).unwrap(),
+        ir
+    );
+    let out = encode_request(AN, &ir, "claude").unwrap();
+    assert_eq!(out["messages"], body["messages"]);
+    let oa = encode_request(OA, &ir, "gpt-4o").unwrap();
+    assert_eq!(
+        oa["messages"][1],
+        json!({"role": "assistant", "content": "hello"})
+    );
+}
+
+#[test]
+fn ir_v1_json_still_parses() {
+    // IR serialized before v2: no cache_control, no source_format, marker in extra.
+    let old = json!({
+        "model": "m",
+        "system": [{"type": "text", "text": "s"}],
+        "messages": [{"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t", "content": [{"type": "text", "text": "ok"}]}
+        ]}],
+        "tools": [{"name": "f", "input_schema": {"type": "object"}}],
+        "stream": false
+    });
+    let ir: hub_ir::ChatRequest = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(ir.source_format, None);
+    assert_eq!(ir.tools[0].cache_control, None);
+    assert_eq!(ir.messages[0].content[0].cache_control(), None);
+    // And serializes without the new optional fields.
+    let mut back = serde_json::to_value(&ir).unwrap();
+    back["messages"][0]["content"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("is_error");
+    assert_eq!(back, old);
+}
+
+#[test]
 fn openai_decode_details() {
     let ir = decode_request(OA, &load_json("requests/openai_tools.json")).unwrap();
     // Consecutive tool messages (and the user text after them) merge into
@@ -73,7 +197,8 @@ fn openai_decode_details() {
     assert_eq!(ir.thinking.as_ref().unwrap().budget_tokens, 8192);
     assert_eq!(ir.stop, vec!["END".to_string(), "STOP".to_string()]);
     assert_eq!(ir.extra.get("parallel_tool_calls"), Some(&json!(true)));
-    assert_eq!(ir.extra.get(SOURCE_FORMAT_KEY), Some(&json!("openai-chat")));
+    assert_eq!(ir.source_format, Some(OA));
+    assert!(ir.extra.get("_hub_source_format").is_none());
     // Tool without parameters gets an empty object schema.
     assert_eq!(
         ir.tools[2].input_schema,
@@ -95,10 +220,10 @@ fn openai_images_decode() {
     let ir = decode_request(OA, &load_json("requests/openai_images.json")).unwrap();
     let c = &ir.messages[0].content;
     assert!(
-        matches!(&c[1], ContentPart::Image { source: ImageSource::Base64 { media_type, .. } } if media_type == "image/png")
+        matches!(&c[1], ContentPart::Image { source: ImageSource::Base64 { media_type, .. }, .. } if media_type == "image/png")
     );
     assert!(
-        matches!(&c[2], ContentPart::Image { source: ImageSource::Url { url } } if url.starts_with("https://"))
+        matches!(&c[2], ContentPart::Image { source: ImageSource::Url { url }, .. } if url.starts_with("https://"))
     );
     assert!(ir.has_images());
 }
@@ -109,12 +234,13 @@ fn extra_passthrough_only_same_format() {
     let to_oa = encode_request(OA, &ir, "gpt-4o").unwrap();
     assert_eq!(to_oa["seed"], json!(42));
     assert_eq!(to_oa["user"], json!("user-123"));
-    assert!(to_oa.get(SOURCE_FORMAT_KEY).is_none());
+    assert!(to_oa.get("_hub_source_format").is_none());
+    assert!(to_oa.get("source_format").is_none());
     // Our stream_options wins over the client's.
     assert_eq!(to_oa["stream_options"], json!({"include_usage": true}));
     let to_an = encode_request(AN, &ir, "claude").unwrap();
     assert!(to_an.get("seed").is_none());
-    assert!(to_an.get(SOURCE_FORMAT_KEY).is_none());
+    assert!(to_an.get("_hub_source_format").is_none());
 }
 
 #[test]
@@ -126,7 +252,8 @@ fn anthropic_requires_max_tokens() {
     .unwrap();
     let out = encode_request(AN, &ir, "claude").unwrap();
     assert_eq!(out["max_tokens"], json!(8192));
-    assert_eq!(ir.extra.len(), 1, "only the source-format marker");
+    assert!(ir.extra.is_empty());
+    assert_eq!(ir.source_format, Some(OA));
 }
 
 #[test]
@@ -215,6 +342,7 @@ fn round_trip_openai_anthropic_openai() {
         // Fields that legitimately differ after a hop through Anthropic.
         ir.extra.clear();
         back.extra.clear();
+        back.source_format = ir.source_format;
         if ir.max_tokens.is_none() {
             ir.max_tokens = back.max_tokens;
         }
@@ -256,9 +384,10 @@ fn round_trip_anthropic_openai_anthropic() {
     let mut ir = decode_request(AN, &body).unwrap();
     let oa = encode_request(OA, &ir, "claude").unwrap();
     let mut back = decode_request(OA, &oa).unwrap();
-    // Only the source-format marker differs.
+    // Only the source format differs.
     ir.extra.clear();
     back.extra.clear();
+    back.source_format = ir.source_format;
     assert_eq!(ir, back);
     let again = encode_request(AN, &back, "claude").unwrap();
     assert_eq!(

@@ -3,8 +3,6 @@
 use hub_ir::{ChatRequest, ContentPart, ImageSource, WireFormat};
 use serde_json::{Map, Value};
 
-use crate::SOURCE_FORMAT_KEY;
-
 /// 24 hex chars of a random v4 UUID.
 pub(crate) fn short_id() -> String {
     let s = uuid::Uuid::new_v4().simple().to_string();
@@ -105,7 +103,7 @@ pub(crate) fn image_from_url(url: &str) -> ContentPart {
             url: url.to_string(),
         },
     };
-    ContentPart::Image { source }
+    ContentPart::image(source)
 }
 
 pub(crate) fn image_to_url(src: &ImageSource) -> String {
@@ -140,7 +138,7 @@ pub(crate) fn join_text(parts: &[ContentPart], sep: &str) -> String {
     parts
         .iter()
         .filter_map(|p| match p {
-            ContentPart::Text { text } => Some(text.as_str()),
+            ContentPart::Text { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -150,23 +148,14 @@ pub(crate) fn join_text(parts: &[ContentPart], sep: &str) -> String {
 /// Copy `req.extra` into `body` when the request was decoded from the same
 /// wire format we are encoding to. Fields we already set win.
 pub(crate) fn merge_extra(body: &mut Map<String, Value>, req: &ChatRequest, format: WireFormat) {
-    if source_format(req) != Some(format) {
+    if req.source_format != Some(format) {
         return;
     }
     for (k, v) in &req.extra {
-        if k == SOURCE_FORMAT_KEY || body.contains_key(k) {
+        if body.contains_key(k) {
             continue;
         }
         body.insert(k.clone(), v.clone());
-    }
-}
-
-pub(crate) fn source_format(req: &ChatRequest) -> Option<WireFormat> {
-    match req.extra.get(SOURCE_FORMAT_KEY).and_then(Value::as_str) {
-        Some("openai-chat") => Some(WireFormat::OpenaiChat),
-        Some("anthropic-messages") => Some(WireFormat::AnthropicMessages),
-        Some("gemini") => Some(WireFormat::Gemini),
-        _ => None,
     }
 }
 

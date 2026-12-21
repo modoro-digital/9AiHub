@@ -152,6 +152,19 @@ fn load_generates_missing_api_key_and_fills_defaults() {
 }
 
 #[test]
+fn hand_written_router_table_may_omit_keys() {
+    let cfg = Config::parse("[router.model_map]\n\"claude-*\" = \"hub/cheap\"\n").unwrap();
+    assert_eq!(cfg.router.profiles, hub_router::default_profiles());
+    assert_eq!(cfg.router.default_profile, "balanced");
+    assert_eq!(cfg.router.model_map["claude-*"], "hub/cheap");
+    let cfg = Config::parse("[router]\ndefault_profile = \"best\"\n").unwrap();
+    assert_eq!(cfg.router.profiles, hub_router::default_profiles());
+    assert_eq!(cfg.router.default_profile, "best");
+    let cfg = Config::parse("[router]\n").unwrap();
+    assert_eq!(cfg.router, RouterConfig::default());
+}
+
+#[test]
 fn invalid_config_is_error() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");

@@ -42,7 +42,16 @@ fn golden_openai_tools_response() {
 #[test]
 fn golden_anthropic_thinking_response() {
     let ir = check_all(AN, "anthropic_thinking");
-    assert_eq!(ir.content.len(), 2, "redacted_thinking is dropped");
+    // redacted_thinking is kept for Anthropic clients (dropped for others).
+    assert_eq!(ir.content.len(), 3);
+    assert_eq!(
+        ir.content[1],
+        ContentPart::RedactedThinking { data: "abc".into() }
+    );
+    for fmt in [OA, GE] {
+        let out = encode_response(fmt, &ir).to_string();
+        assert!(!out.contains("redacted"), "{fmt:?}: {out}");
+    }
     assert_eq!(
         ir.usage,
         Usage {
@@ -60,7 +69,9 @@ fn golden_gemini_function_response() {
     // Gemini says STOP even with a function call.
     assert_eq!(ir.stop_reason, StopReason::ToolUse);
     match &ir.content[2] {
-        ContentPart::ToolUse { id, name, input } => {
+        ContentPart::ToolUse {
+            id, name, input, ..
+        } => {
             assert!(id.starts_with("call_"));
             assert_eq!(name, "get_weather");
             assert_eq!(input, &json!({"city": "Hanoi", "unit": "c"}));

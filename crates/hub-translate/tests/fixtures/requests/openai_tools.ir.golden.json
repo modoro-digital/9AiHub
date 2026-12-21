@@ -1,6 +1,5 @@
 {
   "extra": {
-    "_hub_source_format": "openai-chat",
     "parallel_tool_calls": true
   },
   "max_tokens": 4096,
@@ -99,6 +98,7 @@
     }
   ],
   "model": "hub/coding",
+  "source_format": "openai-chat",
   "stop": [
     "END",
     "STOP"

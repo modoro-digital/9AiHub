@@ -654,6 +654,7 @@ impl PumpState {
                 }
                 StreamEvent::TextDelta { .. }
                 | StreamEvent::ThinkingDelta { .. }
+                | StreamEvent::RedactedThinking { .. }
                 | StreamEvent::ToolUseStart { .. }
                 | StreamEvent::ToolInputDelta { .. } => {
                     let started = self.started;

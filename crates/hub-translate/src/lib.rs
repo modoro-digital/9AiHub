@@ -21,11 +21,6 @@ mod util;
 pub use anthropic::DEFAULT_MAX_TOKENS;
 pub use gemini::clean_schema as clean_gemini_schema;
 
-/// Key in [`ChatRequest::extra`] recording the wire format the request was
-/// decoded from. Unknown fields in `extra` are passed back to the upstream
-/// only when it speaks this same format.
-pub const SOURCE_FORMAT_KEY: &str = "_hub_source_format";
-
 #[derive(Debug, thiserror::Error)]
 pub enum TranslateError {
     #[error("invalid JSON: {0}")]
@@ -54,11 +49,9 @@ pub fn decode_request(format: WireFormat, body: &Value) -> Result<ChatRequest> {
             ))
         }
     };
-    // Always recorded so encoders know when client and upstream formats match.
-    req.extra.insert(
-        SOURCE_FORMAT_KEY.into(),
-        Value::String(format.as_str().into()),
-    );
+    // Always recorded so encoders know when client and upstream formats match
+    // (unknown fields in `extra` are passed through only then).
+    req.source_format = Some(format);
     Ok(req)
 }
 

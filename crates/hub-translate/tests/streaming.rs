@@ -335,16 +335,19 @@ fn stream_error_events() {
 }
 
 #[test]
-fn anthropic_skips_unknown_blocks() {
+fn anthropic_redacted_thinking_kept_and_unknown_blocks_skipped() {
     let ev = feed_all(
         AN,
         &[
             r#"{"type":"message_start","message":{"id":"m1","model":"c","usage":{"input_tokens":3,"output_tokens":1}}}"#,
             r#"{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"x"}}"#,
             r#"{"type":"content_block_stop","index":0}"#,
-            r#"{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
-            r#"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"a"}}"#,
+            r#"{"type":"content_block_start","index":1,"content_block":{"type":"mystery_block","foo":1}}"#,
+            r#"{"type":"content_block_delta","index":1,"delta":{"type":"mystery_delta","foo":2}}"#,
             r#"{"type":"content_block_stop","index":1}"#,
+            r#"{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}"#,
+            r#"{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"a"}}"#,
+            r#"{"type":"content_block_stop","index":2}"#,
             r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}"#,
             r#"{"type":"message_stop"}"#,
         ],
@@ -363,12 +366,17 @@ fn anthropic_skips_unknown_blocks() {
                     ..Default::default()
                 }
             },
-            StreamEvent::TextStart { index: 0 },
-            StreamEvent::TextDelta {
+            StreamEvent::RedactedThinking {
                 index: 0,
-                text: "a".into()
+                data: "x".into()
             },
             StreamEvent::BlockStop { index: 0 },
+            StreamEvent::TextStart { index: 1 },
+            StreamEvent::TextDelta {
+                index: 1,
+                text: "a".into()
+            },
+            StreamEvent::BlockStop { index: 1 },
             StreamEvent::Usage {
                 usage: Usage {
                     output_tokens: 4,
@@ -380,6 +388,27 @@ fn anthropic_skips_unknown_blocks() {
             },
         ]
     );
+
+    // Anthropic clients get the block back verbatim; others never see it.
+    let an = encode_stream(AN, &ev);
+    let frames = parse_frames(&an);
+    let start = frames
+        .iter()
+        .find(|(e, _)| e.as_deref() == Some("content_block_start"))
+        .unwrap();
+    assert_eq!(
+        start.1["content_block"],
+        json!({"type": "redacted_thinking", "data": "x"})
+    );
+    assert_eq!(start.1["index"], json!(0));
+    assert!(frames
+        .iter()
+        .any(|(e, d)| e.as_deref() == Some("content_block_stop") && d["index"] == json!(0)));
+    for fmt in [OA, GE] {
+        let out = encode_stream(fmt, &ev);
+        assert!(!out.contains("redacted"), "{fmt:?}: {out}");
+        assert!(out.contains("\"a\""), "{fmt:?}: text survives");
+    }
 }
 
 #[test]

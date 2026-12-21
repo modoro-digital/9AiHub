@@ -8,8 +8,7 @@ use serde_json::{json, Map, Value};
 
 use crate::util::{
     budget_to_effort, effort_to_budget, get_f32, get_str, get_u32, get_u64, image_from_url,
-    image_to_url, join_text, merge_extra, now_unix, parse_args, source_format, stop_list,
-    tool_call_id,
+    image_to_url, join_text, merge_extra, now_unix, parse_args, stop_list, tool_call_id,
 };
 use crate::{Result, TranslateError};
 use hub_ir::WireFormat;
@@ -59,6 +58,7 @@ pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
                     .filter(|p| !p.is_null())
                     .cloned()
                     .unwrap_or_else(|| json!({"type": "object", "properties": {}})),
+                cache_control: None,
             });
         }
     }
@@ -150,6 +150,7 @@ fn decode_messages(msgs: &[Value], req: &mut ChatRequest) -> Result<()> {
                                 .unwrap_or_else(tool_call_id),
                             name: get_str(f.get("name")).unwrap_or_default().to_string(),
                             input,
+                            cache_control: None,
                         });
                     }
                 }
@@ -168,6 +169,7 @@ fn decode_messages(msgs: &[Value], req: &mut ChatRequest) -> Result<()> {
                     tool_use_id: id,
                     content: decode_content(m.get("content")),
                     is_error: false,
+                    cache_control: None,
                 };
                 match req.messages.last_mut() {
                     Some(last) if last_was_tool => last.content.push(part),
@@ -291,7 +293,7 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
         }
     }
     if let Some(th) = &req.thinking {
-        if reasoning || source_format(req) == Some(WireFormat::OpenaiChat) {
+        if reasoning || req.source_format == Some(WireFormat::OpenaiChat) {
             body.insert(
                 "reasoning_effort".into(),
                 json!(budget_to_effort(th.budget_tokens)),
@@ -304,8 +306,8 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
 
 fn user_part(p: &ContentPart) -> Option<Value> {
     match p {
-        ContentPart::Text { text } => Some(json!({"type": "text", "text": text})),
-        ContentPart::Image { source } => {
+        ContentPart::Text { text, .. } => Some(json!({"type": "text", "text": text})),
+        ContentPart::Image { source, .. } => {
             Some(json!({"type": "image_url", "image_url": {"url": image_to_url(source)}}))
         }
         _ => None,
@@ -323,6 +325,7 @@ fn encode_user(m: &Message, out: &mut Vec<Value>) {
                 tool_use_id,
                 content,
                 is_error,
+                ..
             } => {
                 let mut text = join_text(content, "\n");
                 if *is_error && !text.starts_with("Error") {
@@ -344,7 +347,7 @@ fn encode_user(m: &Message, out: &mut Vec<Value>) {
         return;
     }
     let content = match parts.as_slice() {
-        [ContentPart::Text { text }] => json!(text),
+        [ContentPart::Text { text, .. }] => json!(text),
         _ => Value::Array(parts.iter().filter_map(|p| user_part(p)).collect()),
     };
     out.push(json!({"role": "user", "content": content}));
@@ -356,7 +359,9 @@ fn encode_assistant(m: &Message, out: &mut Vec<Value>) {
         .content
         .iter()
         .filter_map(|p| match p {
-            ContentPart::ToolUse { id, name, input } => Some(json!({
+            ContentPart::ToolUse {
+                id, name, input, ..
+            } => Some(json!({
                 "id": id,
                 "type": "function",
                 "function": {"name": name, "arguments": input.to_string()},
@@ -462,6 +467,7 @@ pub(crate) fn decode_response(body: &Value) -> Result<ChatResponse> {
                     .unwrap_or_default()
                     .to_string(),
                 input,
+                cache_control: None,
             });
         }
     }
@@ -486,7 +492,9 @@ pub(crate) fn encode_response(resp: &ChatResponse) -> Value {
         .content
         .iter()
         .filter_map(|p| match p {
-            ContentPart::ToolUse { id, name, input } => Some(json!({
+            ContentPart::ToolUse {
+                id, name, input, ..
+            } => Some(json!({
                 "id": id,
                 "type": "function",
                 "function": {"name": name, "arguments": input.to_string()},

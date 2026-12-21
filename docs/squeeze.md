@@ -51,6 +51,14 @@ These rules hold no matter what is configured:
   reads.
 - **Images** and other non-text content.
 - **Anything in `exempt_tools`.**
+- **Tool results inside the prompt cache.** If the request carries Anthropic `cache_control`
+  breakpoints, every tool result at or before the last breakpoint in the conversation is left
+  byte-for-byte as sent (breakpoints on `tools` or `system` come before all messages, so they
+  protect nothing). That prefix is what the provider has cached; changing it would turn a cheap
+  cache read into a full-price cache write, which costs far more than squeezing saves. Requests
+  without any `cache_control` are squeezed as before. Clients like Claude Code mark their newest
+  user turn, so on that path Squeeze mostly leaves results alone and prompt caching does the
+  saving; skipped results are counted in `SqueezeStats::results_cache_protected`.
 
 And: **the output is never longer than the input.**
 

@@ -75,6 +75,9 @@
   "stream": true,
   "system": [
     {
+      "cache_control": {
+        "type": "ephemeral"
+      },
       "text": "You are Claude Code.",
       "type": "text"
     },

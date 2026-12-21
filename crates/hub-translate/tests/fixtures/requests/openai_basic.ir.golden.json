@@ -1,6 +1,5 @@
 {
   "extra": {
-    "_hub_source_format": "openai-chat",
     "seed": 42,
     "user": "user-123"
   },
@@ -35,6 +34,7 @@
     }
   ],
   "model": "hub/balanced",
+  "source_format": "openai-chat",
   "stop": [
     "\n\nHuman:"
   ],

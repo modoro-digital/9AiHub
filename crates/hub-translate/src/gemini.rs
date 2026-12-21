@@ -94,10 +94,10 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
         let mut first_call = true;
         for p in &m.content {
             match p {
-                ContentPart::Text { text } if !text.is_empty() => {
+                ContentPart::Text { text, .. } if !text.is_empty() => {
                     parts.push(json!({"text": text}));
                 }
-                ContentPart::Image { source } => parts.push(encode_image(source)),
+                ContentPart::Image { source, .. } => parts.push(encode_image(source)),
                 ContentPart::ToolUse { name, input, .. } => {
                     let mut part = Map::new();
                     part.insert(
@@ -114,6 +114,7 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
                     tool_use_id,
                     content,
                     is_error,
+                    ..
                 } => {
                     let name = names
                         .get(tool_use_id.as_str())
@@ -127,7 +128,7 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
                     };
                     parts.push(json!({"functionResponse": {"name": name, "response": response}}));
                     for c in content {
-                        if let ContentPart::Image { source } = c {
+                        if let ContentPart::Image { source, .. } = c {
                             parts.push(encode_image(source));
                         }
                     }
@@ -280,6 +281,7 @@ pub(crate) fn decode_parts(parts: &[Value]) -> Vec<ContentPart> {
                     .unwrap_or_else(tool_call_id),
                 name: get_str(fc.get("name")).unwrap_or_default().to_string(),
                 input: fc.get("args").cloned().unwrap_or_else(|| json!({})),
+                cache_control: None,
             });
         } else if let Some(text) = get_str(p.get("text")) {
             if p.get("thought").and_then(Value::as_bool) == Some(true) {
@@ -292,12 +294,10 @@ pub(crate) fn decode_parts(parts: &[Value]) -> Vec<ContentPart> {
             }
         } else if let Some(d) = p.get("inlineData") {
             if let (Some(mt), Some(data)) = (get_str(d.get("mimeType")), get_str(d.get("data"))) {
-                out.push(ContentPart::Image {
-                    source: ImageSource::Base64 {
-                        media_type: mt.to_string(),
-                        data: data.to_string(),
-                    },
-                });
+                out.push(ContentPart::image(ImageSource::Base64 {
+                    media_type: mt.to_string(),
+                    data: data.to_string(),
+                }));
             }
         }
     }
@@ -341,13 +341,13 @@ pub(crate) fn decode_response(body: &Value) -> Result<ChatResponse> {
 
 pub(crate) fn encode_part(p: &ContentPart) -> Option<Value> {
     match p {
-        ContentPart::Text { text } => Some(json!({"text": text})),
+        ContentPart::Text { text, .. } => Some(json!({"text": text})),
         ContentPart::Thinking { text, .. } => Some(json!({"text": text, "thought": true})),
-        ContentPart::Image { source } => Some(encode_image(source)),
+        ContentPart::Image { source, .. } => Some(encode_image(source)),
         ContentPart::ToolUse { name, input, .. } => {
             Some(json!({"functionCall": {"name": name, "args": ensure_object(input)}}))
         }
-        ContentPart::ToolResult { .. } => None,
+        ContentPart::ToolResult { .. } | ContentPart::RedactedThinking { .. } => None,
     }
 }
 

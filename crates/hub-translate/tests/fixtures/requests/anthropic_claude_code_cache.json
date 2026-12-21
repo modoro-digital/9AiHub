@@ -1,0 +1,43 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 32000,
+  "system": [
+    {"type": "text", "text": "x-anthropic-billing-header: cc_version=2.0"},
+    {"type": "text", "text": "You are Claude Code, Anthropic's official CLI for Claude."},
+    {"type": "text", "text": "# Environment\nWorking directory: /repo", "cache_control": {"type": "ephemeral"}}
+  ],
+  "thinking": {"type": "enabled", "budget_tokens": 8000},
+  "metadata": {"user_id": "user_abc_account_def_session_123"},
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "text", "text": "<system-reminder>CLAUDE.md contents</system-reminder>"},
+      {"type": "text", "text": "Run the tests and fix failures."}
+    ]},
+    {"role": "assistant", "content": [
+      {"type": "thinking", "thinking": "Run cargo test first.", "signature": "EqQBCkgIAhABGAIiQL"},
+      {"type": "redacted_thinking", "data": "EmwKAhgBEgy3va3pzix/LafPsn4aDFIT2Xlxh0L5L8rLVyIwxtE3rAFBa8cr3qpP"},
+      {"type": "tool_use", "id": "toolu_01A", "name": "Bash", "input": {"command": "cargo test"}}
+    ]},
+    {"role": "user", "content": [
+      {"type": "tool_result", "tool_use_id": "toolu_01A", "content": [
+        {"type": "text", "text": "test result: FAILED. 1 passed; 1 failed"}
+      ], "cache_control": {"type": "ephemeral"}}
+    ]},
+    {"role": "assistant", "content": [
+      {"type": "text", "text": "One test fails; reading it."},
+      {"type": "tool_use", "id": "toolu_01B", "name": "Read", "input": {"file_path": "/repo/src/lib.rs"}}
+    ]},
+    {"role": "user", "content": [
+      {"type": "tool_result", "tool_use_id": "toolu_01B", "content": [
+        {"type": "text", "text": "fn add(a: i32, b: i32) -> i32 { a - b }"}
+      ]},
+      {"type": "text", "text": "Keep going.", "cache_control": {"type": "ephemeral", "ttl": "1h"}}
+    ]}
+  ],
+  "tools": [
+    {"name": "Bash", "description": "Run a shell command", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
+    {"name": "Read", "description": "Read a file", "input_schema": {"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]}, "cache_control": {"type": "ephemeral"}}
+  ],
+  "tool_choice": {"type": "auto"},
+  "stream": true
+}

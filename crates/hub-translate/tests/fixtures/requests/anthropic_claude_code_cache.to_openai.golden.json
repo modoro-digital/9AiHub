@@ -1,0 +1,108 @@
+{
+  "max_tokens": 32000,
+  "messages": [
+    {
+      "content": "x-anthropic-billing-header: cc_version=2.0\n\nYou are Claude Code, Anthropic's official CLI for Claude.\n\n# Environment\nWorking directory: /repo",
+      "role": "system"
+    },
+    {
+      "content": [
+        {
+          "text": "<system-reminder>CLAUDE.md contents</system-reminder>",
+          "type": "text"
+        },
+        {
+          "text": "Run the tests and fix failures.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cargo test\"}",
+            "name": "Bash"
+          },
+          "id": "toolu_01A",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "test result: FAILED. 1 passed; 1 failed",
+      "role": "tool",
+      "tool_call_id": "toolu_01A"
+    },
+    {
+      "content": "One test fails; reading it.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"file_path\":\"/repo/src/lib.rs\"}",
+            "name": "Read"
+          },
+          "id": "toolu_01B",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "fn add(a: i32, b: i32) -> i32 { a - b }",
+      "role": "tool",
+      "tool_call_id": "toolu_01B"
+    },
+    {
+      "content": "Keep going.",
+      "role": "user"
+    }
+  ],
+  "model": "gpt-4o",
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "description": "Run a shell command",
+        "name": "Bash",
+        "parameters": {
+          "properties": {
+            "command": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Read a file",
+        "name": "Read",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "<system-reminder>CLAUDE.md contents</system-reminder>"
+        },
+        {
+          "text": "Run the tests and fix failures."
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "functionCall": {
+            "args": {
+              "command": "cargo test"
+            },
+            "name": "Bash"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "Bash",
+            "response": {
+              "content": "test result: FAILED. 1 passed; 1 failed"
+            }
+          }
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "text": "One test fails; reading it."
+        },
+        {
+          "functionCall": {
+            "args": {
+              "file_path": "/repo/src/lib.rs"
+            },
+            "name": "Read"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "Read",
+            "response": {
+              "content": "fn add(a: i32, b: i32) -> i32 { a - b }"
+            }
+          }
+        },
+        {
+          "text": "Keep going."
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 32000,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 8000
+    }
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "x-anthropic-billing-header: cc_version=2.0\n\nYou are Claude Code, Anthropic's official CLI for Claude.\n\n# Environment\nWorking directory: /repo"
+      }
+    ]
+  },
+  "toolConfig": {
+    "functionCallingConfig": {
+      "mode": "AUTO"
+    }
+  },
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "description": "Run a shell command",
+          "name": "Bash",
+          "parameters": {
+            "properties": {
+              "command": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "description": "Read a file",
+          "name": "Read",
+          "parameters": {
+            "properties": {
+              "file_path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "type": "object"
+          }
+        }
+      ]
+    }
+  ]
+}

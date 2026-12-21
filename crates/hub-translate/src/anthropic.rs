@@ -42,7 +42,10 @@ pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
         Some(Value::String(s)) if !s.is_empty() => vec![ContentPart::text(s.clone())],
         Some(Value::Array(blocks)) => blocks
             .iter()
-            .filter_map(|b| get_str(b.get("text")).map(ContentPart::text))
+            .filter_map(|b| {
+                get_str(b.get("text"))
+                    .map(|t| ContentPart::text(t).with_cache_control(cache_control_of(b)))
+            })
             .collect(),
         _ => Vec::new(),
     };
@@ -77,6 +80,7 @@ pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
                 name: name.to_string(),
                 description: get_str(t.get("description")).map(str::to_string),
                 input_schema: schema.clone(),
+                cache_control: cache_control_of(t),
             });
         }
     }
@@ -111,6 +115,18 @@ pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
     Ok(req)
 }
 
+/// A block's `cache_control`, kept verbatim (null/absent → None).
+fn cache_control_of(b: &Value) -> Option<Value> {
+    b.get("cache_control").filter(|c| !c.is_null()).cloned()
+}
+
+/// Insert `cache_control` into an encoded block when present.
+fn put_cache_control(block: &mut Value, cc: &Option<Value>) {
+    if let (Some(cc), Some(o)) = (cc, block.as_object_mut()) {
+        o.insert("cache_control".into(), cc.clone());
+    }
+}
+
 fn decode_image(b: &Value) -> Option<ContentPart> {
     let src = b.get("source")?;
     let source = match get_str(src.get("type")) {
@@ -125,7 +141,7 @@ fn decode_image(b: &Value) -> Option<ContentPart> {
         },
         _ => return None,
     };
-    Some(ContentPart::Image { source })
+    Some(ContentPart::image(source))
 }
 
 /// Anthropic content: string or array of blocks.
@@ -144,31 +160,39 @@ pub(crate) fn decode_blocks(v: Option<&Value>) -> Vec<ContentPart> {
 }
 
 fn decode_block(b: &Value) -> Option<ContentPart> {
-    match get_str(b.get("type"))? {
-        "text" => Some(ContentPart::text(get_str(b.get("text"))?)),
-        "image" => decode_image(b),
-        "tool_use" => Some(ContentPart::ToolUse {
-            id: get_str(b.get("id"))?.to_string(),
-            name: get_str(b.get("name"))?.to_string(),
-            input: b.get("input").cloned().unwrap_or_else(|| json!({})),
-        }),
-        "tool_result" => Some(ContentPart::ToolResult {
-            tool_use_id: get_str(b.get("tool_use_id"))?.to_string(),
-            content: decode_blocks(b.get("content"))
+    let part = match get_str(b.get("type"))? {
+        "text" => ContentPart::text(get_str(b.get("text"))?),
+        "image" => decode_image(b)?,
+        "tool_use" => ContentPart::tool_use(
+            get_str(b.get("id"))?,
+            get_str(b.get("name"))?,
+            b.get("input").cloned().unwrap_or_else(|| json!({})),
+        ),
+        "tool_result" => ContentPart::tool_result(
+            get_str(b.get("tool_use_id"))?,
+            decode_blocks(b.get("content"))
                 .into_iter()
                 .filter(|p| matches!(p, ContentPart::Text { .. } | ContentPart::Image { .. }))
                 .collect(),
-            is_error: b.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-        }),
-        "thinking" => Some(ContentPart::Thinking {
-            text: get_str(b.get("thinking")).unwrap_or_default().to_string(),
-            signature: get_str(b.get("signature"))
-                .filter(|s| !s.is_empty())
-                .map(str::to_string),
-        }),
-        // redacted_thinking, document, server tool blocks: not representable.
-        _ => None,
-    }
+            b.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+        ),
+        "thinking" => {
+            return Some(ContentPart::Thinking {
+                text: get_str(b.get("thinking")).unwrap_or_default().to_string(),
+                signature: get_str(b.get("signature"))
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+            })
+        }
+        "redacted_thinking" => {
+            return Some(ContentPart::RedactedThinking {
+                data: get_str(b.get("data"))?.to_string(),
+            })
+        }
+        // document, server tool blocks: not representable.
+        _ => return None,
+    };
+    Some(part.with_cache_control(cache_control_of(b)))
 }
 
 /// Anthropic tool ids must match `^[a-zA-Z0-9_-]+$`.
@@ -204,25 +228,28 @@ fn encode_image(source: &ImageSource) -> Value {
 }
 
 fn encode_block(p: &ContentPart) -> Option<Value> {
-    match p {
-        ContentPart::Text { text } => {
+    let mut block = match p {
+        ContentPart::Text { text, .. } => {
             if text.is_empty() {
-                None
-            } else {
-                Some(json!({"type": "text", "text": text}))
+                // Anthropic rejects empty text blocks (even with cache_control).
+                return None;
             }
+            json!({"type": "text", "text": text})
         }
-        ContentPart::Image { source } => Some(encode_image(source)),
-        ContentPart::ToolUse { id, name, input } => Some(json!({
+        ContentPart::Image { source, .. } => encode_image(source),
+        ContentPart::ToolUse {
+            id, name, input, ..
+        } => json!({
             "type": "tool_use",
             "id": sanitize_id(id),
             "name": name,
             "input": ensure_object(input),
-        })),
+        }),
         ContentPart::ToolResult {
             tool_use_id,
             content,
             is_error,
+            ..
         } => {
             let mut b = Map::new();
             b.insert("type".into(), json!("tool_result"));
@@ -238,15 +265,24 @@ fn encode_block(p: &ContentPart) -> Option<Value> {
             if *is_error {
                 b.insert("is_error".into(), json!(true));
             }
-            Some(Value::Object(b))
+            Value::Object(b)
         }
         // Anthropic rejects thinking blocks without a valid signature
         // (e.g. reasoning produced by another provider).
-        ContentPart::Thinking { text, signature } => signature
-            .as_ref()
-            .filter(|s| !s.is_empty())
-            .map(|sig| json!({"type": "thinking", "thinking": text, "signature": sig})),
-    }
+        ContentPart::Thinking { text, signature } => {
+            return signature
+                .as_ref()
+                .filter(|s| !s.is_empty())
+                .map(|sig| json!({"type": "thinking", "thinking": text, "signature": sig}))
+        }
+        ContentPart::RedactedThinking { data } => {
+            return Some(json!({"type": "redacted_thinking", "data": data}))
+        }
+    };
+    // Prompt-caching breakpoints pass through as-is: the client already
+    // obeys Anthropic's limit of 4 per request.
+    put_cache_control(&mut block, &p.cache_control().cloned());
+    Some(block)
 }
 
 pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<Value> {
@@ -291,8 +327,13 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
             .system
             .iter()
             .filter_map(|p| match p {
-                ContentPart::Text { text } if !text.is_empty() => {
-                    Some(json!({"type": "text", "text": text}))
+                ContentPart::Text {
+                    text,
+                    cache_control,
+                } if !text.is_empty() => {
+                    let mut b = json!({"type": "text", "text": text});
+                    put_cache_control(&mut b, cache_control);
+                    Some(b)
                 }
                 _ => None,
             })
@@ -349,6 +390,9 @@ pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<
                     o.insert("description".into(), json!(d));
                 }
                 o.insert("input_schema".into(), t.input_schema.clone());
+                if let Some(cc) = &t.cache_control {
+                    o.insert("cache_control".into(), cc.clone());
+                }
                 Value::Object(o)
             })
             .collect();

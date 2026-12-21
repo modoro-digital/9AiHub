@@ -214,6 +214,15 @@ impl EncoderState {
                     out,
                 );
             }
+            StreamEvent::RedactedThinking { index, data } => {
+                self.anthropic_header(out);
+                self.anthropic_open(
+                    *index,
+                    OpenKind::Thinking,
+                    json!({"type": "redacted_thinking", "data": data}),
+                    out,
+                );
+            }
             StreamEvent::ToolUseStart { index, id, name } => {
                 self.anthropic_header(out);
                 self.anthropic_open(

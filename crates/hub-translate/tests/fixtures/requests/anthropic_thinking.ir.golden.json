@@ -1,6 +1,5 @@
 {
   "extra": {
-    "_hub_source_format": "anthropic-messages",
     "metadata": {
       "user_id": "u-1"
     },
@@ -78,12 +77,16 @@
     }
   ],
   "model": "claude-sonnet-4-5",
+  "source_format": "anthropic-messages",
   "stop": [
     "</done>"
   ],
   "stream": true,
   "system": [
     {
+      "cache_control": {
+        "type": "ephemeral"
+      },
       "text": "You are Claude Code.",
       "type": "text"
     },

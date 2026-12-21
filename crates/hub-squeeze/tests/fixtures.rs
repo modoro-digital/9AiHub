@@ -143,19 +143,15 @@ fn request_for(tool: &str, input: Value, result: &str) -> ChatRequest {
             Message::user_text("please run it"),
             Message {
                 role: Role::Assistant,
-                content: vec![ContentPart::ToolUse {
-                    id: "toolu_1".into(),
-                    name: tool.into(),
-                    input,
-                }],
+                content: vec![ContentPart::tool_use("toolu_1", tool, input)],
             },
             Message {
                 role: Role::User,
-                content: vec![ContentPart::ToolResult {
-                    tool_use_id: "toolu_1".into(),
-                    content: vec![ContentPart::text(result)],
-                    is_error: false,
-                }],
+                content: vec![ContentPart::tool_result(
+                    "toolu_1",
+                    vec![ContentPart::text(result)],
+                    false,
+                )],
             },
         ],
         ..Default::default()
@@ -359,12 +355,10 @@ fn short_errors_untouched_long_errors_squeezed() {
 fn images_and_unknown_tools_untouched() {
     let cfg = SqueezeConfig::default();
     let noisy = load("npm_install.txt");
-    let image = ContentPart::Image {
-        source: ImageSource::Base64 {
-            media_type: "image/png".into(),
-            data: "AAAA".repeat(500),
-        },
-    };
+    let image = ContentPart::image(ImageSource::Base64 {
+        media_type: "image/png".into(),
+        data: "AAAA".repeat(500),
+    });
     let mut req = request_for("Bash", json!({"command": "npm install"}), &noisy);
     if let ContentPart::ToolResult { content, .. } = &mut req.messages[2].content[0] {
         content.push(image.clone());
@@ -421,20 +415,16 @@ fn multi_turn_conversation_stats() {
             role: Role::Assistant,
             content: vec![
                 ContentPart::text("running"),
-                ContentPart::ToolUse {
-                    id: id.clone(),
-                    name: fx.tool.into(),
-                    input: (fx.input)(),
-                },
+                ContentPart::tool_use(id.clone(), fx.tool, (fx.input)()),
             ],
         });
         messages.push(Message {
             role: Role::User,
-            content: vec![ContentPart::ToolResult {
-                tool_use_id: id,
-                content: vec![ContentPart::text(load(fx.file))],
-                is_error: false,
-            }],
+            content: vec![ContentPart::tool_result(
+                id,
+                vec![ContentPart::text(load(fx.file))],
+                false,
+            )],
         });
     }
     let mut req = ChatRequest {
@@ -496,4 +486,101 @@ fn aggregate_savings_report() {
     let pct = 100.0 * (before - after) as f64 / before as f64;
     println!("{:<18} {:>9} {:>9} {:>6.1}%", "TOTAL", before, after, pct);
     assert!(pct >= 20.0, "aggregate savings {pct:.1}% < 20%");
+}
+
+// ------------------------------------------------- prompt-caching barrier
+
+/// user, assistant(Bash#1), user(result#1), assistant(Bash#2), user(result#2, text)
+fn two_result_request() -> ChatRequest {
+    let noisy = load("npm_install.txt");
+    let call = |id: &str| Message {
+        role: Role::Assistant,
+        content: vec![ContentPart::tool_use(
+            id,
+            "Bash",
+            json!({"command": "npm install"}),
+        )],
+    };
+    let result = |id: &str| ContentPart::tool_result(id, vec![ContentPart::text(&noisy)], false);
+    ChatRequest {
+        model: "hub/balanced".into(),
+        messages: vec![
+            Message::user_text("install deps"),
+            call("toolu_1"),
+            Message {
+                role: Role::User,
+                content: vec![result("toolu_1")],
+            },
+            call("toolu_2"),
+            Message {
+                role: Role::User,
+                content: vec![result("toolu_2"), ContentPart::text("go on")],
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+fn ephemeral() -> Option<Value> {
+    Some(json!({"type": "ephemeral"}))
+}
+
+fn squeezed(req: &ChatRequest, msg: usize) -> bool {
+    req.messages[msg].content[0].plain_text().len() < load("npm_install.txt").len()
+}
+
+#[test]
+fn no_cache_control_squeezes_everything() {
+    let mut req = two_result_request();
+    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+    assert_eq!(stats.results_squeezed, 2);
+    assert_eq!(stats.results_cache_protected, 0);
+    assert!(squeezed(&req, 2) && squeezed(&req, 4));
+}
+
+#[test]
+fn results_at_or_before_last_breakpoint_are_untouched() {
+    // Breakpoint on the first tool result itself: it is part of the cached
+    // prefix; the later result is not.
+    let mut req = two_result_request();
+    req.messages[2].content[0].set_cache_control(ephemeral());
+    let before = req.messages[2].clone();
+    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+    assert_eq!(req.messages[2], before);
+    assert!(squeezed(&req, 4));
+    assert_eq!(stats.results_seen, 2);
+    assert_eq!(stats.results_squeezed, 1);
+    assert_eq!(stats.results_cache_protected, 1);
+
+    // Breakpoint on the text after the last result (Claude Code marks the
+    // last block of the newest user turn): everything is cached prefix.
+    let mut req = two_result_request();
+    req.messages[4].content[1].set_cache_control(ephemeral());
+    let before = req.clone();
+    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+    assert_eq!(req, before);
+    assert_eq!(stats.results_squeezed, 0);
+    assert_eq!(stats.results_cache_protected, 2);
+    assert_eq!(stats.est_tokens_saved, 0);
+
+    // Breakpoint on an assistant tool_use between the results.
+    let mut req = two_result_request();
+    req.messages[3].content[0].set_cache_control(ephemeral());
+    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+    assert!(!squeezed(&req, 2));
+    assert!(squeezed(&req, 4));
+    assert_eq!(stats.results_cache_protected, 1);
+}
+
+#[test]
+fn system_and_tool_breakpoints_protect_no_messages() {
+    let mut req = two_result_request();
+    req.system = vec![ContentPart::text("sys").with_cache_control(ephemeral())];
+    req.tools = vec![hub_ir::Tool {
+        cache_control: ephemeral(),
+        ..hub_ir::Tool::new("Bash", None, json!({"type": "object"}))
+    }];
+    let stats = squeeze_request(&mut req, &SqueezeConfig::default());
+    assert_eq!(stats.results_squeezed, 2);
+    assert_eq!(stats.results_cache_protected, 0);
 }
