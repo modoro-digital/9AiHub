@@ -136,15 +136,40 @@ export interface ProviderView {
   /** hub-ir::WireFormat (kebab-case): "openai-chat" | "anthropic-messages" | "gemini" */
   wire: "openai-chat" | "anthropic-messages" | "gemini" | (string & {});
   base_url: string;
-  /** "subscription" | "paid" | "cheap" | "free" | "local" */
+  /** "subscription" | "paid" | "cheap" | "free" | "local" | "custom" */
   tier: string;
   key_url?: string | null;
   docs?: string | null;
   /** "bearer" | "header" | "none" */
   auth_kind: string;
   open_catalog: boolean;
+  /** Created from the app (`POST /api/custom-providers`); deletable. */
+  custom?: boolean;
   models: ModelInfo[];
   accounts: AccountView[];
+}
+
+export type CustomWire = "openai-chat" | "anthropic-messages";
+
+export interface NewCustomModel {
+  id: string;
+  context?: number;
+  input_per_mtok?: number;
+  output_per_mtok?: number;
+}
+
+/** Body of POST /api/custom-providers */
+export interface NewCustomProvider {
+  name: string;
+  wire: CustomWire;
+  base_url: string;
+  models: NewCustomModel[];
+  api_key?: string;
+}
+
+export interface CreatedCustomProvider {
+  provider: { id: string; name: string };
+  account?: Account;
 }
 
 export interface NewAccount {

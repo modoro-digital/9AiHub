@@ -1,0 +1,42 @@
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/models/overview
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/models/openai-oss
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/models/qwen-3.8-27b
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/models/inkling-2-small
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/quickstart
+# Prices in USD per 1M tokens, Developer (pay-per-token) tier. Context and max output are the
+# paid-tier limits; the free tier is smaller (64k-65k context). inkling-2-small is a limited preview.
+id = "cerebras"
+name = "Cerebras"
+wire = "openai-chat"
+base_url = "https://api.cerebras.ai"
+auth = { kind = "bearer" }
+docs = "https://inference-docs.cerebras.ai"
+key_url = "https://cloud.cerebras.ai"
+tier = "cheap"
+
+[[models]]
+id = "gpt-oss-120b"
+name = "GPT-OSS 120B (Cerebras)"
+context = 131072
+max_output = 40960
+input_per_mtok = 0.35
+output_per_mtok = 0.75
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "qwen-3.8-27b"
+name = "Qwen 3.8 27B (Cerebras)"
+context = 131072
+max_output = 40960
+input_per_mtok = 0.99
+output_per_mtok = 1.49
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "inkling-2-small"
+name = "Inkling 2 Small (Cerebras, preview)"
+context = 262144
+max_output = 40960
+input_per_mtok = 0.19
+output_per_mtok = 1.50
+caps = ["tools", "vision", "streaming", "thinking"]

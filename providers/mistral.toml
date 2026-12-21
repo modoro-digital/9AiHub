@@ -1,0 +1,53 @@
+# verified: 2026-12-21 https://docs.mistral.ai/inference/pricing
+# verified: 2026-12-21 https://docs.mistral.ai/models/mistral-large-4-0
+# verified: 2026-12-21 https://docs.mistral.ai/models/mistral-5-flash
+# verified: 2026-12-21 https://docs.mistral.ai/models/mistral-5-nano
+# verified: 2026-12-21 https://docs.mistral.ai/models/mistral-small-4-0-26-03
+# Prices in USD per 1M tokens. Devstral and Codestral chat models are deprecated; Mistral Large 4
+# and Mistral 5 Flash are Mistral's current coding/agentic models.
+id = "mistral"
+name = "Mistral AI"
+wire = "openai-chat"
+base_url = "https://api.mistral.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.mistral.ai"
+tier = "paid"
+
+[[models]]
+id = "mistral-large-4-0"
+name = "Mistral Large 4"
+context = 1000000
+input_per_mtok = 0.70
+output_per_mtok = 2.10
+cache_read_per_mtok = 0.07
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+aliases = ["mistral-large"]
+
+[[models]]
+id = "mistral-5-flash"
+name = "Mistral 5 Flash"
+context = 1000000
+max_output = 256000
+input_per_mtok = 0.21
+output_per_mtok = 0.60
+caps = ["tools", "vision", "streaming"]
+aliases = ["mistral-5-0-flash"]
+
+[[models]]
+id = "mistral-5-nano"
+name = "Mistral 5 Nano"
+context = 1000000
+max_output = 256000
+input_per_mtok = 0.105
+output_per_mtok = 0.30
+caps = ["tools", "vision", "streaming"]
+aliases = ["mistral-5-0-nano"]
+
+[[models]]
+id = "mistral-small-4-0-26-03"
+name = "Mistral Small 4"
+context = 256000
+input_per_mtok = 0.15
+output_per_mtok = 0.60
+caps = ["tools", "vision", "streaming", "thinking"]
+aliases = ["mistral-small-2603", "mistral-small-latest"]

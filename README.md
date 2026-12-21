@@ -218,12 +218,28 @@ Generated from [`providers/*.toml`](providers/). Prices and model lists were ver
 
 | Provider | Id | Default tier | Wire format | Models listed | Notes |
 |---|---|---|---|---|---|
+| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | International (Singapore) region; keys are region-bound |
 | Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
+| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Paid-tier context limits |
+| Chutes | `chutes` | paid | `openai-chat` | 4 | Open catalog |
+| Cohere | `cohere` | free | `openai-chat` | 1 | OpenAI Compatibility API; Command A+ free until rate limits |
 | DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
+| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | Open catalog: any `accounts/<owner>/models/<model>` path |
 | Google Gemini | `gemini` | paid | `gemini` | 6 | |
+| Groq | `groq` | cheap | `openai-chat` | 3 | |
+| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | Open catalog; tool calling documented for GLM models only |
+| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
+| Mistral AI | `mistral` | paid | `openai-chat` | 4 | |
+| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | Anthropic-compatible endpoint |
+| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | Open catalog |
+| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Open catalog; free trial endpoints, no per-token price |
 | Ollama (local) | `ollama` | local | `openai-chat` | 4 | Open catalog: any pulled model tag; no key |
 | OpenAI | `openai` | paid | `openai-chat` | 4 | |
 | OpenRouter | `openrouter` | paid | `openai-chat` | 11 | Open catalog: any `vendor/model` slug |
+| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | Open catalog (international site) |
+| Together AI | `together` | paid | `openai-chat` | 6 | Open catalog |
+| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | Prices double for prompts ≥200K tokens |
+| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
 
 Adding a provider that speaks an existing wire format is a TOML file plus one line of Rust in the
 built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
@@ -325,7 +341,6 @@ and carry a per-vendor ToS note.
 **v0.2**
 - OpenAI **Responses API** (`/v1/responses`), then automatic Codex CLI setup
 - **CLI Bridge** for official vendor CLIs (opt-in, experimental)
-- More cheap providers: Z.ai GLM, MiniMax, Moonshot Kimi, Qwen, xAI, Groq, Mistral
 - **Headless web dashboard**: the desktop UI served by the binary, for servers and Docker
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 

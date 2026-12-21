@@ -34,7 +34,9 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | GET | /api/stats?range=today\|7d\|30d | – | `{range, stats: Stats, series: DailyPoint[]}` |
 | GET | /api/requests?limit=100 | – | `RequestLog[]` newest first |
 | GET | /api/events | – | SSE: `event: request` data RequestLog; `event: health` data AccountHealth[] (every 5s) |
-| GET | /api/providers | – | `ProviderView[]` = `{id,name,wire,base_url,tier,key_url,docs,auth_kind,open_catalog,models:ModelInfo[],accounts:AccountView[]}`; `AccountView = Account & {health: AccountHealth}` |
+| GET | /api/providers | – | `ProviderView[]` = `{id,name,wire,base_url,tier,key_url,docs,auth_kind,open_catalog,custom,models:ModelInfo[],accounts:AccountView[]}` (`custom: true` for endpoints created with `POST /api/custom-providers`); `AccountView = Account & {health: AccountHealth}` |
+| POST | /api/custom-providers | `{name, wire: "openai-chat"\|"anthropic-messages", base_url, models: [{id, context?, input_per_mtok?, output_per_mtok?, caps?}], api_key?}` | `{provider: Provider, account: Account}` (201). See [Custom endpoints](#custom-endpoints) |
+| DELETE | /api/custom-providers/{id} | – | 204. Only `custom-*` ids (else `400`); `404` if unknown; `409` while a profile or `model_map` still targets it |
 | POST | /api/providers/{id}/accounts | `{label, api_key?, base_url?}` | `Account` (201) |
 | PATCH | /api/accounts/{id} | `{label?, enabled?, base_url?, api_key?}` | `Account`. A stored key is bound to its origin: changing `base_url` to another scheme/host/port (or clearing it) needs `api_key` in the same request, else `400 "re-enter the API key when changing the base URL"` |
 | DELETE | /api/accounts/{id} | – | 204 |
@@ -47,6 +49,29 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | POST | /api/clients/{id}/connect | – | `ConnectReport` |
 | POST | /api/clients/{id}/disconnect | – | `ConnectReport` |
 | GET | /api/models | – | flat `[{id: "provider/model", provider, context, input_per_mtok, output_per_mtok, available}]` plus `hub/<profile>` entries |
+
+## Custom endpoints
+
+`POST /api/custom-providers` adds an OpenAI- or Anthropic-compatible server (LM Studio, vLLM,
+LiteLLM, a company gateway…) without a restart:
+
+- The id is `custom-<slug of name>` (`[a-z0-9-]`, at most 40 chars; `-2`, `-3`… when taken), so a
+  name can never escape the providers directory.
+- The provider is written to `<config dir>/providers/<id>.toml` (atomic write, validated by the same
+  parser as built-in files) with `tier = "custom"` and `open_catalog = true` (unlisted model ids are
+  passed through). A trailing `/v1` on `base_url` is stripped.
+- `models` needs at least one entry. `context` defaults to 128000, prices to 0, `caps` to
+  `["tools", "streaming"]`.
+- Auth: with `api_key`, `openai-chat` uses `Authorization: Bearer`, `anthropic-messages` uses
+  `x-api-key` (+ `anthropic-version: 2023-06-01`); the key goes to the secret store, never into the
+  TOML. Without `api_key` the endpoint is keyless (`auth = none`). Either way one enabled account
+  is created, so `custom-<slug>/<model>` is routable at once.
+- The registry is swapped live (admin API, proxy and router all read the new catalog).
+- `DELETE /api/custom-providers/{id}` removes the file, the provider's accounts and their secrets.
+
+Validation errors are `400 {"error": "..."}` (empty/long name, unknown `wire`, non-http(s) URL or
+URL with credentials/query, no models, model id with spaces, `context = 0`, negative price,
+duplicate model id).
 
 Proxy endpoints (clients): `POST /v1/chat/completions` (OpenAI), `POST /v1/messages` (Anthropic),
 `GET /v1/models`. Clients authenticate with the proxy key as `Authorization: Bearer` or `x-api-key`;

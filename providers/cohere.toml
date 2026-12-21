@@ -1,0 +1,21 @@
+# verified: 2026-12-21 https://docs.cohere.com/docs/compatibility-api
+# verified: 2026-12-21 https://docs.cohere.com/docs/command-a-plus
+# Uses Cohere's OpenAI-compatible Compatibility API ({base}/v1/chat/completions).
+# Cohere's docs state Command A+ is free (trial and production keys) until rate limits are
+# reached, so no per-token price is listed. reasoning_effort accepts only "none" and "high".
+# Command A+ accepts images natively, but the Compatibility API does not document image input,
+# so `vision` is not listed.
+id = "cohere"
+name = "Cohere"
+wire = "openai-chat"
+base_url = "https://api.cohere.ai/compatibility"
+auth = { kind = "bearer" }
+docs = "https://docs.cohere.com/docs/compatibility-api"
+tier = "free"
+
+[[models]]
+id = "command-a-plus-05-2026"
+name = "Command A+"
+context = 128000
+max_output = 64000
+caps = ["tools", "streaming", "thinking"]

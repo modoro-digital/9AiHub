@@ -8,6 +8,7 @@ import type {
   DailyPoint,
   ModelEntry,
   ModelInfo,
+  NewCustomProvider,
   ProfilesDoc,
   ProviderView,
   RequestLog,
@@ -40,7 +41,7 @@ const m = (
 
 type ProviderDef = Omit<ProviderView, "accounts">;
 
-const PROVIDERS: ProviderDef[] = [
+let PROVIDERS: ProviderDef[] = [
   {
     id: "anthropic",
     name: "Anthropic",
@@ -120,6 +121,55 @@ const PROVIDERS: ProviderDef[] = [
       m("llama3.1:8b", 131_072, 0, 0, ["tools", "streaming"]),
     ],
   },
+  ...(
+    [
+      // id, name, tier, base, models: [id, ctx, in, out]
+      ["deepseek", "DeepSeek", "cheap", "https://api.deepseek.com", [["deepseek-chat", 128_000, 0.28, 0.42], ["deepseek-reasoner", 128_000, 0.28, 0.42]]],
+      ["xai", "xAI", "paid", "https://api.x.ai", [["grok-4", 256_000, 3, 15], ["grok-code-fast-1", 256_000, 0.2, 1.5]]],
+      ["mistral", "Mistral AI", "paid", "https://api.mistral.ai", [["mistral-large-latest", 128_000, 2, 6], ["devstral-medium", 128_000, 0.4, 2], ["codestral-latest", 256_000, 0.3, 0.9]]],
+      ["cohere", "Cohere", "paid", "https://api.cohere.ai/compatibility", [["command-a-03-2025", 256_000, 2.5, 10]]],
+      ["perplexity", "Perplexity", "paid", "https://api.perplexity.ai", [["sonar-pro", 200_000, 3, 15], ["sonar", 128_000, 1, 1]]],
+      ["groq", "Groq", "cheap", "https://api.groq.com/openai", [["moonshotai/kimi-k2-instruct", 131_072, 1, 3], ["openai/gpt-oss-120b", 131_072, 0.15, 0.75]]],
+      ["together", "Together AI", "cheap", "https://api.together.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3.1", 131_072, 0.6, 1.7]]],
+      ["fireworks", "Fireworks AI", "cheap", "https://api.fireworks.ai/inference", [["accounts/fireworks/models/kimi-k2-instruct", 131_072, 0.6, 2.5], ["accounts/fireworks/models/glm-4p6", 202_752, 0.55, 2.19]]],
+      ["cerebras", "Cerebras", "cheap", "https://api.cerebras.ai", [["qwen-3-coder-480b", 131_072, 2, 2], ["gpt-oss-120b", 131_072, 0.35, 0.75]]],
+      ["nvidia", "NVIDIA NIM", "cheap", "https://integrate.api.nvidia.com", [["moonshotai/kimi-k2-instruct", 131_072, 0, 0], ["qwen/qwen3-coder-480b-a35b-instruct", 262_144, 0, 0]]],
+      ["nebius", "Nebius AI Studio", "cheap", "https://api.studio.nebius.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.4, 1.8], ["deepseek-ai/DeepSeek-V3-0324", 163_840, 0.5, 1.5]]],
+      ["siliconflow", "SiliconFlow", "cheap", "https://api.siliconflow.com", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 0.25, 1], ["zai-org/GLM-4.6", 202_752, 0.5, 1.9]]],
+      ["hyperbolic", "Hyperbolic", "cheap", "https://api.hyperbolic.xyz", [["Qwen/Qwen3-Coder-480B-A35B-Instruct", 262_144, 2, 2], ["deepseek-ai/DeepSeek-V3", 131_072, 0.25, 0.25]]],
+      ["moonshot", "Moonshot (Kimi)", "cheap", "https://api.moonshot.ai", [["kimi-k2-0905-preview", 262_144, 0.6, 2.5], ["kimi-k2-turbo-preview", 262_144, 1.15, 8]]],
+      ["zai", "Z.ai (GLM)", "cheap", "https://api.z.ai/api/paas", [["glm-4.6", 202_752, 0.6, 2.2], ["glm-4.5-air", 131_072, 0.2, 1.1]]],
+      ["minimax", "MiniMax", "cheap", "https://api.minimax.io", [["MiniMax-M2", 204_800, 0.3, 1.2]]],
+      ["dashscope", "Alibaba Cloud (Qwen)", "cheap", "https://dashscope-intl.aliyuncs.com/compatible-mode", [["qwen3-coder-plus", 1_000_000, 1, 5], ["qwen3-max", 262_144, 1.2, 6]]],
+      ["chutes", "Chutes", "cheap", "https://llm.chutes.ai", [["deepseek-ai/DeepSeek-V3.1", 163_840, 0.2, 0.8], ["zai-org/GLM-4.6", 202_752, 0.4, 1.75]]],
+    ] as [string, string, string, string, [string, number, number, number][]][]
+  ).map(
+    ([id, name, tier, base_url, ms]): ProviderDef => ({
+      id,
+      name,
+      wire: "openai-chat",
+      base_url,
+      tier,
+      key_url: `${base_url.replace(/\/\/api\.|\/\/integrate\.api\./, "//")}`,
+      docs: `${base_url.replace(/\/\/api\.|\/\/integrate\.api\./, "//")}/docs`,
+      auth_kind: "bearer",
+      open_catalog: false,
+      models: ms.map(([mid, ctx, inp, out]) => m(mid, ctx, inp, out, ["tools", "streaming"])),
+    }),
+  ),
+  {
+    id: "custom-lm-studio",
+    name: "LM Studio (desk)",
+    wire: "openai-chat",
+    base_url: "http://192.168.1.20:1234",
+    tier: "custom",
+    key_url: null,
+    docs: null,
+    auth_kind: "none",
+    open_catalog: true,
+    custom: true,
+    models: [m("qwen3-coder-30b-a3b", 131_072, 0, 0, ["tools", "streaming"]), m("gpt-oss-20b", 131_072, 0, 0, ["tools", "streaming"])],
+  },
 ];
 
 const t0 = now() - 40 * DAY;
@@ -131,6 +181,11 @@ let accounts: Account[] = EMPTY
       { id: "acc_oai_main", provider: "openai", label: "Main", enabled: true, created_at_ms: t0 + 2 * DAY },
       { id: "acc_or_main", provider: "openrouter", label: "Default", enabled: true, created_at_ms: t0 + 3 * DAY },
       { id: "acc_or_team", provider: "openrouter", label: "Team credits", enabled: false, created_at_ms: t0 + 4 * DAY },
+      { id: "acc_gem_main", provider: "gemini", label: "AI Studio", enabled: true, created_at_ms: t0 + 2 * DAY + 5 },
+      { id: "acc_ds_main", provider: "deepseek", label: "Default", enabled: true, created_at_ms: t0 + 6 * DAY },
+      { id: "acc_groq_main", provider: "groq", label: "Hackathon", enabled: true, created_at_ms: t0 + 7 * DAY },
+      { id: "acc_xai_main", provider: "xai", label: "Default", enabled: true, created_at_ms: t0 + 8 * DAY },
+      { id: "acc_lms", provider: "custom-lm-studio", label: "Desk GPU", enabled: true, created_at_ms: t0 + 9 * DAY },
       {
         id: "acc_ollama",
         provider: "ollama",
@@ -141,9 +196,10 @@ let accounts: Account[] = EMPTY
       },
     ];
 
-const cooldownUntil: Record<string, number> = { acc_ant_personal: now() + 47_000 };
+const cooldownUntil: Record<string, number> = { acc_ant_personal: now() + 47_000, acc_groq_main: now() + 3_540_000 };
 const lastErrors: Record<string, string> = {
   acc_ant_personal: "429 rate_limit_error: Number of request tokens has exceeded your per-minute rate limit",
+  acc_groq_main: "HTTP 401: Invalid API Key",
 };
 
 function health(a: Account): AccountHealth {
@@ -513,6 +569,46 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
       backups: connect && c.config_path ? [`${c.config_path}.9aihub.bak`] : [],
       message: connect ? `${c.name} now routes through 9AIHub.` : `${c.name} restored from backup.`,
     });
+  }
+  if (seg[1] === "custom-providers" && method === "POST" && !seg[2]) {
+    const b = body as NewCustomProvider;
+    if (!b.name?.trim()) throw new ApiError(400, "name must not be empty");
+    if (!/^https?:\/\/[^/]/.test(b.base_url ?? "")) throw new ApiError(400, "base_url must be an http:// or https:// URL");
+    if (!b.models?.length) throw new ApiError(400, "add at least one model id");
+    const slug =
+      b.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || "endpoint";
+    let id = `custom-${slug}`;
+    for (let n = 2; PROVIDERS.some((x) => x.id === id); n++) id = `custom-${slug}-${n}`;
+    const key = b.api_key?.trim();
+    const prov: ProviderDef = {
+      id,
+      name: b.name.trim(),
+      wire: b.wire,
+      base_url: b.base_url.replace(/\/+$/, "").replace(/\/v1$/, ""),
+      tier: "custom",
+      key_url: null,
+      docs: null,
+      auth_kind: key ? (b.wire === "anthropic-messages" ? "header" : "bearer") : "none",
+      open_catalog: true,
+      custom: true,
+      models: b.models.map((x) => m(x.id, x.context ?? 128_000, x.input_per_mtok ?? 0, x.output_per_mtok ?? 0, ["tools", "streaming"])),
+    };
+    PROVIDERS = [...PROVIDERS, prov];
+    const a: Account = { id: `acc_${uid()}`, provider: id, label: prov.name, enabled: true, created_at_ms: now() };
+    accounts = [...accounts, a];
+    return res({ provider: prov, account: a });
+  }
+  if (seg[1] === "custom-providers" && method === "DELETE") {
+    const id = seg[2] ?? "";
+    if (!id.startsWith("custom-")) throw new ApiError(400, "only custom endpoints can be deleted");
+    if (!PROVIDERS.some((x) => x.id === id)) throw new ApiError(404, `unknown provider: ${id}`);
+    PROVIDERS = PROVIDERS.filter((x) => x.id !== id);
+    accounts = accounts.filter((a) => a.provider !== id);
+    return undefined as T;
   }
   if (seg[1] === "providers" && seg[3] === "accounts" && method === "POST") {
     const b = body as { label: string; api_key?: string; base_url?: string };

@@ -8,11 +8,16 @@ Supported wire formats:
 
 | `wire` | API | Used by |
 |---|---|---|
-| `openai-chat` | `POST {base_url}/v1/chat/completions` | OpenAI, OpenRouter, DeepSeek, Ollama and most "OpenAI-compatible" APIs |
-| `anthropic-messages` | `POST {base_url}/v1/messages` | Anthropic |
+| `openai-chat` | `POST {base_url}/v1/chat/completions` | OpenAI, OpenRouter, DeepSeek, Groq, Mistral, Together, Ollama and most "OpenAI-compatible" APIs |
+| `anthropic-messages` | `POST {base_url}/v1/messages` | Anthropic, Z.ai, MiniMax, Moonshot (their Anthropic-compatible endpoints) |
 | `gemini` | `generateContent` / `streamGenerateContent` | Google Gemini |
 
 A new wire format needs an encoder/decoder in `crates/hub-translate`. Open an issue first.
+
+The path is fixed: if `base_url` already ends in `/v1` it is used as is, otherwise `/v1` is
+appended. A provider whose chat endpoint is not `…/v1/chat/completions` or `…/v1/messages` (for
+example Z.ai's `/api/paas/v4/chat/completions`) can only be added through another endpoint it
+offers, such as an Anthropic-compatible one.
 
 ## 1. Write the file
 
@@ -81,7 +86,7 @@ router tests check that every target exists in the registry.
 | `headers` | table | no | Extra static headers sent on every request (e.g. `anthropic-version`). |
 | `docs` | string | no | Link shown in the UI. |
 | `key_url` | string | no | Where users create a key; shown in the UI's add-key dialog. |
-| `tier` | string | no | Hint for profiles and the UI: `subscription`, `paid`, `cheap`, `free` or `local`. Default `paid`. |
+| `tier` | string | no | Hint for profiles and the UI: `subscription`, `paid`, `cheap`, `free`, `local` (or `custom`, used by endpoints created from the app). Default `paid`. |
 | `open_catalog` | bool | no | `true` lets users route to model ids not listed here (OpenRouter, Ollama). Default `false`. |
 | `models` | array of tables | yes for built-ins | At least one model in built-in files. |
 
@@ -129,3 +134,15 @@ comment, that its `id` matches its file name, and that it lists at least one mod
 Don't need it upstream? Drop the same file in `<config dir>/providers/` (see
 [configuration.md](configuration.md)). No rebuild needed; restart 9AIHub. A file with a built-in `id`
 replaces that provider entirely.
+
+## Custom endpoints from the app
+
+For a self-hosted or private OpenAI-/Anthropic-compatible server you don't need to write TOML:
+open **Providers → Custom endpoints → Add OpenAI-compatible / Add Anthropic-compatible** in the
+desktop app, enter a name, base URL, model ids (with optional context and prices) and an optional
+API key. 9AIHub writes `<config dir>/providers/custom-<slug>.toml`, stores the key in the secret
+store (never in the file), creates an account and makes `custom-<slug>/<model>` routable
+immediately, without a restart. Deleting it from the provider drawer removes the file, its accounts
+and their keys. The same is available over the admin API (`POST /api/custom-providers`, see
+[admin-api.md](admin-api.md#custom-endpoints)). The generated file is a normal provider file:
+you can edit it by hand (restart to apply).

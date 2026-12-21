@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api, subscribeEvents, type AccountHealth, type ProviderView, type Range, type RequestLog } from "./api";
+import {
+  api,
+  subscribeEvents,
+  type AccountHealth,
+  type AccountPatch,
+  type NewCustomProvider,
+  type ProviderView,
+  type Range,
+  type RequestLog,
+} from "./api";
 
 export const qk = {
   status: ["status"] as const,
@@ -46,12 +55,20 @@ export function useAccountMutations() {
       onSuccess: after,
     }),
     patch: useMutation({
-      mutationFn: (v: { id: string; enabled?: boolean; label?: string }) =>
-        api.patchAccount(v.id, { enabled: v.enabled, label: v.label }),
+      mutationFn: ({ id, ...patch }: { id: string } & AccountPatch) => api.patchAccount(id, patch),
       onSuccess: after,
     }),
     remove: useMutation({ mutationFn: (id: string) => api.deleteAccount(id), onSuccess: after }),
     test: useMutation({ mutationFn: (id: string) => api.testAccount(id) }),
+  };
+}
+
+export function useCustomProviderMutations() {
+  const inv = useInvalidate();
+  const after = () => inv(qk.providers, qk.models);
+  return {
+    create: useMutation({ mutationFn: (b: NewCustomProvider) => api.createCustomProvider(b), onSuccess: after }),
+    remove: useMutation({ mutationFn: (id: string) => api.deleteCustomProvider(id), onSuccess: after }),
   };
 }
 

@@ -6,8 +6,10 @@ import type {
   AccountPatch,
   ClientInfo,
   ConnectReport,
+  CreatedCustomProvider,
   ModelEntry,
   NewAccount,
+  NewCustomProvider,
   ProfilesDoc,
   ProviderView,
   Range,
@@ -75,6 +77,9 @@ export const api = {
   providers: () => request<ProviderView[]>("GET", "/api/providers"),
   addAccount: (provider: string, body: NewAccount) =>
     request<Account>("POST", `/api/providers/${enc(provider)}/accounts`, body),
+  createCustomProvider: (body: NewCustomProvider) =>
+    request<CreatedCustomProvider>("POST", "/api/custom-providers", body),
+  deleteCustomProvider: (id: string) => request<void>("DELETE", `/api/custom-providers/${enc(id)}`),
   patchAccount: (id: string, body: AccountPatch) => request<Account>("PATCH", `/api/accounts/${enc(id)}`, body),
   deleteAccount: (id: string) => request<void>("DELETE", `/api/accounts/${enc(id)}`),
   testAccount: (id: string, model?: string) =>

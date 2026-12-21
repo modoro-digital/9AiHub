@@ -8,6 +8,11 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- 16 built-in providers: Z.ai GLM, MiniMax and Moonshot Kimi (Anthropic-compatible endpoints),
+  Alibaba Cloud Model Studio (Qwen, international), xAI Grok, Mistral, Groq, Cerebras, Cohere
+  (Compatibility API), and the open-catalog hosts Together AI, Fireworks AI, NVIDIA NIM (API
+  Catalog), Nebius Token Factory, SiliconFlow, Hyperbolic and Chutes. Model lists and prices
+  verified on 2026-12-21.
 - CI (fmt, clippy, tests on Linux/macOS/Windows; desktop type-check, lint and build; cargo-deny)
   and a tag-triggered release workflow for CLI binaries and desktop bundles.
 - Documentation: getting started, configuration, profiles and routing, Squeeze, clients, desktop,

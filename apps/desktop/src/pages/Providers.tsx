@@ -1,76 +1,151 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
-import { BookOpen, Eye, EyeOff, ExternalLink, FlaskConical, KeyRound, Plus, Server, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, CircleCheck, FlaskConical, Plus, Search, SearchX, Server, ShieldCheck, Terminal, X } from "lucide-react";
 import { onAction, takePending } from "@/lib/actions";
-import { useAccountMutations, useNow, useProviders } from "@/lib/queries";
-import type { AccountView, ProviderView } from "@/lib/types";
-import { fmtMs } from "@/lib/format";
+import { useNow, useProviders } from "@/lib/queries";
+import type { CustomWire, ProviderView } from "@/lib/types";
+import { CLI_ICONS } from "@/lib/providerIcons";
 import { cn } from "@/lib/utils";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  ErrorState,
-  Field,
-  Input,
-  PageHeader,
-  Skeleton,
-  Switch,
-} from "@/components/ui/primitives";
-import { ConfirmDialog, Dialog, useToast } from "@/components/ui/overlay";
-import { HealthPill, ProviderAvatar, TierBadge } from "@/components/common";
+import { Badge, Button, Card, EmptyState, ErrorState, Kbd, PageHeader, Skeleton } from "@/components/ui/primitives";
+import { ProviderCard, AddTile } from "@/components/providers/ProviderCard";
+import { ProviderDrawer } from "@/components/providers/ProviderDrawer";
+import { AddCompatibleDialog } from "@/components/providers/AddCompatibleDialog";
+import { AddKeyDialog } from "@/components/providers/AddKeyDialog";
+import { cardStatus, matches, TIER_LABEL } from "@/components/providers/status";
+import { TestRunnerProvider, useTestRunner, type SectionRun } from "@/components/providers/testRunner";
 
-const WIRE_LABEL: Record<string, string> = {
-  "openai-chat": "OpenAI-compatible",
-  "anthropic-messages": "Anthropic Messages",
-  gemini: "Gemini",
-};
+const TIER_GROUPS = ["paid", "cheap", "free", "local", "subscription"] as const;
+const DOCS_CLI_BRIDGE = "https://github.com/modoro-digital/9AiHub#subscriptions--terms-of-service";
+
+const GRID = "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export function ProvidersPage() {
   const providers = useProviders();
-  const [addFor, setAddFor] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  // Track when data was fetched so cooldown countdowns tick locally.
+  const runner = useTestRunner();
   const fetchedAt = providers.dataUpdatedAt;
+  const list = useMemo(() => providers.data ?? [], [providers.data]);
+  const anyCooling = list.some((p) => p.accounts.some((a) => a.health.state === "cooldown"));
+  const now = useNow(anyCooling ? 1000 : 30_000);
+
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [drawer, setDrawer] = useState<{ id: string; add: boolean } | null>(null);
+  const [addKey, setAddKey] = useState<{ open: boolean; provider: string | null }>({ open: false, provider: null });
+  const [compat, setCompat] = useState<{ open: boolean; wire: CustomWire }>({ open: false, wire: "openai-chat" });
 
   useEffect(() => {
-    const open = (provider?: string) => {
-      setAddFor(provider ?? null);
-      setDialogOpen(true);
-    };
     const p = takePending("add-key");
-    if (p && p.type === "add-key") open(p.provider);
+    if (p?.type === "add-key") setAddKey({ open: true, provider: p.provider ?? null });
     return onAction((a) => {
-      if (a.type === "add-key") open(a.provider);
+      if (a.type === "add-key") setAddKey({ open: true, provider: a.provider ?? null });
+      if (a.type === "focus-search") searchRef.current?.focus();
     });
   }, []);
 
-  const list = providers.data ?? [];
-  const configured = list.filter((p) => p.accounts.length > 0);
-  const available = list.filter((p) => p.accounts.length === 0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const visible = list.filter((p) => matches(p, query));
+  const custom = visible.filter((p) => p.custom);
+  const yours = visible.filter((p) => !p.custom && p.accounts.length > 0);
+  const catalog = visible.filter((p) => !p.custom && p.accounts.length === 0);
+  const byTier = TIER_GROUPS.map((t) => [t, catalog.filter((p) => p.tier === t)] as const).filter(([, ps]) => ps.length);
+  const otherTier = catalog.filter((p) => !(TIER_GROUPS as readonly string[]).includes(p.tier));
+
+  // Header summary.
+  const summary = useMemo(() => {
+    let ok = 0;
+    let cooling = 0;
+    let errors = 0;
+    for (const p of list) {
+      const s = cardStatus(p, now, fetchedAt, runner.tests);
+      if (s.kind === "ok") ok++;
+      else if (s.kind === "cooldown") cooling++;
+      else if (s.kind === "error") errors++;
+    }
+    return { ok, cooling, errors, total: list.length };
+  }, [list, now, fetchedAt, runner.tests]);
+
+  const drawerProvider = drawer ? (list.find((p) => p.id === drawer.id) ?? null) : null;
+  const open = (p: ProviderView) => setDrawer({ id: p.id, add: p.accounts.length === 0 });
+  const card = (p: ProviderView) => (
+    <ProviderCard key={p.id} provider={p} now={now} fetchedAt={fetchedAt} tests={runner.tests} onOpen={() => open(p)} />
+  );
+  const testIds = (ps: ProviderView[]) => ps.flatMap((p) => p.accounts.filter((a) => a.enabled).map((a) => a.id));
+  const searching = query.trim().length > 0;
 
   return (
-    <>
+    <TestRunnerProvider value={runner}>
       <PageHeader
         title="Providers"
-        description="API keys live in your OS keychain. Accounts rotate automatically and cool down on rate limits."
+        description={
+          providers.data ? (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                <span className="font-medium text-fg tabular">{summary.ok}</span> connected
+              </span>
+              {summary.cooling > 0 && (
+                <span className="flex items-center gap-1.5 text-warn">
+                  <span className="size-1.5 rounded-full bg-warn" /> {summary.cooling} cooling down
+                </span>
+              )}
+              {summary.errors > 0 && (
+                <span className="flex items-center gap-1.5 text-bad">
+                  <span className="size-1.5 rounded-full bg-bad" /> {summary.errors} need attention
+                </span>
+              )}
+              <span className="text-faint">{summary.total} providers available · keys stay in your OS keychain</span>
+            </span>
+          ) : (
+            "API keys live in your OS keychain. Accounts rotate automatically and cool down on rate limits."
+          )
+        }
         actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setAddFor(null);
-              setDialogOpen(true);
-            }}
-          >
-            <Plus /> Add key
-          </Button>
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                placeholder="Search providers or models"
+                aria-label="Search providers or models"
+                className="h-8.5 w-64 rounded-lg border border-line bg-surface pr-8 pl-8 text-[13px] text-fg outline-none placeholder:text-faint focus:border-accent focus:ring-3 focus:ring-accent/20 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center rounded text-faint hover:text-fg"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : (
+                <Kbd className="absolute top-1/2 right-2 -translate-y-1/2">/</Kbd>
+              )}
+            </div>
+            <Button variant="primary" onClick={() => setAddKey({ open: true, provider: null })}>
+              <Plus /> Add key
+            </Button>
+          </>
         }
       />
 
       {providers.isLoading ? (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-48 rounded-xl" />
+        <div className={GRID}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <Skeleton key={i} className="h-[94px] rounded-xl" />
           ))}
         </div>
       ) : providers.isError ? (
@@ -80,358 +155,271 @@ export function ProvidersPage() {
           <EmptyState icon={<Server />} title="No providers in the registry" description="Provider definitions ship with 9AIHub; check your installation." />
         </Card>
       ) : (
-        <>
-          {configured.length > 0 && (
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {configured.map((p) => (
-                <ProviderCard
-                  key={p.id}
-                  provider={p}
-                  fetchedAt={fetchedAt}
-                  onAdd={() => {
-                    setAddFor(p.id);
-                    setDialogOpen(true);
-                  }}
-                />
-              ))}
-            </div>
+        <div className="space-y-9">
+          {searching && visible.length === 0 && (
+            <Card>
+              <EmptyState
+                icon={<SearchX />}
+                title={`Nothing matches “${query.trim()}”`}
+                description="Try a provider name or a model id. You can also add any OpenAI- or Anthropic-compatible server as a custom endpoint."
+                action={
+                  <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+                    Clear search
+                  </Button>
+                }
+              />
+            </Card>
           )}
-          {available.length > 0 && (
-            <>
-              <h2 className="mt-8 mb-3 text-[13px] font-medium text-muted">
-                {configured.length ? "Available providers" : "Pick a provider to get started"}
-              </h2>
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                {available.map((p) => (
-                  <Card key={p.id} className="flex items-center gap-3 px-4 py-3.5">
-                    <ProviderAvatar id={p.id} name={p.name} size="lg" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <p className="truncate text-[13.5px] font-medium">{p.name}</p>
-                        <TierBadge tier={p.tier} />
-                      </div>
-                      <p className="truncate text-[12px] text-faint">
-                        {p.open_catalog ? "Open catalog" : `${p.models.length} models`} · {WIRE_LABEL[p.wire] ?? p.wire}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setAddFor(p.id);
-                        setDialogOpen(true);
-                      }}
-                    >
-                      <Plus /> {p.auth_kind === "none" ? "Add" : "Add key"}
-                    </Button>
-                  </Card>
+
+          {yours.length > 0 && (
+            <Section
+              title="Your providers"
+              count={yours.length}
+              description="Connected accounts, live health and the cheapest model each one offers."
+              run={runner.runs.yours}
+              onTestAll={() => void runner.runAll("yours", testIds(yours))}
+              canTest={testIds(yours).length > 0}
+            >
+              <div className={GRID}>{yours.map(card)}</div>
+            </Section>
+          )}
+
+          {(byTier.length > 0 || otherTier.length > 0) && (
+            <Section
+              title={yours.length ? "API key providers" : "Pick a provider to get started"}
+              count={catalog.length}
+              description="Official APIs with your own key. Click a card to add a key and see its models and prices."
+            >
+              <div className="space-y-5">
+                {byTier.map(([tier, ps]) => (
+                  <TierGroup key={tier} label={TIER_LABEL[tier] ?? tier} count={ps.length} hint={TIER_HINT[tier]}>
+                    <div className={GRID}>{ps.map(card)}</div>
+                  </TierGroup>
                 ))}
+                {otherTier.length > 0 && (
+                  <TierGroup label="Other" count={otherTier.length}>
+                    <div className={GRID}>{otherTier.map(card)}</div>
+                  </TierGroup>
+                )}
               </div>
-            </>
+            </Section>
           )}
-        </>
+
+          {(!searching || custom.length > 0) && (
+            <Section
+              title="Custom endpoints"
+              count={custom.length}
+              description="Self-hosted or private servers that speak the OpenAI or Anthropic API."
+              run={runner.runs.custom}
+              onTestAll={custom.length ? () => void runner.runAll("custom", testIds(custom)) : undefined}
+              canTest={testIds(custom).length > 0}
+            >
+              <div className={GRID}>
+                {custom.map(card)}
+                {!searching && (
+                  <>
+                    <AddTile
+                      title="Add OpenAI-compatible"
+                      subtitle="LM Studio, vLLM, LiteLLM, llama.cpp…"
+                      icon={<Plus />}
+                      onClick={() => setCompat({ open: true, wire: "openai-chat" })}
+                    />
+                    <AddTile
+                      title="Add Anthropic-compatible"
+                      subtitle="Gateways that expose /v1/messages"
+                      icon={<Plus />}
+                      onClick={() => setCompat({ open: true, wire: "anthropic-messages" })}
+                    />
+                  </>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {!searching && (
+            <Section title="Subscriptions" description="Use the plans you already pay for, the way their vendors allow.">
+              <CliBridgeCard />
+            </Section>
+          )}
+        </div>
       )}
 
+      <ProviderDrawer
+        provider={drawerProvider}
+        open={!!drawer}
+        onClose={() => setDrawer(null)}
+        fetchedAt={fetchedAt}
+        startAdding={drawer?.add ?? false}
+      />
       <AddKeyDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+        open={addKey.open}
+        onClose={() => setAddKey((s) => ({ ...s, open: false }))}
         providers={list}
-        initialProvider={addFor}
+        initialProvider={addKey.provider}
       />
-    </>
+      <AddCompatibleDialog
+        open={compat.open}
+        initialWire={compat.wire}
+        existing={list}
+        onClose={() => setCompat((s) => ({ ...s, open: false }))}
+        onCreated={(id) => setDrawer({ id, add: false })}
+      />
+    </TestRunnerProvider>
   );
 }
 
-function ProviderCard({ provider: p, onAdd, fetchedAt }: { provider: ProviderView; onAdd: () => void; fetchedAt: number }) {
-  const ok = p.accounts.filter((a) => a.health.state === "ok").length;
-  return (
-    <Card className="flex flex-col">
-      <div className="flex items-start gap-3 px-5 pt-4 pb-3">
-        <ProviderAvatar id={p.id} name={p.name} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[14px] font-semibold">{p.name}</h2>
-            <TierBadge tier={p.tier} />
-            <Badge tone="outline">{WIRE_LABEL[p.wire] ?? p.wire}</Badge>
-          </div>
-          <p className="mt-0.5 truncate font-mono text-[11.5px] text-faint" title={p.base_url}>
-            {p.base_url}
-          </p>
-        </div>
-        <div className="flex items-center gap-0.5">
-          {p.docs && (
-            <a href={p.docs} target="_blank" rel="noreferrer" className="grid size-7 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg" aria-label={`${p.name} docs`} title="Docs">
-              <BookOpen className="size-4" />
-            </a>
-          )}
-        </div>
-      </div>
-      <div className="flex items-center justify-between border-y border-line bg-surface-2/40 px-5 py-1.5 text-[11.5px] text-faint">
-        <span>
-          {p.accounts.length} {p.accounts.length === 1 ? "account" : "accounts"} · {ok} healthy
-        </span>
-        <span>{p.open_catalog ? `${p.models.length} featured · open catalog` : `${p.models.length} models`}</span>
-      </div>
-      <ul className="flex-1 divide-y divide-line/70">
-        {p.accounts.map((a) => (
-          <AccountRow key={a.id} account={a} provider={p} fetchedAt={fetchedAt} />
-        ))}
-      </ul>
-      <div className="flex items-center justify-between border-t border-line px-3 py-2">
-        <Button size="sm" variant="ghost" onClick={onAdd}>
-          <Plus /> Add account
-        </Button>
-        {p.key_url && (
-          <a href={p.key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 px-2 text-[12px] text-faint hover:text-fg">
-            Get a key <ExternalLink className="size-3" />
-          </a>
-        )}
-      </div>
-    </Card>
-  );
-}
+const TIER_HINT: Record<string, string> = {
+  paid: "Frontier labs, pay per token",
+  cheap: "Open-weight models and fast inference clouds",
+  free: "Free tiers",
+  local: "Runs on your machine, no key",
+  subscription: "",
+};
 
-function AccountRow({ account: a, provider, fetchedAt }: { account: AccountView; provider: ProviderView; fetchedAt: number }) {
-  const { patch, remove, test } = useAccountMutations();
-  const toast = useToast();
-  const now = useNow(a.health.state === "cooldown" ? 1000 : 60_000);
-  const [confirm, setConfirm] = useState(false);
-  const remaining = Math.max(0, a.health.cooldown_ms - (now - fetchedAt));
-  const testing = test.isPending && test.variables === a.id;
-
-  return (
-    <li className={cn("flex items-center gap-3 px-5 py-2.5", !a.enabled && "opacity-60")}>
-      <KeyRound className="size-3.5 shrink-0 text-faint" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-[13px] font-medium">{a.label}</p>
-          {a.base_url && a.base_url !== provider.base_url && (
-            <Badge tone="outline" className="max-w-[160px] truncate font-mono" title={a.base_url}>
-              {a.base_url.replace(/^https?:\/\//, "")}
-            </Badge>
-          )}
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 whitespace-nowrap">
-          <HealthPill health={a.health} remainingMs={remaining} />
-          {a.health.latency_ms_ewma != null && a.enabled && (
-            <span className="text-[11.5px] text-faint tabular">~{fmtMs(a.health.latency_ms_ewma)}</span>
-          )}
-          <span className="text-[11.5px] text-faint tabular">
-            {a.health.successes} ok · {a.health.failures} failed
-          </span>
-        </div>
-        {a.health.state === "cooldown" && a.health.last_error && remaining > 0 && (
-          <p className="mt-1 truncate text-[11.5px] text-warn/90" title={a.health.last_error}>
-            {a.health.last_error}
-          </p>
-        )}
-      </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        loading={testing}
-        disabled={!a.enabled}
-        onClick={() =>
-          test.mutate(a.id, {
-            onSuccess: (r) =>
-              r.ok
-                ? toast({ tone: "success", title: `${a.label} works`, description: `${r.model} answered in ${fmtMs(r.latency_ms)}` })
-                : toast({ tone: "error", title: `${a.label} failed`, description: r.error ?? "Unknown error" }),
-            onError: (e) => toast({ tone: "error", title: "Test failed", description: String(e) }),
-          })
-        }
-      >
-        {!testing && <FlaskConical />} Test
-      </Button>
-      <Switch
-        size="sm"
-        checked={a.enabled}
-        label={`${a.enabled ? "Disable" : "Enable"} ${a.label}`}
-        disabled={patch.isPending}
-        onChange={(v) =>
-          patch.mutate(
-            { id: a.id, enabled: v },
-            { onError: (e) => toast({ tone: "error", title: "Couldn’t update account", description: String(e) }) },
-          )
-        }
-      />
-      <Button size="icon-sm" variant="ghost" aria-label={`Delete ${a.label}`} title="Delete" onClick={() => setConfirm(true)} className="hover:text-bad">
-        <Trash2 />
-      </Button>
-      <ConfirmDialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        loading={remove.isPending}
-        title={`Delete “${a.label}”?`}
-        description={`The ${provider.name} key is removed from your keychain. Profiles keep working with the remaining accounts.`}
-        onConfirm={() =>
-          remove.mutate(a.id, {
-            onSuccess: () => {
-              setConfirm(false);
-              toast({ tone: "success", title: "Account deleted" });
-            },
-            onError: (e) => toast({ tone: "error", title: "Couldn’t delete", description: String(e) }),
-          })
-        }
-      />
-    </li>
-  );
-}
-
-function AddKeyDialog({
-  open,
-  onClose,
-  providers,
-  initialProvider,
+function Section({
+  title,
+  count,
+  description,
+  actions,
+  run,
+  onTestAll,
+  canTest,
+  children,
 }: {
-  open: boolean;
-  onClose: () => void;
-  providers: ProviderView[];
-  initialProvider: string | null;
+  title: string;
+  count?: number;
+  description?: string;
+  actions?: ReactNode;
+  run?: SectionRun;
+  onTestAll?: () => void;
+  canTest?: boolean;
+  children: ReactNode;
 }) {
-  const id = useId();
-  const { add } = useAccountMutations();
-  const toast = useToast();
-  const [provider, setProvider] = useState("");
-  const [label, setLabel] = useState("");
-  const [key, setKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [show, setShow] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      const first = initialProvider ?? providers.find((p) => p.accounts.length === 0)?.id ?? providers[0]?.id ?? "";
-      setProvider(first);
-      setLabel("");
-      setKey("");
-      setBaseUrl("");
-      setShow(false);
-      setErr(null);
-      add.reset();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialProvider]);
-
-  const p = providers.find((x) => x.id === provider);
-  const needsKey = p?.auth_kind !== "none";
-  const defaultLabel = p ? (p.accounts.length ? `${p.name} #${p.accounts.length + 1}` : "Default") : "";
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!p) return;
-    if (needsKey && !key.trim()) {
-      setErr("Paste an API key");
-      return;
-    }
-    if (baseUrl && !/^https?:\/\//.test(baseUrl)) {
-      setErr("Base URL must start with http:// or https://");
-      return;
-    }
-    setErr(null);
-    add.mutate(
-      { provider: p.id, label: label.trim() || defaultLabel, api_key: needsKey ? key.trim() : undefined, base_url: baseUrl.trim() || undefined },
-      {
-        onSuccess: (acc) => {
-          toast({ tone: "success", title: `${p.name} added`, description: `“${acc.label}” is ready to route.` });
-          onClose();
-        },
-      },
-    );
-  };
-
+  const pct = run ? Math.round((run.done / Math.max(1, run.total)) * 100) : 0;
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Add provider key"
-      description="Stored in your OS keychain. Never written to logs or the database."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form={`${id}-form`} loading={add.isPending}>
-            Save key
-          </Button>
-        </>
-      }
-    >
-      <form id={`${id}-form`} onSubmit={submit} className="space-y-4">
-        <Field label="Provider" htmlFor={`${id}-prov`}>
-          <select
-            id={`${id}-prov`}
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            className="h-8.5 w-full rounded-lg border border-line bg-bg/60 px-2.5 text-[13px] text-fg outline-none focus:border-accent focus:ring-3 focus:ring-accent/20"
-          >
-            {providers.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Label" htmlFor={`${id}-label`} hint="Helps you tell accounts apart, e.g. “Work” or “Personal”.">
-          <Input id={`${id}-label`} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={defaultLabel} autoComplete="off" />
-        </Field>
-        {needsKey && (
-          <Field
-            label={
-              <span className="flex items-center justify-between">
-                API key
-                {p?.key_url && (
-                  <a href={p.key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-normal text-accent hover:underline">
-                    Get a {p.name} key <ExternalLink className="size-3" />
-                  </a>
-                )}
+    <section aria-label={title}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-[14px] font-semibold tracking-[-0.005em] text-fg">
+            {title}
+            {count !== undefined && (
+              <span className="rounded-md bg-surface-2 px-1.5 py-px text-[11px] font-medium text-faint tabular ring-1 ring-line ring-inset">
+                {count}
               </span>
-            }
-            htmlFor={`${id}-key`}
-            error={err && err.includes("key") ? err : null}
-          >
-            <div className="relative">
-              <Input
-                id={`${id}-key`}
-                type={show ? "text" : "password"}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="sk-…"
-                autoComplete="off"
-                spellCheck={false}
-                className="pr-9 font-mono"
-                aria-invalid={!!err && err.includes("key")}
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={() => setShow((s) => !s)}
-                className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded text-faint hover:text-fg"
-                aria-label={show ? "Hide key" : "Show key"}
-              >
-                {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-            </div>
-          </Field>
-        )}
-        <Field
-          label={
-            <>
-              Base URL <span className="font-normal text-faint">(optional)</span>
-            </>
-          }
-          htmlFor={`${id}-url`}
-          hint="Override for proxies, Azure-style gateways or a remote Ollama."
-          error={err && err.includes("URL") ? err : null}
-        >
-          <Input id={`${id}-url`} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={p?.base_url} className="font-mono" spellCheck={false} />
-        </Field>
-        {add.isError && (
-          <p role="alert" className="rounded-lg border border-bad/30 bg-bad/6 px-3 py-2 text-[12.5px] text-bad">
-            {add.error instanceof Error ? add.error.message : String(add.error)}
+            )}
+          </h2>
+          {description && <p className="mt-0.5 text-[12.5px] text-faint">{description}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {run && !run.running && (
+            <span className="flex items-center gap-1.5 text-[12px] tabular" role="status">
+              {run.failed === 0 ? (
+                <span className="flex items-center gap-1 text-good">
+                  <CircleCheck className="size-3.5" /> All {run.ok} passed
+                </span>
+              ) : (
+                <>
+                  <span className="text-good">{run.ok} passed</span>
+                  <span className="text-faint">·</span>
+                  <span className="text-bad">{run.failed} failed</span>
+                </>
+              )}
+            </span>
+          )}
+          {actions}
+          {onTestAll && (
+            <Button size="sm" variant="outline" onClick={onTestAll} disabled={!canTest || run?.running} className="min-w-[96px]">
+              {run?.running ? (
+                <span className="tabular">
+                  Testing {run.done}/{run.total}
+                </span>
+              ) : (
+                <>
+                  <FlaskConical /> Test all
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+      {run?.running && (
+        <div className="mb-3 h-0.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Testing ${title}`}>
+          <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.max(4, pct)}%` }} />
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function TierGroup({ label, count, hint, children }: { label: string; count: number; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-2">
+        <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{label}</span>
+        <span className="text-[11px] text-faint tabular">{count}</span>
+        {hint && <span className="text-[11.5px] text-faint">· {hint}</span>}
+        <span className="h-px flex-1 bg-line" aria-hidden />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function CliBridgeCard() {
+  const logos: [string, string][] = [
+    [CLI_ICONS.claudeCode, "Claude Code"],
+    [CLI_ICONS.codex, "Codex"],
+    [CLI_ICONS.geminiCli, "Gemini CLI"],
+  ];
+  return (
+    <div className="relative overflow-hidden rounded-xl border border-line bg-surface">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-70"
+        style={{ background: "radial-gradient(600px 160px at 0% 0%, var(--c-accent-soft), transparent 70%)" }}
+        aria-hidden
+      />
+      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-4 px-5 py-4">
+        <div className="flex shrink-0 -space-x-2">
+          {logos.map(([svg, name]) => (
+            <span
+              key={name}
+              title={name}
+              className="grid size-10 place-items-center rounded-[11px] border border-line bg-elevated shadow-sm ring-2 ring-surface [&>svg]:size-5"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          ))}
+        </div>
+        <div className="min-w-[280px] flex-1">
+          <div className="flex items-center gap-2">
+            <Terminal className="size-3.5 text-accent" aria-hidden />
+            <h3 className="text-[13.5px] font-semibold">CLI Bridge</h3>
+            <Badge tone="accent">Coming in v0.2</Badge>
+          </div>
+          <p className="mt-1 max-w-[640px] text-[12.5px] leading-relaxed text-muted">
+            Route requests through the official CLIs you’re already signed in to: Claude Code, Codex and Gemini CLI. 9AIHub runs
+            your installed tool as-is and never reads, copies or proxies its subscription tokens.
           </p>
-        )}
-      </form>
-    </Dialog>
+          <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-faint">
+            {["Official, unmodified CLIs", "Tokens never leave the CLI", "Opt-in per tool"].map((t) => (
+              <li key={t} className="flex items-center gap-1.5">
+                <ShieldCheck className="size-3.5 text-good" aria-hidden /> {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <a
+          href={DOCS_CLI_BRIDGE}
+          target="_blank"
+          rel="noreferrer"
+          className={cn(
+            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] text-fg",
+            "hover:border-line-strong hover:bg-surface-2",
+          )}
+        >
+          Why not OAuth tokens? <ArrowUpRight className="size-3.5" />
+        </a>
+      </div>
+    </div>
   );
 }

@@ -23,7 +23,7 @@ use crate::util::{self, api_error};
 
 type St = State<Arc<AppState>>;
 
-fn store_err(e: StoreError) -> Response {
+pub(crate) fn store_err(e: StoreError) -> Response {
     match e {
         StoreError::NotFound(m) => api_error(StatusCode::NOT_FOUND, format!("not found: {m}")),
         other => {
@@ -160,6 +160,8 @@ struct ProviderView<'a> {
     docs: Option<&'a str>,
     auth_kind: &'static str,
     open_catalog: bool,
+    /// Created from the app (`POST /api/custom-providers`); deletable.
+    custom: bool,
     models: &'a [hub_registry::ModelInfo],
     accounts: Vec<AccountView>,
 }
@@ -185,7 +187,7 @@ fn default_health(a: &Account) -> AccountHealth {
     }
 }
 
-const TIER_ORDER: &[&str] = &["subscription", "paid", "cheap", "free", "local"];
+const TIER_ORDER: &[&str] = &["subscription", "paid", "cheap", "free", "local", "custom"];
 
 pub async fn providers(State(st): St) -> Response {
     let health: HashMap<String, AccountHealth> = st
@@ -195,7 +197,8 @@ pub async fn providers(State(st): St) -> Response {
         .map(|h| (h.account_id.clone(), h))
         .collect();
     let accounts = st.accounts();
-    let mut provs: Vec<&Provider> = st.registry.providers().collect();
+    let registry = st.registry();
+    let mut provs: Vec<&Provider> = registry.providers().collect();
     provs.sort_by_key(|p| {
         (
             TIER_ORDER
@@ -217,6 +220,7 @@ pub async fn providers(State(st): St) -> Response {
             docs: p.docs.as_deref(),
             auth_kind: auth_kind(&p.auth),
             open_catalog: p.open_catalog,
+            custom: crate::custom::is_custom_id(&p.id),
             models: &p.models,
             accounts: accounts
                 .iter()
@@ -264,7 +268,7 @@ fn effective_base_url(st: &AppState, acc: &Account) -> String {
     acc.base_url
         .clone()
         .filter(|b| !b.trim().is_empty())
-        .or_else(|| st.registry.get(&acc.provider).map(|p| p.base_url.clone()))
+        .or_else(|| st.registry().get(&acc.provider).map(|p| p.base_url.clone()))
         .unwrap_or_default()
 }
 
@@ -284,7 +288,8 @@ pub async fn add_account(
     Path(provider_id): Path<String>,
     Json(body): Json<NewAccount>,
 ) -> Response {
-    let Some(provider) = st.registry.get(&provider_id) else {
+    let registry = st.registry();
+    let Some(provider) = registry.get(&provider_id) else {
         return api_error(
             StatusCode::NOT_FOUND,
             format!("unknown provider: {provider_id}"),
@@ -294,23 +299,33 @@ pub async fn add_account(
         .api_key
         .map(|k| k.trim().to_string())
         .filter(|k| !k.is_empty());
+    match create_account(&st, provider, body.label, api_key, body.base_url) {
+        Ok(acc) => (StatusCode::CREATED, Json(acc)).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// Validate and store a new account (secret first, then the row) and make it live.
+pub(crate) fn create_account(
+    st: &AppState,
+    provider: &Provider,
+    label: Option<String>,
+    api_key: Option<String>,
+    base_url: Option<String>,
+) -> Result<Account, Response> {
     if provider.auth != AuthKind::None && api_key.is_none() {
-        return api_error(
+        return Err(api_error(
             StatusCode::BAD_REQUEST,
             format!("api_key is required for {}", provider.name),
-        );
+        ));
     }
-    let base_url = match clean_base_url(body.base_url) {
-        Ok(b) => b,
-        Err(r) => return r,
-    };
+    let base_url = clean_base_url(base_url)?;
     let existing = st
         .accounts()
         .iter()
         .filter(|a| a.provider == provider.id)
         .count();
-    let label = body
-        .label
+    let label = label
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| {
@@ -329,18 +344,16 @@ pub async fn add_account(
         created_at_ms: util::now_ms(),
     };
     if let Some(k) = &api_key {
-        if let Err(e) = st.secrets.set(&acc.id, k) {
-            return store_err(e);
-        }
+        st.secrets.set(&acc.id, k).map_err(store_err)?;
     }
     if let Err(e) = st.store.insert_account(&acc) {
         let _ = st.secrets.delete(&acc.id);
-        return store_err(e);
+        return Err(store_err(e));
     }
     st.forget_secret(&acc.id);
     st.reload_accounts();
     tracing::info!(provider = %acc.provider, account = %acc.id, "account added");
-    (StatusCode::CREATED, Json(acc)).into_response()
+    Ok(acc)
 }
 
 #[derive(Deserialize)]
@@ -480,7 +493,8 @@ pub async fn test_account(
         Ok(a) => a,
         Err(e) => return store_err(e),
     };
-    let Some(provider) = st.registry.get(&acc.provider) else {
+    let registry = st.registry();
+    let Some(provider) = registry.get(&acc.provider) else {
         return api_error(
             StatusCode::NOT_FOUND,
             format!("unknown provider: {}", acc.provider),
@@ -633,7 +647,8 @@ fn validate_target(st: &AppState, target: &str) -> Result<(), String> {
     if model.trim().is_empty() {
         return Err(format!("target '{target}' has no model"));
     }
-    let Some(p) = st.registry.get(prov) else {
+    let registry = st.registry();
+    let Some(p) = registry.get(prov) else {
         return Err(format!("target '{target}': unknown provider '{prov}'"));
     };
     if p.model(model).is_none() && !p.open_catalog {
@@ -901,7 +916,8 @@ pub async fn models(State(st): St) -> Response {
             available,
         });
     }
-    for p in st.registry.providers() {
+    let registry = st.registry();
+    for p in registry.providers() {
         let available = accounts.iter().any(|a| a.enabled && a.provider == p.id);
         for m in &p.models {
             out.push(ModelEntry {

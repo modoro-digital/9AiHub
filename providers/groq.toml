@@ -1,0 +1,41 @@
+# verified: 2026-12-21 https://console.groq.com/docs/models
+# verified: 2026-12-21 https://console.groq.com/docs/model/openai/gpt-oss-120b
+# verified: 2026-12-21 https://console.groq.com/docs/model/qwen/qwen3.8-27b
+# Prices in USD per 1M tokens, on-demand tier. Only models with published per-token prices are
+# listed (Llama 3.x and the MiniMax preview are "contact sales"). qwen/qwen3.8-27b is a preview
+# model that Groq may withdraw at short notice.
+id = "groq"
+name = "Groq"
+wire = "openai-chat"
+base_url = "https://api.groq.com/openai"
+auth = { kind = "bearer" }
+docs = "https://console.groq.com/docs"
+tier = "cheap"
+
+[[models]]
+id = "openai/gpt-oss-120b"
+name = "GPT-OSS 120B (Groq)"
+context = 131072
+max_output = 65536
+input_per_mtok = 0.33
+output_per_mtok = 0.71
+cache_read_per_mtok = 0.17
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "openai/gpt-oss-20b"
+name = "GPT-OSS 20B (Groq)"
+context = 131072
+max_output = 65536
+input_per_mtok = 0.17
+output_per_mtok = 0.36
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "qwen/qwen3.8-27b"
+name = "Qwen3.8 27B (Groq, preview)"
+context = 131072
+max_output = 16384
+input_per_mtok = 0.80
+output_per_mtok = 4.00
+caps = ["tools", "vision", "streaming", "thinking"]

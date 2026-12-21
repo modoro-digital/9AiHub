@@ -7,6 +7,7 @@
 
 mod admin;
 mod auth;
+mod custom;
 mod events;
 mod proxy;
 mod state;
@@ -19,7 +20,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::http::{header, HeaderName, HeaderValue, Method};
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router as AxumRouter;
 use hub_registry::Registry;
 use hub_router::Router;
@@ -396,6 +397,8 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         .route("/api/events", get(events::events))
         .route("/api/providers", get(admin::providers))
         .route("/api/providers/{id}/accounts", post(admin::add_account))
+        .route("/api/custom-providers", post(custom::create))
+        .route("/api/custom-providers/{id}", delete(custom::delete))
         .route(
             "/api/accounts/{id}",
             patch(admin::patch_account).delete(admin::delete_account),

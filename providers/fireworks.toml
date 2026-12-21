@@ -1,0 +1,53 @@
+# verified: 2026-12-21 https://docs.fireworks.ai/serverless/pricing
+# verified: 2026-12-21 https://docs.fireworks.ai/tools-sdks/openai-compatibility
+# verified: 2026-12-21 https://fireworks.ai/models/fireworks/kimi-k3p1-pro
+# verified: 2026-12-21 https://fireworks.ai/models/fireworks/kimi-k3
+# verified: 2026-12-21 https://fireworks.ai/models/fireworks/glm-5p3
+# verified: 2026-12-21 https://fireworks.ai/models/fireworks/minimax-m4
+# Open catalog: any `accounts/<owner>/models/<model>` path can be routed. Listed models carry
+# Standard-tier serverless prices (USD per 1M tokens); Priority, Fast and US-only routes cost more.
+# Context is the "1040k" Fireworks lists. `thinking` follows the model vendors' docs.
+id = "fireworks"
+name = "Fireworks AI"
+wire = "openai-chat"
+base_url = "https://api.fireworks.ai/inference"
+auth = { kind = "bearer" }
+docs = "https://docs.fireworks.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "accounts/fireworks/models/kimi-k3p1-pro"
+name = "Kimi K3.1 Pro (Fireworks)"
+context = 1040000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "accounts/fireworks/models/kimi-k3"
+name = "Kimi K3 (Fireworks)"
+context = 1040000
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+cache_read_per_mtok = 0.30
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "accounts/fireworks/models/glm-5p3"
+name = "GLM-5.3 (Fireworks)"
+context = 1040000
+input_per_mtok = 1.40
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.26
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "accounts/fireworks/models/minimax-m4"
+name = "MiniMax M4 (Fireworks)"
+context = 1040000
+input_per_mtok = 0.80
+output_per_mtok = 3.10
+cache_read_per_mtok = 0.05
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
