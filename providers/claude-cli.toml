@@ -1,0 +1,43 @@
+# verified: 2026-12-21 https://code.claude.com/docs/en/cli-reference https://code.claude.com/docs/en/headless
+# CLI Bridge (ADR-009): runs your installed, unmodified Claude Code (`claude -p`) with your own
+# Claude Pro/Max login. 9AIHub never reads or proxies its credentials. Disabled until you enable
+# it (`9aihub bridge enable claude-cli`). Text only: client tools are not passed through.
+# Model ids are passed to `--model` (aliases from https://code.claude.com/docs/en/model-config);
+# `default` uses the CLI's own configured model.
+id = "claude-cli"
+name = "Claude subscription (Claude Code CLI)"
+kind = "cli-bridge"
+auth = { kind = "none" }
+docs = "https://code.claude.com/docs/en/headless"
+tier = "subscription"
+open_catalog = true
+
+[bridge]
+vendor = "claude"
+command = "claude"
+login = "claude login"
+terms_url = "https://code.claude.com/docs/en/legal-and-compliance"
+
+[[models]]
+id = "default"
+name = "Claude Code default model"
+context = 200000
+caps = ["streaming"]
+
+[[models]]
+id = "sonnet"
+name = "Sonnet (latest, via Claude Code)"
+context = 200000
+caps = ["streaming"]
+
+[[models]]
+id = "opus"
+name = "Opus (latest, via Claude Code)"
+context = 200000
+caps = ["streaming"]
+
+[[models]]
+id = "haiku"
+name = "Haiku (latest, via Claude Code)"
+context = 200000
+caps = ["streaming"]

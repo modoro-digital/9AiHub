@@ -1006,6 +1006,8 @@ mod tests {
             tier: "paid".into(),
             open_catalog: open,
             models,
+            kind: hub_registry::ProviderKind::Http,
+            bridge: None,
         }
     }
 
