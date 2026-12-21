@@ -247,9 +247,13 @@ async fn tailscale(paths: &Paths, cfg: &Config) -> Result<()> {
     // ADR-008: `tailscale serve` adds forwarding headers, so the hub treats it as
     // public: view-only links get 403 there and everybody signs in.
     println!("Through Tailscale the hub is treated as remote (ADR-008): view-only links don't work there.");
-    println!("Sign in with an account instead (`9aihub user add <name>`; the owner with `--owner`).");
+    println!(
+        "Sign in with an account instead (`9aihub user add <name>`; the owner with `--owner`)."
+    );
     match &dns {
-        Some(name) => println!("Recorded {name}; it is served while public access is on (`9aihub public status`)."),
+        Some(name) => println!(
+            "Recorded {name}; it is served while public access is on (`9aihub public status`)."
+        ),
         None => {
             println!("Could not read this machine's tailnet name (is Tailscale signed in?).");
             println!("Once you know it, record it: 9aihub share --host <machine>.<tailnet>.ts.net");

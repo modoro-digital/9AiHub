@@ -156,14 +156,14 @@ otherwise the peer address is used. Owner-only `GET /api/audit`.
 | Threat | Mitigation | Test |
 |---|---|---|
 | Credential stuffing / password guessing | argon2id; per-IP bucket; per-account exponential lockout; dummy-hash timing for unknown users; optional TOTP; audit of failures | `login_rate_limit_and_lockout` |
-| Stolen session cookie | HttpOnly + Secure + SameSite=Strict + `__Host-`; idle 12 h / absolute 7 d; logout/disable/reset revoke; stored hashed | `sessions_revoked_on_disable`, `no_secret_leaks` |
-| Stolen hub key | Per-key limits cap damage; immediate revoke (DB read per request); expiry; model allowlist; usage visible per key; stored hashed | `key_limits_*`, `revoke_is_immediate` |
-| Stolen owner proxy key | Refused on public host unless the owner opts in | `auth_matrix` |
-| Tunnel misconfiguration (ingress to wrong port, stray hostname) | Ingress is generated (exact hostname → `127.0.0.1:<port>`, catch-all 404); Host allowlist gated by `public.enabled`; tunnel requests are always classed public (forwarding headers) so they never get local privileges | `auth_matrix`, `public_host_only_while_enabled` |
-| Leaked Cloudflare API token | Stored in secret store, never returned; documented minimal scope (Tunnel:Edit + DNS:Edit on one zone); one-click "remove token"; can be revoked in the CF dashboard | `cloudflare_setup_and_teardown`, `no_secret_leaks` |
+| Stolen session cookie | HttpOnly + Secure + SameSite=Strict + `__Host-`; idle 12 h / absolute 7 d; logout/disable/reset revoke; stored hashed | `sessions_end_on_disable_and_password_reset`, `no_api_response_leaks_hashes_or_tokens` |
+| Stolen hub key | Per-key limits cap damage; immediate revoke (DB read per request); expiry; model allowlist; usage visible per key; stored hashed | `key_limits_in_every_wire_format` (incl. expiry/revoke), `concurrent_requests_cannot_overshoot_a_token_limit` |
+| Stolen owner proxy key | Refused on public host unless the owner opts in | `auth_matrix_local_vs_public` |
+| Tunnel misconfiguration (ingress to wrong port, stray hostname) | Ingress is generated (exact hostname → `127.0.0.1:<port>`, catch-all 404); Host allowlist gated by `public.enabled`; tunnel requests are always classed public (forwarding headers) so they never get local privileges | `auth_matrix_local_vs_public`, `public_host_only_while_enabled` |
+| Leaked Cloudflare API token | Stored in secret store, never returned; documented minimal scope (Tunnel:Edit + DNS:Edit on one zone); one-click "remove token"; can be revoked in the CF dashboard | `cloudflare_setup_and_teardown_against_mock_api`, `no_api_response_leaks_hashes_or_tokens` |
 | DNS rebinding | Host allowlist on every route; public names only while enabled; SameSite=Strict cookies are bound to the public name | `host_allowlist`, `public_host_only_while_enabled` |
-| CSRF | SameSite=Strict + per-session CSRF header + Origin check on state-changing cookie requests | `csrf_required` |
-| IP spoofing in audit | `CF-Connecting-IP` honoured only from a loopback peer | `client_ip_trust` |
+| CSRF | SameSite=Strict + per-session CSRF header + Origin check on state-changing cookie requests | `csrf_is_required_for_cookie_writes` |
+| IP spoofing in audit | `CF-Connecting-IP` honoured only from a loopback peer | `client_ip_trusts_cf_header_only_from_loopback`, `audit_log_records_remote_actions_with_trusted_ip` |
 | Owner locked out (lost password/TOTP) | `9aihub user reset-password owner [--reset-totp]` on the hub machine (local file access = owner) | CLI unit test |
-| Basic user escalation | Role check on every `/api` route; `/api/me/*` is the only basic surface | `basic_user_cannot_write` |
-| Secret leakage in responses | No API serialises password hashes, key hashes, TOTP seeds, session tokens or CF tokens | `no_secret_leaks` |
+| Basic user escalation | Role check on every `/api` route; `/api/me/*` is the only basic surface | `basic_user_cannot_call_any_write_admin_endpoint` |
+| Secret leakage in responses | No API serialises password hashes, key hashes, TOTP seeds, session tokens or CF tokens | `no_api_response_leaks_hashes_or_tokens` |
