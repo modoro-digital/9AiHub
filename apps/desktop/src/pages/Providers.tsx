@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, CircleCheck, FlaskConical, Plus, Search, SearchX, Server, ShieldCheck, Terminal, X } from "lucide-react";
+import { CircleCheck, FlaskConical, Plus, Search, SearchX, Server, X } from "lucide-react";
 import { onAction, takePending } from "@/lib/actions";
 import { useNow, useProviders } from "@/lib/queries";
+import { currentRole } from "@/lib/connection";
 import type { CustomWire, ProviderView } from "@/lib/types";
-import { CLI_ICONS } from "@/lib/providerIcons";
-import { cn } from "@/lib/utils";
-import { Badge, Button, Card, EmptyState, ErrorState, Kbd, PageHeader, Skeleton } from "@/components/ui/primitives";
+import { Button, Card, EmptyState, ErrorState, Kbd, PageHeader, Skeleton } from "@/components/ui/primitives";
 import { ProviderCard, AddTile } from "@/components/providers/ProviderCard";
+import { SubscriptionsBadges, SubscriptionsSection } from "@/components/providers/SubscriptionsSection";
 import { ProviderDrawer } from "@/components/providers/ProviderDrawer";
 import { AddCompatibleDialog } from "@/components/providers/AddCompatibleDialog";
 import { AddKeyDialog } from "@/components/providers/AddKeyDialog";
@@ -14,7 +14,7 @@ import { cardStatus, matches, TIER_LABEL } from "@/components/providers/status";
 import { TestRunnerProvider, useTestRunner, type SectionRun } from "@/components/providers/testRunner";
 
 const TIER_GROUPS = ["paid", "cheap", "free", "local", "subscription"] as const;
-const DOCS_CLI_BRIDGE = "https://github.com/modoro-digital/9AiHub#subscriptions--terms-of-service";
+const DOCS_CLI_BRIDGE = "https://github.com/modoro-digital/9AiHub/blob/main/docs/cli-bridge.md";
 
 const GRID = "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
@@ -236,9 +236,13 @@ export function ProvidersPage() {
             </Section>
           )}
 
-          {!searching && (
-            <Section title="Subscriptions" description="Use the plans you already pay for, the way their vendors allow.">
-              <CliBridgeCard />
+          {!searching && currentRole() !== "viewer" && (
+            <Section
+              title="Subscriptions (experimental)"
+              description="Use the plans you already pay for through each vendor’s official CLI. Local requests only, $0 per request."
+              actions={<SubscriptionsBadges />}
+            >
+              <SubscriptionsSection docsUrl={DOCS_CLI_BRIDGE} />
             </Section>
           )}
         </div>
@@ -362,64 +366,6 @@ function TierGroup({ label, count, hint, children }: { label: string; count: num
         <span className="h-px flex-1 bg-line" aria-hidden />
       </div>
       {children}
-    </div>
-  );
-}
-
-function CliBridgeCard() {
-  const logos: [string, string][] = [
-    [CLI_ICONS.claudeCode, "Claude Code"],
-    [CLI_ICONS.codex, "Codex"],
-    [CLI_ICONS.geminiCli, "Gemini CLI"],
-  ];
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-line bg-surface">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-70"
-        style={{ background: "radial-gradient(600px 160px at 0% 0%, var(--c-accent-soft), transparent 70%)" }}
-        aria-hidden
-      />
-      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-4 px-5 py-4">
-        <div className="flex shrink-0 -space-x-2">
-          {logos.map(([svg, name]) => (
-            <span
-              key={name}
-              title={name}
-              className="grid size-10 place-items-center rounded-[11px] border border-line bg-elevated shadow-sm ring-2 ring-surface [&>svg]:size-5"
-              dangerouslySetInnerHTML={{ __html: svg }}
-            />
-          ))}
-        </div>
-        <div className="min-w-[280px] flex-1">
-          <div className="flex items-center gap-2">
-            <Terminal className="size-3.5 text-accent" aria-hidden />
-            <h3 className="text-[13.5px] font-semibold">CLI Bridge</h3>
-            <Badge tone="accent">Coming in v0.2</Badge>
-          </div>
-          <p className="mt-1 max-w-[640px] text-[12.5px] leading-relaxed text-muted">
-            Route requests through the official CLIs you’re already signed in to: Claude Code, Codex and Gemini CLI. 9AIHub runs
-            your installed tool as-is and never reads, copies or proxies its subscription tokens.
-          </p>
-          <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-faint">
-            {["Official, unmodified CLIs", "Tokens never leave the CLI", "Opt-in per tool"].map((t) => (
-              <li key={t} className="flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-good" aria-hidden /> {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <a
-          href={DOCS_CLI_BRIDGE}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line px-2.5 text-[12.5px] text-fg",
-            "hover:border-line-strong hover:bg-surface-2",
-          )}
-        >
-          Why not OAuth tokens? <ArrowUpRight className="size-3.5" />
-        </a>
-      </div>
     </div>
   );
 }
