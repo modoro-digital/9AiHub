@@ -1,0 +1,132 @@
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "You can call tools.",
+      "role": "system"
+    },
+    {
+      "content": "Read main.rs and list the src dir.",
+      "role": "user"
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"src/main.rs\"}",
+            "name": "read_file"
+          },
+          "id": "call_read1",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"_raw\":\"{\\\"path\\\": \\\"src\\\", oops\"}",
+            "name": "list_dir"
+          },
+          "id": "call_ls2",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "fn main() {}",
+      "role": "tool",
+      "tool_call_id": "call_read1"
+    },
+    {
+      "content": "main.rs\nlib.rs",
+      "role": "tool",
+      "tool_call_id": "call_ls2"
+    },
+    {
+      "content": "Thanks. Now summarize.",
+      "role": "user"
+    },
+    {
+      "content": "Let me check one more file.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{}",
+            "name": "read_file"
+          },
+          "id": "call_read3",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "pub mod x;",
+      "role": "tool",
+      "tool_call_id": "call_read3"
+    }
+  ],
+  "model": "gpt-4o",
+  "parallel_tool_calls": true,
+  "reasoning_effort": "medium",
+  "stop": [
+    "END",
+    "STOP"
+  ],
+  "tool_choice": "required",
+  "tools": [
+    {
+      "function": {
+        "description": "Read a file",
+        "name": "read_file",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "path": {
+              "description": "File path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "list_dir",
+        "parameters": {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "get_time",
+        "parameters": {
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}

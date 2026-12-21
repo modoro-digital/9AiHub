@@ -12,6 +12,8 @@ serde_json.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 dirs.workspace = true
+# Format-preserving TOML edits (keeps comments/ordering in ~/.codex/config.toml).
+toml_edit = "0.22"
 
 [dev-dependencies]
 pretty_assertions.workspace = true

@@ -1,0 +1,8 @@
+data: {"candidates": [{"content": {"parts": [{"text": "Thinking about weather","thought": true}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 120,"totalTokenCount": 120},"modelVersion": "gemini-2.5-flash","responseId": "gRsp1"}
+
+data: {"candidates": [{"content": {"parts": [{"text": "Để tôi "}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 120,"candidatesTokenCount": 3,"totalTokenCount": 123},"modelVersion": "gemini-2.5-flash","responseId": "gRsp1"}
+
+data: {"candidates": [{"content": {"parts": [{"text": "kiểm tra thời tiết."}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 120,"candidatesTokenCount": 9,"totalTokenCount": 129},"modelVersion": "gemini-2.5-flash","responseId": "gRsp1"}
+
+data: {"candidates": [{"content": {"parts": [{"functionCall": {"name": "get_weather","args": {"city": "Hà Nội"}},"thoughtSignature": "CiQBVKhc"},{"functionCall": {"name": "get_time","args": {}}}],"role": "model"},"finishReason": "STOP","index": 0}],"usageMetadata": {"promptTokenCount": 120,"candidatesTokenCount": 25,"thoughtsTokenCount": 30,"cachedContentTokenCount": 20,"totalTokenCount": 175},"modelVersion": "gemini-2.5-flash","responseId": "gRsp1"}
+

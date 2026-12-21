@@ -4,6 +4,12 @@
 //! [`DailyPoint`], [`ProviderStat`], [`Store`], [`SecretStore`].
 #![forbid(unsafe_code)]
 
+mod fsutil;
+mod secrets;
+mod store;
+#[cfg(test)]
+mod tests;
+
 use hub_router::RouterConfig;
 use hub_squeeze::SqueezeConfig;
 use serde::{Deserialize, Serialize};
@@ -41,15 +47,46 @@ pub struct Paths {
 impl Paths {
     /// OS defaults (via `dirs`) or `NINEAIHUB_HOME`.
     pub fn resolve() -> Self {
-        todo!("hub-store: Paths::resolve")
+        if let Some(home) = std::env::var_os("NINEAIHUB_HOME").filter(|v| !v.is_empty()) {
+            return Self::under(Path::new(&home));
+        }
+        let fallback = || {
+            dirs::home_dir()
+                .map(|h| h.join(".9aihub"))
+                .unwrap_or_else(|| PathBuf::from(".9aihub"))
+        };
+        let config_dir = dirs::config_dir()
+            .map(|d| d.join("9aihub"))
+            .unwrap_or_else(fallback);
+        let data_dir = dirs::data_dir()
+            .map(|d| d.join("9aihub"))
+            .unwrap_or_else(fallback);
+        Self {
+            config_file: config_dir.join("config.toml"),
+            providers_dir: config_dir.join("providers"),
+            secrets_file: config_dir.join("secrets.json"),
+            db_file: data_dir.join("9aihub.db"),
+            config_dir,
+            data_dir,
+        }
     }
     /// All files under one root (used by tests and NINEAIHUB_HOME).
     pub fn under(root: &Path) -> Self {
-        let _ = root;
-        todo!("hub-store: Paths::under")
+        Self {
+            config_dir: root.to_path_buf(),
+            data_dir: root.to_path_buf(),
+            config_file: root.join("config.toml"),
+            db_file: root.join("9aihub.db"),
+            providers_dir: root.join("providers"),
+            secrets_file: root.join("secrets.json"),
+        }
     }
     pub fn ensure_dirs(&self) -> Result<()> {
-        todo!("hub-store: Paths::ensure_dirs")
+        for dir in [&self.config_dir, &self.data_dir, &self.providers_dir] {
+            std::fs::create_dir_all(dir)?;
+            fsutil::set_mode(dir, 0o700)?;
+        }
+        Ok(())
     }
 }
 
@@ -79,18 +116,77 @@ impl Default for Config {
     }
 }
 
+/// On-disk shape of [`Config`]: every field optional so that missing sections
+/// fall back to defaults without building unrelated defaults eagerly.
+#[derive(Deserialize)]
+struct ConfigFile {
+    host: Option<String>,
+    port: Option<u16>,
+    api_key: Option<String>,
+    router: Option<RouterConfig>,
+    squeeze: Option<SqueezeConfig>,
+    retention_days: Option<u32>,
+}
+
+impl ConfigFile {
+    fn into_config(self) -> Config {
+        Config {
+            host: self.host.unwrap_or_else(|| "127.0.0.1".into()),
+            port: self.port.unwrap_or(DEFAULT_PORT),
+            api_key: self.api_key.unwrap_or_default(),
+            router: self.router.unwrap_or_default(),
+            squeeze: self.squeeze.unwrap_or_default(),
+            retention_days: self.retention_days.unwrap_or(30),
+        }
+    }
+}
+
 impl Config {
     /// Load, or create with defaults + fresh api_key if missing (file mode 0600).
     pub fn load_or_create(path: &Path) -> Result<Self> {
-        let _ = path;
-        todo!("hub-store: Config::load_or_create")
+        let mut cfg = match std::fs::read_to_string(path) {
+            Ok(text) => Self::parse(&text)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let cfg = Config {
+                    api_key: Self::generate_api_key(),
+                    ..Config::default()
+                };
+                cfg.save(path)?;
+                return Ok(cfg);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        if cfg.api_key.trim().is_empty() {
+            cfg.api_key = Self::generate_api_key();
+            cfg.save(path)?;
+        }
+        Ok(cfg)
     }
+
+    /// Parse TOML text into a config (missing fields take defaults).
+    pub fn parse(text: &str) -> Result<Self> {
+        let file: ConfigFile =
+            toml::from_str(text).map_err(|e| StoreError::Config(e.to_string()))?;
+        Ok(file.into_config())
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
-        let _ = path;
-        todo!("hub-store: Config::save (atomic write, 0600)")
+        let text = toml::to_string_pretty(self).map_err(|e| StoreError::Config(e.to_string()))?;
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        fsutil::atomic_write(path, text.as_bytes())
     }
+
     pub fn generate_api_key() -> String {
-        todo!("hub-store: Config::generate_api_key (sk-hub- + 32 random alnum)")
+        use rand::distributions::Alphanumeric;
+        use rand::Rng;
+        let suffix: String = rand::thread_rng()
+            .sample_iter(&Alphanumeric)
+            .take(32)
+            .map(char::from)
+            .collect();
+        format!("sk-hub-{suffix}")
     }
 }
 
@@ -183,94 +279,12 @@ pub struct Stats {
 /// SQLite-backed store. Cheap to clone (shared connection behind a mutex).
 #[derive(Clone)]
 pub struct Store {
-    _private: std::sync::Arc<()>,
-}
-
-impl Store {
-    pub fn open(path: &Path) -> Result<Self> {
-        let _ = path;
-        todo!("hub-store: Store::open (create schema, WAL)")
-    }
-    pub fn open_in_memory() -> Result<Self> {
-        todo!("hub-store: Store::open_in_memory")
-    }
-    pub fn insert_request(&self, log: &RequestLog) -> Result<()> {
-        let _ = log;
-        todo!()
-    }
-    pub fn recent_requests(&self, limit: usize) -> Result<Vec<RequestLog>> {
-        let _ = limit;
-        todo!()
-    }
-    pub fn stats_since(&self, since_ms: i64) -> Result<Stats> {
-        let _ = since_ms;
-        todo!()
-    }
-    pub fn daily_series(&self, days: u32) -> Result<Vec<DailyPoint>> {
-        let _ = days;
-        todo!()
-    }
-    /// (profile, tier, usd) spend for a local day YYYY-MM-DD.
-    pub fn spend_by_tier(&self, day: &str) -> Result<Vec<(String, String, f64)>> {
-        let _ = day;
-        todo!()
-    }
-    pub fn prune_older_than(&self, cutoff_ms: i64) -> Result<usize> {
-        let _ = cutoff_ms;
-        todo!()
-    }
-    pub fn list_accounts(&self) -> Result<Vec<Account>> {
-        todo!()
-    }
-    pub fn get_account(&self, id: &str) -> Result<Account> {
-        let _ = id;
-        todo!()
-    }
-    pub fn insert_account(&self, acc: &Account) -> Result<()> {
-        let _ = acc;
-        todo!()
-    }
-    pub fn update_account(&self, acc: &Account) -> Result<()> {
-        let _ = acc;
-        todo!()
-    }
-    pub fn delete_account(&self, id: &str) -> Result<()> {
-        let _ = id;
-        todo!()
-    }
+    conn: std::sync::Arc<parking_lot::Mutex<rusqlite::Connection>>,
 }
 
 /// API-key storage. Prefers the OS keychain; falls back to a 0600 JSON file
 /// (headless Linux without Secret Service) or when `NINEAIHUB_SECRETS=file`.
 #[derive(Clone)]
 pub struct SecretStore {
-    _private: std::sync::Arc<()>,
-}
-
-impl SecretStore {
-    pub fn new(paths: &Paths) -> Self {
-        let _ = paths;
-        todo!("hub-store: SecretStore::new")
-    }
-    /// File-only backend (tests, headless).
-    pub fn file_only(path: &Path) -> Self {
-        let _ = path;
-        todo!()
-    }
-    /// "keychain" or "file"
-    pub fn backend(&self) -> &'static str {
-        todo!()
-    }
-    pub fn get(&self, account_id: &str) -> Result<Option<String>> {
-        let _ = account_id;
-        todo!()
-    }
-    pub fn set(&self, account_id: &str, secret: &str) -> Result<()> {
-        let _ = (account_id, secret);
-        todo!()
-    }
-    pub fn delete(&self, account_id: &str) -> Result<()> {
-        let _ = account_id;
-        todo!()
-    }
+    inner: std::sync::Arc<secrets::Backend>,
 }

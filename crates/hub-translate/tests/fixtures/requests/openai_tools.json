@@ -1,0 +1,41 @@
+{
+  "model": "hub/coding",
+  "messages": [
+    {"role": "system", "content": "You can call tools."},
+    {"role": "user", "content": "Read main.rs and list the src dir."},
+    {"role": "assistant", "content": null, "tool_calls": [
+      {"id": "call_read1", "type": "function", "function": {"name": "read_file", "arguments": "{\"path\":\"src/main.rs\"}"}},
+      {"id": "call_ls2", "type": "function", "function": {"name": "list_dir", "arguments": "{\"path\": \"src\", oops"}}
+    ]},
+    {"role": "tool", "tool_call_id": "call_read1", "content": "fn main() {}"},
+    {"role": "tool", "tool_call_id": "call_ls2", "content": [{"type": "text", "text": "main.rs\nlib.rs"}]},
+    {"role": "user", "content": "Thanks. Now summarize."},
+    {"role": "assistant", "content": "Let me check one more file.", "tool_calls": [
+      {"id": "call_read3", "type": "function", "function": {"name": "read_file", "arguments": ""}}
+    ]},
+    {"role": "tool", "tool_call_id": "call_read3", "content": "pub mod x;"}
+  ],
+  "tools": [
+    {"type": "function", "function": {
+      "name": "read_file",
+      "description": "Read a file",
+      "parameters": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "path": {"type": "string", "description": "File path"},
+          "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"x": {"type": "string"}}}
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      }
+    }},
+    {"type": "function", "function": {"name": "list_dir", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}},
+    {"type": "function", "function": {"name": "get_time"}}
+  ],
+  "tool_choice": "required",
+  "max_completion_tokens": 4096,
+  "reasoning_effort": "medium",
+  "stop": ["END", "STOP"],
+  "parallel_tool_calls": true
+}

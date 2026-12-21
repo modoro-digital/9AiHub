@@ -1,0 +1,33 @@
+{
+  "content": [
+    {
+      "text": "I'll read both files.",
+      "type": "text"
+    },
+    {
+      "id": "call_1",
+      "input": {
+        "path": "a.rs"
+      },
+      "name": "read_file",
+      "type": "tool_use"
+    },
+    {
+      "id": "call_2",
+      "input": {
+        "path": "b.rs"
+      },
+      "name": "read_file",
+      "type": "tool_use"
+    }
+  ],
+  "id": "chatcmpl-AbC123",
+  "model": "gpt-4o-2024-08-06",
+  "stop_reason": "tool_use",
+  "usage": {
+    "cache_read_tokens": 1024,
+    "cache_write_tokens": 0,
+    "input_tokens": 176,
+    "output_tokens": 45
+  }
+}

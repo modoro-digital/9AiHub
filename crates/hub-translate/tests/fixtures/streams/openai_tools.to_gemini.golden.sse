@@ -1,0 +1,10 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Đang "}],"role":"model"},"index":0}],"modelVersion":"gpt-4o-mini","responseId":"chatcmpl-S1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"đọc tệp 📂…"}],"role":"model"},"index":0}],"modelVersion":"gpt-4o-mini","responseId":"chatcmpl-S1"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{"path":"src/main.rs"},"name":"read_file"}}],"role":"model"},"index":0}],"modelVersion":"gpt-4o-mini","responseId":"chatcmpl-S1"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{"path":"src"},"name":"list_dir"}}],"role":"model"},"index":0}],"modelVersion":"gpt-4o-mini","responseId":"chatcmpl-S1"}
+
+data: {"candidates":[{"content":{"parts":[],"role":"model"},"finishReason":"STOP","index":0}],"modelVersion":"gpt-4o-mini","responseId":"chatcmpl-S1","usageMetadata":{"cachedContentTokenCount":512,"candidatesTokenCount":41,"promptTokenCount":812,"totalTokenCount":853}}
+

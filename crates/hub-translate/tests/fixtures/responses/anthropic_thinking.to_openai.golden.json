@@ -1,0 +1,26 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "logprobs": null,
+      "message": {
+        "content": "Rust compiles slow,\nbut the borrow checker smiles—\nno data races here.",
+        "reasoning_content": "The user wants a haiku.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 0,
+  "id": "msg_01XyZ",
+  "model": "claude-sonnet-4-5-20250929",
+  "object": "chat.completion",
+  "usage": {
+    "completion_tokens": 80,
+    "prompt_tokens": 3250,
+    "prompt_tokens_details": {
+      "cached_tokens": 3000
+    },
+    "total_tokens": 3330
+  }
+}

@@ -1,0 +1,1289 @@
+src/lib.rs:65://! fn untyped_example() -> Result<()> {
+src/lib.rs:86://! # fn main() {
+src/lib.rs:131://! fn typed_example() -> Result<()> {
+src/lib.rs:154://! # fn main() {
+src/lib.rs:185://! fn main() {
+src/lib.rs:214://! # fn random_phone() -> u16 { 0 }
+src/lib.rs:252://! fn print_an_address() -> Result<()> {
+src/lib.rs:268://! # fn main() {
+src/error.rs:27:impl Error {
+src/error.rs:32:    pub fn line(&self) -> usize {
+src/error.rs:44:    pub fn column(&self) -> usize {
+src/error.rs:54:    pub fn classify(&self) -> Category {
+src/error.rs:88:    pub fn is_io(&self) -> bool {
+src/error.rs:94:    pub fn is_syntax(&self) -> bool {
+src/error.rs:103:    pub fn is_data(&self) -> bool {
+src/error.rs:112:    pub fn is_eof(&self) -> bool {
+src/error.rs:129:    ///     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+src/error.rs:138:    /// fn main() {
+src/error.rs:157:    pub fn io_error_kind(&self) -> Option<ErrorKind> {
+src/error.rs:191:impl From<Error> for io::Error {
+src/error.rs:205:    /// impl From<serde_json::Error> for MyError {
+src/error.rs:206:    ///     fn from(err: serde_json::Error) -> MyError {
+src/error.rs:219:    fn from(j: Error) -> Self {
+src/error.rs:323:impl Error {
+src/error.rs:325:    pub(crate) fn syntax(code: ErrorCode, line: usize, column: usize) -> Self {
+src/error.rs:336:    pub fn io(error: io::Error) -> Self {
+src/error.rs:347:    pub(crate) fn fix_position<F>(self, f: F) -> Self
+src/error.rs:359:impl Display for ErrorCode {
+src/error.rs:360:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/error.rs:405:impl serde::de::StdError for Error {
+src/error.rs:407:    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+src/error.rs:415:impl Display for Error {
+src/error.rs:416:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/error.rs:421:impl Display for ErrorImpl {
+src/error.rs:422:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/error.rs:437:impl Debug for Error {
+src/error.rs:438:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/error.rs:449:impl de::Error for Error {
+src/error.rs:451:    fn custom<T: Display>(msg: T) -> Error {
+src/error.rs:456:    fn invalid_type(unexp: de::Unexpected, exp: &dyn de::Expected) -> Self {
+src/error.rs:465:    fn invalid_value(unexp: de::Unexpected, exp: &dyn de::Expected) -> Self {
+src/error.rs:474:impl ser::Error for Error {
+src/error.rs:476:    fn custom<T: Display>(msg: T) -> Error {
+src/error.rs:484:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/error.rs:499:fn make_error(mut msg: String) -> Error {
+src/error.rs:510:fn parse_line_col(msg: &mut String) -> Option<(usize, usize)> {
+src/error.rs:552:fn starts_with_digit(slice: &str) -> bool {
+src/iter.rs:26:    pub fn new(iter: I) -> LineColIterator<I> {
+src/iter.rs:35:    pub fn line(&self) -> usize {
+src/iter.rs:39:    pub fn col(&self) -> usize {
+src/iter.rs:43:    pub fn byte_offset(&self) -> usize {
+src/iter.rs:54:    fn next(&mut self) -> Option<io::Result<u8>> {
+src/ser.rs:28:    pub fn new(writer: W) -> Self {
+src/ser.rs:39:    pub fn pretty(writer: W) -> Self {
+src/ser.rs:52:    pub fn with_formatter(writer: W, formatter: F) -> Self {
+src/ser.rs:58:    pub fn into_inner(self) -> W {
+src/ser.rs:80:    fn serialize_bool(self, value: bool) -> Result<()> {
+src/ser.rs:87:    fn serialize_i8(self, value: i8) -> Result<()> {
+src/ser.rs:94:    fn serialize_i16(self, value: i16) -> Result<()> {
+src/ser.rs:101:    fn serialize_i32(self, value: i32) -> Result<()> {
+src/ser.rs:108:    fn serialize_i64(self, value: i64) -> Result<()> {
+src/ser.rs:114:    fn serialize_i128(self, value: i128) -> Result<()> {
+src/ser.rs:121:    fn serialize_u8(self, value: u8) -> Result<()> {
+src/ser.rs:128:    fn serialize_u16(self, value: u16) -> Result<()> {
+src/ser.rs:135:    fn serialize_u32(self, value: u32) -> Result<()> {
+src/ser.rs:142:    fn serialize_u64(self, value: u64) -> Result<()> {
+src/ser.rs:148:    fn serialize_u128(self, value: u128) -> Result<()> {
+src/ser.rs:155:    fn serialize_f32(self, value: f32) -> Result<()> {
+src/ser.rs:169:    fn serialize_f64(self, value: f64) -> Result<()> {
+src/ser.rs:183:    fn serialize_char(self, value: char) -> Result<()> {
+src/ser.rs:190:    fn serialize_str(self, value: &str) -> Result<()> {
+src/ser.rs:195:    fn serialize_bytes(self, value: &[u8]) -> Result<()> {
+src/ser.rs:202:    fn serialize_unit(self) -> Result<()> {
+src/ser.rs:209:    fn serialize_unit_struct(self, _name: &'static str) -> Result<()> {
+src/ser.rs:214:    fn serialize_unit_variant(
+src/ser.rs:225:    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<()>
+src/ser.rs:233:    fn serialize_newtype_variant<T>(
+src/ser.rs:271:    fn serialize_none(self) -> Result<()> {
+src/ser.rs:276:    fn serialize_some<T>(self, value: &T) -> Result<()>
+src/ser.rs:284:    fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/ser.rs:307:    fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple> {
+src/ser.rs:312:    fn serialize_tuple_struct(
+src/ser.rs:321:    fn serialize_tuple_variant(
+src/ser.rs:349:    fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap> {
+src/ser.rs:372:    fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct> {
+src/ser.rs:383:    fn serialize_struct_variant(
+src/ser.rs:410:    fn collect_str<T>(self, value: &T) -> Result<()>
+src/ser.rs:427:            fn write_str(&mut self, s: &str) -> fmt::Result {
+src/ser.rs:491:    fn serialize_element<T>(&mut self, value: &T) -> Result<()>
+src/ser.rs:515:    fn end(self) -> Result<()> {
+src/ser.rs:538:    fn serialize_element<T>(&mut self, value: &T) -> Result<()>
+src/ser.rs:546:    fn end(self) -> Result<()> {
+src/ser.rs:560:    fn serialize_field<T>(&mut self, value: &T) -> Result<()>
+src/ser.rs:568:    fn end(self) -> Result<()> {
+src/ser.rs:582:    fn serialize_field<T>(&mut self, value: &T) -> Result<()>
+src/ser.rs:590:    fn end(self) -> Result<()> {
+src/ser.rs:620:    fn serialize_key<T>(&mut self, key: &T) -> Result<()>
+src/ser.rs:646:    fn serialize_value<T>(&mut self, value: &T) -> Result<()>
+src/ser.rs:669:    fn end(self) -> Result<()> {
+src/ser.rs:692:    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<()>
+src/ser.rs:718:    fn end(self) -> Result<()> {
+src/ser.rs:738:    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<()>
+src/ser.rs:752:    fn end(self) -> Result<()> {
+src/ser.rs:778:fn invalid_number() -> Error {
+src/ser.rs:783:fn invalid_raw_value() -> Error {
+src/ser.rs:787:fn key_must_be_a_string() -> Error {
+src/ser.rs:791:fn float_key_must_be_finite() -> Error {
+src/ser.rs:804:    fn serialize_str(self, value: &str) -> Result<()> {
+src/ser.rs:809:    fn serialize_unit_variant(
+src/ser.rs:819:    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<()>
+src/ser.rs:834:    fn serialize_bool(self, value: bool) -> Result<()> {
+src/ser.rs:851:    fn serialize_i8(self, value: i8) -> Result<()> {
+src/ser.rs:868:    fn serialize_i16(self, value: i16) -> Result<()> {
+src/ser.rs:885:    fn serialize_i32(self, value: i32) -> Result<()> {
+src/ser.rs:902:    fn serialize_i64(self, value: i64) -> Result<()> {
+src/ser.rs:919:    fn serialize_i128(self, value: i128) -> Result<()> {
+src/ser.rs:936:    fn serialize_u8(self, value: u8) -> Result<()> {
+src/ser.rs:953:    fn serialize_u16(self, value: u16) -> Result<()> {
+src/ser.rs:970:    fn serialize_u32(self, value: u32) -> Result<()> {
+src/ser.rs:987:    fn serialize_u64(self, value: u64) -> Result<()> {
+src/ser.rs:1004:    fn serialize_u128(self, value: u128) -> Result<()> {
+src/ser.rs:1021:    fn serialize_f32(self, value: f32) -> Result<()> {
+src/ser.rs:1042:    fn serialize_f64(self, value: f64) -> Result<()> {
+src/ser.rs:1063:    fn serialize_char(self, value: char) -> Result<()> {
+src/ser.rs:1067:    fn serialize_bytes(self, _value: &[u8]) -> Result<()> {
+src/ser.rs:1071:    fn serialize_unit(self) -> Result<()> {
+src/ser.rs:1075:    fn serialize_unit_struct(self, _name: &'static str) -> Result<()> {
+src/ser.rs:1079:    fn serialize_newtype_variant<T>(
+src/ser.rs:1092:    fn serialize_none(self) -> Result<()> {
+src/ser.rs:1096:    fn serialize_some<T>(self, value: &T) -> Result<()>
+src/ser.rs:1103:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/ser.rs:1107:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/ser.rs:1111:    fn serialize_tuple_struct(
+src/ser.rs:1119:    fn serialize_tuple_variant(
+src/ser.rs:1129:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/ser.rs:1133:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/ser.rs:1137:    fn serialize_struct_variant(
+src/ser.rs:1147:    fn collect_str<T>(self, value: &T) -> Result<()>
+src/ser.rs:1171:    fn serialize_bool(self, _v: bool) -> Result<()> {
+src/ser.rs:1175:    fn serialize_i8(self, _v: i8) -> Result<()> {
+src/ser.rs:1179:    fn serialize_i16(self, _v: i16) -> Result<()> {
+src/ser.rs:1183:    fn serialize_i32(self, _v: i32) -> Result<()> {
+src/ser.rs:1187:    fn serialize_i64(self, _v: i64) -> Result<()> {
+src/ser.rs:1191:    fn serialize_i128(self, _v: i128) -> Result<()> {
+src/ser.rs:1195:    fn serialize_u8(self, _v: u8) -> Result<()> {
+src/ser.rs:1199:    fn serialize_u16(self, _v: u16) -> Result<()> {
+src/ser.rs:1203:    fn serialize_u32(self, _v: u32) -> Result<()> {
+src/ser.rs:1207:    fn serialize_u64(self, _v: u64) -> Result<()> {
+src/ser.rs:1211:    fn serialize_u128(self, _v: u128) -> Result<()> {
+src/ser.rs:1215:    fn serialize_f32(self, _v: f32) -> Result<()> {
+src/ser.rs:1219:    fn serialize_f64(self, _v: f64) -> Result<()> {
+src/ser.rs:1223:    fn serialize_char(self, _v: char) -> Result<()> {
+src/ser.rs:1227:    fn serialize_str(self, value: &str) -> Result<()> {
+src/ser.rs:1235:    fn serialize_bytes(self, _value: &[u8]) -> Result<()> {
+src/ser.rs:1239:    fn serialize_none(self) -> Result<()> {
+src/ser.rs:1243:    fn serialize_some<T>(self, _value: &T) -> Result<()>
+src/ser.rs:1250:    fn serialize_unit(self) -> Result<()> {
+src/ser.rs:1254:    fn serialize_unit_struct(self, _name: &'static str) -> Result<()> {
+src/ser.rs:1258:    fn serialize_unit_variant(
+src/ser.rs:1267:    fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<()>
+src/ser.rs:1274:    fn serialize_newtype_variant<T>(
+src/ser.rs:1287:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/ser.rs:1291:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/ser.rs:1295:    fn serialize_tuple_struct(
+src/ser.rs:1303:    fn serialize_tuple_variant(
+src/ser.rs:1313:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/ser.rs:1317:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/ser.rs:1321:    fn serialize_struct_variant(
+src/ser.rs:1348:    fn serialize_bool(self, _v: bool) -> Result<()> {
+src/ser.rs:1352:    fn serialize_i8(self, _v: i8) -> Result<()> {
+src/ser.rs:1356:    fn serialize_i16(self, _v: i16) -> Result<()> {
+src/ser.rs:1360:    fn serialize_i32(self, _v: i32) -> Result<()> {
+src/ser.rs:1364:    fn serialize_i64(self, _v: i64) -> Result<()> {
+src/ser.rs:1368:    fn serialize_i128(self, _v: i128) -> Result<()> {
+src/ser.rs:1372:    fn serialize_u8(self, _v: u8) -> Result<()> {
+src/ser.rs:1376:    fn serialize_u16(self, _v: u16) -> Result<()> {
+src/ser.rs:1380:    fn serialize_u32(self, _v: u32) -> Result<()> {
+src/ser.rs:1384:    fn serialize_u64(self, _v: u64) -> Result<()> {
+src/ser.rs:1388:    fn serialize_u128(self, _v: u128) -> Result<()> {
+src/ser.rs:1392:    fn serialize_f32(self, _v: f32) -> Result<()> {
+src/ser.rs:1396:    fn serialize_f64(self, _v: f64) -> Result<()> {
+src/ser.rs:1400:    fn serialize_char(self, _v: char) -> Result<()> {
+src/ser.rs:1404:    fn serialize_str(self, value: &str) -> Result<()> {
+src/ser.rs:1412:    fn serialize_bytes(self, _value: &[u8]) -> Result<()> {
+src/ser.rs:1416:    fn serialize_none(self) -> Result<()> {
+src/ser.rs:1420:    fn serialize_some<T>(self, _value: &T) -> Result<()>
+src/ser.rs:1427:    fn serialize_unit(self) -> Result<()> {
+src/ser.rs:1431:    fn serialize_unit_struct(self, _name: &'static str) -> Result<()> {
+src/ser.rs:1435:    fn serialize_unit_variant(
+src/ser.rs:1444:    fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<()>
+src/ser.rs:1451:    fn serialize_newtype_variant<T>(
+src/ser.rs:1464:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/ser.rs:1468:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/ser.rs:1472:    fn serialize_tuple_struct(
+src/ser.rs:1480:    fn serialize_tuple_variant(
+src/ser.rs:1490:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/ser.rs:1494:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/ser.rs:1498:    fn serialize_struct_variant(
+src/ser.rs:1508:    fn collect_str<T>(self, value: &T) -> Result<Self::Ok>
+src/ser.rs:1544:    fn write_null<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1553:    fn write_bool<W>(&mut self, writer: &mut W, value: bool) -> io::Result<()>
+src/ser.rs:1567:    fn write_i8<W>(&mut self, writer: &mut W, value: i8) -> io::Result<()>
+src/ser.rs:1578:    fn write_i16<W>(&mut self, writer: &mut W, value: i16) -> io::Result<()>
+src/ser.rs:1589:    fn write_i32<W>(&mut self, writer: &mut W, value: i32) -> io::Result<()>
+src/ser.rs:1600:    fn write_i64<W>(&mut self, writer: &mut W, value: i64) -> io::Result<()>
+src/ser.rs:1611:    fn write_i128<W>(&mut self, writer: &mut W, value: i128) -> io::Result<()>
+src/ser.rs:1622:    fn write_u8<W>(&mut self, writer: &mut W, value: u8) -> io::Result<()>
+src/ser.rs:1633:    fn write_u16<W>(&mut self, writer: &mut W, value: u16) -> io::Result<()>
+src/ser.rs:1644:    fn write_u32<W>(&mut self, writer: &mut W, value: u32) -> io::Result<()>
+src/ser.rs:1655:    fn write_u64<W>(&mut self, writer: &mut W, value: u64) -> io::Result<()>
+src/ser.rs:1666:    fn write_u128<W>(&mut self, writer: &mut W, value: u128) -> io::Result<()>
+src/ser.rs:1691:    fn write_f32<W>(&mut self, writer: &mut W, value: f32) -> io::Result<()>
+src/ser.rs:1716:    fn write_f64<W>(&mut self, writer: &mut W, value: f64) -> io::Result<()>
+src/ser.rs:1727:    fn write_number_str<W>(&mut self, writer: &mut W, value: &str) -> io::Result<()>
+src/ser.rs:1737:    fn begin_string<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1747:    fn end_string<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1757:    fn write_string_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()>
+src/ser.rs:1766:    fn write_char_escape<W>(&mut self, writer: &mut W, char_escape: CharEscape) -> io::Result<()>
+src/ser.rs:1804:    fn write_byte_array<W>(&mut self, writer: &mut W, value: &[u8]) -> io::Result<()>
+src/ser.rs:1822:    fn begin_array<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1832:    fn end_array<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1842:    fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
+src/ser.rs:1855:    fn end_array_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
+src/ser.rs:1865:    fn begin_object<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1875:    fn end_object<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1884:    fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
+src/ser.rs:1899:    fn end_object_key<W>(&mut self, _writer: &mut W) -> io::Result<()>
+src/ser.rs:1910:    fn begin_object_value<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1919:    fn end_object_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
+src/ser.rs:1929:    fn write_raw_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()>
+src/ser.rs:1941:impl Formatter for CompactFormatter {}
+src/ser.rs:1953:    pub fn new() -> Self {
+src/ser.rs:1958:    pub fn with_indent(indent: &'a [u8]) -> Self {
+src/ser.rs:1968:    fn default() -> Self {
+src/ser.rs:1975:    fn begin_array<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:1985:    fn end_array<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:2000:    fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
+src/ser.rs:2009:    fn end_array_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
+src/ser.rs:2018:    fn begin_object<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:2028:    fn end_object<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:2043:    fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
+src/ser.rs:2052:    fn begin_object_value<W>(&mut self, writer: &mut W) -> io::Result<()>
+src/ser.rs:2060:    fn end_object_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
+src/ser.rs:2069:fn format_escaped_str<W, F>(writer: &mut W, formatter: &mut F, value: &str) -> io::Result<()>
+src/ser.rs:2079:fn format_escaped_str_contents<W, F>(
+src/ser.rs:2177:pub fn to_writer<W, T>(writer: W, value: &T) -> Result<()>
+src/ser.rs:2197:pub fn to_writer_pretty<W, T>(writer: W, value: &T) -> Result<()>
+src/ser.rs:2213:pub fn to_vec<T>(value: &T) -> Result<Vec<u8>>
+src/ser.rs:2229:pub fn to_vec_pretty<T>(value: &T) -> Result<Vec<u8>>
+src/ser.rs:2245:pub fn to_string<T>(value: &T) -> Result<String>
+src/ser.rs:2264:pub fn to_string_pretty<T>(value: &T) -> Result<String>
+src/ser.rs:2276:fn indent<W>(wr: &mut W, n: usize, s: &[u8]) -> io::Result<()>
+src/raw.rs:60:/// fn rearrange(input: &str) -> Result<String> {
+src/raw.rs:70:/// fn main() -> Result<()> {
+src/raw.rs:121:impl RawValue {
+src/raw.rs:122:    fn from_borrowed(json: &str) -> Result<&Self, Error> {
+src/raw.rs:133:    const fn from_already_validated_borrowed(json: &str) -> &Self {
+src/raw.rs:137:    fn from_owned(json: Box<str>) -> Result<Box<Self>, Error> {
+src/raw.rs:142:    fn from_already_validated_owned(json: Box<str>) -> Box<Self> {
+src/raw.rs:146:    fn into_owned(raw_value: Box<Self>) -> Box<str> {
+src/raw.rs:151:impl Clone for Box<RawValue> {
+src/raw.rs:152:    fn clone(&self) -> Self {
+src/raw.rs:157:impl ToOwned for RawValue {
+src/raw.rs:160:    fn to_owned(&self) -> Self::Owned {
+src/raw.rs:165:impl Default for Box<RawValue> {
+src/raw.rs:166:    fn default() -> Self {
+src/raw.rs:171:impl Debug for RawValue {
+src/raw.rs:172:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:180:impl Display for RawValue {
+src/raw.rs:181:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:186:impl RawValue {
+src/raw.rs:202:    pub fn from_string(json: String) -> Result<Box<Self>, Error> {
+src/raw.rs:244:    pub unsafe fn from_string_unchecked(json: String) -> Box<Self> {
+src/raw.rs:268:    /// fn process(input: &str) -> Result<()> {
+src/raw.rs:281:    /// fn main() -> Result<()> {
+src/raw.rs:286:    pub fn get(&self) -> &str {
+src/raw.rs:291:impl From<Box<RawValue>> for Box<str> {
+src/raw.rs:292:    fn from(raw_value: Box<RawValue>) -> Self {
+src/raw.rs:350:pub fn to_raw_value<T>(value: &T) -> Result<Box<RawValue>, Error>
+src/raw.rs:360:impl Serialize for RawValue {
+src/raw.rs:361:    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+src/raw.rs:372:    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+src/raw.rs:381:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:385:            fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
+src/raw.rs:402:    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+src/raw.rs:411:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:415:            fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
+src/raw.rs:434:    fn deserialize<D>(deserializer: D) -> Result<RawKey, D::Error>
+src/raw.rs:443:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:447:            fn visit_str<E>(self, s: &str) -> Result<(), E>
+src/raw.rs:469:    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+src/raw.rs:480:    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:484:    fn visit_borrowed_str<E>(self, s: &'de str) -> Result<Self::Value, E>
+src/raw.rs:497:    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+src/raw.rs:508:    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/raw.rs:512:    fn visit_str<E>(self, s: &str) -> Result<Self::Value, E>
+src/raw.rs:520:    fn visit_string<E>(self, s: String) -> Result<Self::Value, E>
+src/raw.rs:533:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:554:    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Error>
+src/raw.rs:564:    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Error>
+src/raw.rs:579:    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Error>
+src/raw.rs:589:    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Error>
+src/raw.rs:600:    fn into_deserializer(self) -> Self::Deserializer {
+src/raw.rs:608:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:615:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:622:    fn deserialize_i8<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:629:    fn deserialize_i16<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:636:    fn deserialize_i32<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:643:    fn deserialize_i64<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:650:    fn deserialize_i128<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:657:    fn deserialize_u8<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:664:    fn deserialize_u16<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:671:    fn deserialize_u32<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:678:    fn deserialize_u64<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:685:    fn deserialize_u128<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:692:    fn deserialize_f32<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:699:    fn deserialize_f64<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:706:    fn deserialize_char<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:713:    fn deserialize_str<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:720:    fn deserialize_string<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:727:    fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:734:    fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:741:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:748:    fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:755:    fn deserialize_unit_struct<V>(self, name: &'static str, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:762:    fn deserialize_newtype_struct<V>(
+src/raw.rs:773:    fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:780:    fn deserialize_tuple<V>(self, len: usize, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:787:    fn deserialize_tuple_struct<V>(
+src/raw.rs:799:    fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:806:    fn deserialize_struct<V>(
+src/raw.rs:818:    fn deserialize_enum<V>(
+src/raw.rs:830:    fn deserialize_identifier<V>(self, visitor: V) -> Result<V::Value, Error>
+src/raw.rs:837:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/read.rs:30:    fn next(&mut self) -> Result<Option<u8>>;
+src/read.rs:32:    fn peek(&mut self) -> Result<Option<u8>>;
+src/read.rs:36:    fn discard(&mut self);
+src/read.rs:46:    fn position(&self) -> Position;
+src/read.rs:56:    fn peek_position(&self) -> Position;
+src/read.rs:61:    fn byte_offset(&self) -> usize;
+src/read.rs:67:    fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'de, 's, str>>;
+src/read.rs:76:    fn parse_str_raw<'s>(
+src/read.rs:84:    fn ignore_str(&mut self) -> Result<()>;
+src/read.rs:89:    fn decode_hex_escape(&mut self) -> Result<u16>;
+src/read.rs:96:    fn begin_raw_buffering(&mut self);
+src/read.rs:102:    fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
+src/read.rs:116:    fn set_failed(&mut self, failed: &mut bool);
+src/read.rs:138:    fn deref(&self) -> &Self::Target {
+src/read.rs:202:    pub fn new(reader: R) -> Self {
+src/read.rs:222:    fn parse_str_bytes<'s, T, F>(
+src/read.rs:262:    fn next(&mut self) -> Result<Option<u8>> {
+src/read.rs:290:    fn peek(&mut self) -> Result<Option<u8>> {
+src/read.rs:306:    fn discard(&mut self) {
+src/read.rs:311:    fn discard(&mut self) {
+src/read.rs:319:    fn position(&self) -> Position {
+src/read.rs:326:    fn peek_position(&self) -> Position {
+src/read.rs:332:    fn byte_offset(&self) -> usize {
+src/read.rs:339:    fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'de, 's, str>> {
+src/read.rs:344:    fn parse_str_raw<'s>(
+src/read.rs:352:    fn ignore_str(&mut self) -> Result<()> {
+src/read.rs:372:    fn decode_hex_escape(&mut self) -> Result<u16> {
+src/read.rs:384:    fn begin_raw_buffering(&mut self) {
+src/read.rs:394:    fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
+src/read.rs:430:    fn set_failed(&mut self, failed: &mut bool) {
+src/read.rs:439:    pub fn new(slice: &'a [u8]) -> Self {
+src/read.rs:448:    fn position_of_index(&self, i: usize) -> Position {
+src/read.rs:459:    fn skip_to_escape(&mut self, forbid_control_characters: bool) {
+src/read.rs:512:    fn skip_to_escape_slow(&mut self) {
+src/read.rs:521:    fn parse_str_bytes<'s, T, F>(
+src/read.rs:572:    fn next(&mut self) -> Result<Option<u8>> {
+src/read.rs:585:    fn peek(&mut self) -> Result<Option<u8>> {
+src/read.rs:596:    fn discard(&mut self) {
+src/read.rs:600:    fn position(&self) -> Position {
+src/read.rs:604:    fn peek_position(&self) -> Position {
+src/read.rs:610:    fn byte_offset(&self) -> usize {
+src/read.rs:614:    fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'a, 's, str>> {
+src/read.rs:618:    fn parse_str_raw<'s>(
+src/read.rs:625:    fn ignore_str(&mut self) -> Result<()> {
+src/read.rs:648:    fn decode_hex_escape(&mut self) -> Result<u16> {
+src/read.rs:665:    fn begin_raw_buffering(&mut self) {
+src/read.rs:670:    fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
+src/read.rs:696:    fn set_failed(&mut self, _failed: &mut bool) {
+src/read.rs:705:    pub fn new(s: &'a str) -> Self {
+src/read.rs:714:    pub(crate) fn starts_with_ascii_token(&mut self, token: &str) -> bool {
+src/read.rs:748:    fn next(&mut self) -> Result<Option<u8>> {
+src/read.rs:753:    fn peek(&mut self) -> Result<Option<u8>> {
+src/read.rs:758:    fn discard(&mut self) {
+src/read.rs:762:    fn position(&self) -> Position {
+src/read.rs:766:    fn peek_position(&self) -> Position {
+src/read.rs:770:    fn byte_offset(&self) -> usize {
+src/read.rs:774:    fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'a, 's, str>> {
+src/read.rs:783:    fn parse_str_raw<'s>(
+src/read.rs:790:    fn ignore_str(&mut self) -> Result<()> {
+src/read.rs:794:    fn decode_hex_escape(&mut self) -> Result<u16> {
+src/read.rs:799:    fn begin_raw_buffering(&mut self) {
+src/read.rs:804:    fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
+src/read.rs:818:    fn set_failed(&mut self, failed: &mut bool) {
+src/read.rs:831:    fn next(&mut self) -> Result<Option<u8>> {
+src/read.rs:835:    fn peek(&mut self) -> Result<Option<u8>> {
+src/read.rs:839:    fn discard(&mut self) {
+src/read.rs:843:    fn position(&self) -> Position {
+src/read.rs:847:    fn peek_position(&self) -> Position {
+src/read.rs:851:    fn byte_offset(&self) -> usize {
+src/read.rs:855:    fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'de, 's, str>> {
+src/read.rs:859:    fn parse_str_raw<'s>(
+src/read.rs:866:    fn ignore_str(&mut self) -> Result<()> {
+src/read.rs:870:    fn decode_hex_escape(&mut self) -> Result<u16> {
+src/read.rs:875:    fn begin_raw_buffering(&mut self) {
+src/read.rs:880:    fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
+src/read.rs:889:    fn set_failed(&mut self, failed: &mut bool) {
+src/read.rs:901:fn is_escape(ch: u8, including_control_characters: bool) -> bool {
+src/read.rs:905:fn next_or_eof<'de, R>(read: &mut R) -> Result<u8>
+src/read.rs:915:fn peek_or_eof<'de, R>(read: &mut R) -> Result<u8>
+src/read.rs:925:fn error<'de, R, T>(read: &R, reason: ErrorCode) -> Result<T>
+src/read.rs:933:fn as_str<'de, 's, R: Read<'de>>(read: &R, slice: &'s [u8]) -> Result<&'s str> {
+src/read.rs:955:fn parse_escape<'de, R: Read<'de>>(
+src/read.rs:981:fn parse_unicode_escape<'de, R: Read<'de>>(
+src/read.rs:1059:fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
+src/read.rs:1106:fn ignore_escape<'de, R>(read: &mut R) -> Result<()>
+src/read.rs:1131:const fn decode_hex_val_slow(val: u8) -> Option<u8> {
+src/read.rs:1140:const fn build_hex_table(shift: usize) -> [i16; 256] {
+src/read.rs:1156:fn decode_four_hex_digits(a: u8, b: u8, c: u8, d: u8) -> Option<u16> {
+src/number.rs:37:impl PartialEq for N {
+src/number.rs:38:    fn eq(&self, other: &Self) -> bool {
+src/number.rs:50:impl Eq for N {}
+src/number.rs:53:impl Hash for N {
+src/number.rs:54:    fn hash<H: Hasher>(&self, h: &mut H) {
+src/number.rs:75:impl Number {
+src/number.rs:81:    pub fn is_i64(&self) -> bool {
+src/number.rs:96:    pub fn is_u64(&self) -> bool {
+src/number.rs:113:    pub fn is_f64(&self) -> bool {
+src/number.rs:132:    pub fn as_i64(&self) -> Option<i64> {
+src/number.rs:151:    pub fn as_u64(&self) -> Option<u64> {
+src/number.rs:162:    pub fn as_f64(&self) -> Option<f64> {
+src/number.rs:183:    pub fn from_f64(f: f64) -> Option<Number> {
+src/number.rs:203:    pub fn as_i128(&self) -> Option<i128> {
+src/number.rs:216:    pub fn as_u128(&self) -> Option<u128> {
+src/number.rs:235:    pub fn from_i128(i: i128) -> Option<Number> {
+src/number.rs:264:    pub fn from_u128(i: u128) -> Option<Number> {
+src/number.rs:308:    pub fn as_str(&self) -> &str {
+src/number.rs:312:    pub(crate) fn as_f32(&self) -> Option<f32> {
+src/number.rs:323:    pub(crate) fn from_f32(f: f32) -> Option<Number> {
+src/number.rs:346:    fn from_string_unchecked(n: String) -> Self;
+src/number.rs:350:impl NumberTestingExt for Number {
+src/number.rs:351:    fn from_string_unchecked(n: String) -> Self {
+src/number.rs:356:impl Display for Number {
+src/number.rs:358:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:367:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:372:impl Debug for Number {
+src/number.rs:373:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:378:impl Serialize for Number {
+src/number.rs:380:    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+src/number.rs:392:    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+src/number.rs:406:    fn deserialize<D>(deserializer: D) -> Result<Number, D::Error>
+src/number.rs:415:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:419:            fn visit_i64<E>(self, value: i64) -> Result<Number, E> {
+src/number.rs:423:            fn visit_i128<E>(self, value: i128) -> Result<Number, E>
+src/number.rs:431:            fn visit_u64<E>(self, value: u64) -> Result<Number, E> {
+src/number.rs:435:            fn visit_u128<E>(self, value: u128) -> Result<Number, E>
+src/number.rs:443:            fn visit_f64<E>(self, value: f64) -> Result<Number, E>
+src/number.rs:451:            fn visit_map<V>(self, mut visitor: V) -> Result<Number, V::Error>
+src/number.rs:473:    fn deserialize<D>(deserializer: D) -> Result<NumberKey, D::Error>
+src/number.rs:482:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:486:            fn visit_str<E>(self, s: &str) -> Result<(), E>
+src/number.rs:510:    fn deserialize<D>(deserializer: D) -> Result<NumberFromString, D::Error>
+src/number.rs:519:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/number.rs:523:            fn visit_str<E>(self, s: &str) -> Result<NumberFromString, E>
+src/number.rs:537:fn invalid_number() -> Error {
+src/number.rs:544:        fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/number.rs:556:        fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/number.rs:591:        fn $deserialize<V>(self, visitor: V) -> Result<V::Value, Error>
+src/number.rs:599:        fn $deserialize<V>(self, visitor: V) -> Result<V::Value, Error>
+src/number.rs:667:    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Error>
+src/number.rs:677:    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Error>
+src/number.rs:692:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/number.rs:706:impl From<ParserNumber> for Number {
+src/number.rs:707:    fn from(value: ParserNumber) -> Self {
+src/number.rs:751:            impl From<$ty> for Number {
+src/number.rs:752:                fn from(u: $ty) -> Self {
+src/number.rs:773:            impl From<$ty> for Number {
+src/number.rs:774:                fn from(i: $ty) -> Self {
+src/number.rs:804:impl Number {
+src/number.rs:807:    pub(crate) fn unexpected(&self) -> Unexpected {
+src/number.rs:817:    pub(crate) fn unexpected(&self) -> Unexpected {
+src/de.rs:59:    pub fn new(read: R) -> Self {
+src/de.rs:82:    pub fn from_reader(reader: R) -> Self {
+src/de.rs:89:    pub fn from_slice(bytes: &'a [u8]) -> Self {
+src/de.rs:96:    pub fn from_str(s: &'a str) -> Self {
+src/de.rs:117:impl ParserNumber {
+src/de.rs:118:    fn visit<'de, V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:131:    fn invalid_type(self, exp: &dyn Expected) -> Error {
+src/de.rs:146:    pub fn end(&mut self) -> Result<()> {
+src/de.rs:154:    pub fn into_iter<T>(self) -> StreamDeserializer<'de, R, T>
+src/de.rs:190:    /// fn main() {
+src/de.rs:204:    /// fn carefully_drop_nested_arrays(value: Value) {
+src/de.rs:215:    pub fn disable_recursion_limit(&mut self) {
+src/de.rs:219:    pub(crate) fn peek(&mut self) -> Result<Option<u8>> {
+src/de.rs:223:    fn peek_or_null(&mut self) -> Result<u8> {
+src/de.rs:227:    fn eat_char(&mut self) {
+src/de.rs:231:    fn next_char(&mut self) -> Result<Option<u8>> {
+src/de.rs:235:    fn next_char_or_null(&mut self) -> Result<u8> {
+src/de.rs:241:    fn error(&self, reason: ErrorCode) -> Error {
+src/de.rs:248:    fn peek_error(&self, reason: ErrorCode) -> Error {
+src/de.rs:255:    pub(crate) fn parse_whitespace(&mut self) -> Result<Option<u8>> {
+src/de.rs:269:    fn peek_invalid_type(&mut self, exp: &dyn Expected) -> Error {
+src/de.rs:319:    pub(crate) fn deserialize_number<'any, V>(&mut self, visitor: V) -> Result<V::Value>
+src/de.rs:346:    pub(crate) fn do_deserialize_f32<'any, V>(&mut self, visitor: V) -> Result<V::Value>
+src/de.rs:356:    pub(crate) fn do_deserialize_i128<'any, V>(&mut self, visitor: V) -> Result<V::Value>
+src/de.rs:388:    pub(crate) fn do_deserialize_u128<'any, V>(&mut self, visitor: V) -> Result<V::Value>
+src/de.rs:418:    fn scan_integer128(&mut self, buf: &mut String) -> Result<()> {
+src/de.rs:441:    fn fix_position(&self, err: Error) -> Error {
+src/de.rs:445:    fn parse_ident(&mut self, ident: &[u8]) -> Result<()> {
+src/de.rs:462:    fn parse_integer(&mut self, positive: bool) -> Result<ParserNumber> {
+src/de.rs:509:    fn parse_number(&mut self, positive: bool, significand: u64) -> Result<ParserNumber> {
+src/de.rs:530:    fn parse_decimal(
+src/de.rs:567:    fn parse_exponent(
+src/de.rs:624:    fn f64_from_parts(&mut self, positive: bool, significand: u64, exponent: i32) -> Result<f64> {
+src/de.rs:639:    fn f64_from_parts(
+src/de.rs:677:    fn parse_long_integer(&mut self, positive: bool, partial_significand: u64) -> Result<f64> {
+src/de.rs:717:    fn parse_long_integer(&mut self, positive: bool, significand: u64) -> Result<f64> {
+src/de.rs:742:    fn parse_long_decimal(&mut self, positive: bool, integer_end: usize) -> Result<f64> {
+src/de.rs:764:    fn parse_long_exponent(&mut self, positive: bool, integer_end: usize) -> Result<f64> {
+src/de.rs:816:    fn parse_decimal_overflow(
+src/de.rs:837:    fn parse_decimal_overflow(
+src/de.rs:859:    fn parse_exponent_overflow(
+src/de.rs:877:    fn f64_long_from_parts(
+src/de.rs:899:    fn parse_any_signed_number(&mut self) -> Result<ParserNumber> {
+src/de.rs:923:            // The de::Error impl creates errors with unknown line and column.
+src/de.rs:933:    fn parse_any_number(&mut self, positive: bool) -> Result<ParserNumber> {
+src/de.rs:938:    fn parse_any_number(&mut self, positive: bool) -> Result<ParserNumber> {
+src/de.rs:957:    fn scan_or_eof(&mut self, buf: &mut String) -> Result<u8> {
+src/de.rs:968:    fn scan_integer(&mut self, buf: &mut String) -> Result<()> {
+src/de.rs:993:    fn scan_number(&mut self, buf: &mut String) -> Result<()> {
+src/de.rs:1002:    fn scan_decimal(&mut self, buf: &mut String) -> Result<()> {
+src/de.rs:1027:    fn scan_exponent(&mut self, buf: &mut String) -> Result<()> {
+src/de.rs:1061:    fn parse_object_colon(&mut self) -> Result<()> {
+src/de.rs:1072:    fn end_seq(&mut self) -> Result<()> {
+src/de.rs:1090:    fn end_map(&mut self) -> Result<()> {
+src/de.rs:1102:    fn ignore_value(&mut self) -> Result<()> {
+src/de.rs:1214:    fn ignore_integer(&mut self) -> Result<()> {
+src/de.rs:1239:    fn ignore_decimal(&mut self) -> Result<()> {
+src/de.rs:1258:    fn ignore_exponent(&mut self) -> Result<()> {
+src/de.rs:1282:    fn deserialize_raw_value<V>(&mut self, visitor: V) -> Result<V::Value>
+src/de.rs:1295:    pub(crate) fn ignore_raw_value(&mut self) -> Result<()> {
+src/de.rs:1414:impl FromStr for Number {
+src/de.rs:1417:    fn from_str(s: &str) -> result::Result<Self, Self::Err> {
+src/de.rs:1465:        fn $method<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1511:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1578:            // The de::Error impl creates errors with unknown line and column.
+src/de.rs:1587:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1635:    fn deserialize_char<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1642:    fn deserialize_str<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1671:    fn deserialize_string<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1720:    /// fn look_at_bytes() -> Result<(), serde_json::Error> {
+src/de.rs:1741:    /// fn look_at_bytes() -> Result<(), serde_json::Error> {
+src/de.rs:1751:    fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1782:    fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1791:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1805:    fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1831:    fn deserialize_unit_struct<V>(self, _name: &'static str, visitor: V) -> Result<V::Value>
+src/de.rs:1840:    fn deserialize_newtype_struct<V>(self, name: &str, visitor: V) -> Result<V::Value>
+src/de.rs:1855:    fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1887:    fn deserialize_tuple<V>(self, _len: usize, visitor: V) -> Result<V::Value>
+src/de.rs:1894:    fn deserialize_tuple_struct<V>(
+src/de.rs:1906:    fn deserialize_map<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:1938:    fn deserialize_struct<V>(
+src/de.rs:1989:    fn deserialize_enum<V>(
+src/de.rs:2021:    fn deserialize_identifier<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2028:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2043:    fn new(de: &'a mut Deserializer<R>) -> Self {
+src/de.rs:2051:    fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>>
+src/de.rs:2055:        fn has_next_element<'de, 'a, R: Read<'de> + 'a>(
+src/de.rs:2096:    fn new(de: &'a mut Deserializer<R>) -> Self {
+src/de.rs:2104:    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>>
+src/de.rs:2108:        fn has_next_key<'de, 'a, R: Read<'de> + 'a>(map: &mut MapAccess<'a, R>) -> Result<bool> {
+src/de.rs:2145:    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value>
+src/de.rs:2160:    fn new(de: &'a mut Deserializer<R>) -> Self {
+src/de.rs:2169:    fn variant_seed<V>(self, seed: V) -> Result<(V::Value, Self)>
+src/de.rs:2192:    fn unit_variant(self) -> Result<()> {
+src/de.rs:2196:    fn newtype_variant_seed<T>(self, seed: T) -> Result<T::Value>
+src/de.rs:2203:    fn tuple_variant<V>(self, _len: usize, visitor: V) -> Result<V::Value>
+src/de.rs:2210:    fn struct_variant<V>(self, fields: &'static [&'static str], visitor: V) -> Result<V::Value>
+src/de.rs:2223:    fn new(de: &'a mut Deserializer<R>) -> Self {
+src/de.rs:2232:    fn variant_seed<V>(self, seed: V) -> Result<(V::Value, Self)>
+src/de.rs:2244:    fn unit_variant(self) -> Result<()> {
+src/de.rs:2248:    fn newtype_variant_seed<T>(self, _seed: T) -> Result<T::Value>
+src/de.rs:2258:    fn tuple_variant<V>(self, _len: usize, _visitor: V) -> Result<V::Value>
+src/de.rs:2268:    fn struct_variant<V>(self, _fields: &'static [&'static str], _visitor: V) -> Result<V::Value>
+src/de.rs:2287:        fn $method<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2296:        fn $method<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2333:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2361:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2399:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2408:    fn deserialize_newtype_struct<V>(self, name: &'static str, visitor: V) -> Result<V::Value>
+src/de.rs:2424:    fn deserialize_enum<V>(
+src/de.rs:2437:    fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2445:    fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value>
+src/de.rs:2471:/// fn main() {
+src/de.rs:2502:    pub fn new(read: R) -> Self {
+src/de.rs:2544:    pub fn byte_offset(&self) -> usize {
+src/de.rs:2548:    fn peek_end_of_value(&mut self) -> Result<()> {
+src/de.rs:2571:    fn next(&mut self) -> Option<Result<T>> {
+src/de.rs:2627:fn from_trait<'de, R, T>(read: R) -> Result<T>
+src/de.rs:2679:/// fn read_user_from_file<P: AsRef<Path>>(path: P) -> Result<User, Box<dyn Error>> {
+src/de.rs:2691:/// fn main() {
+src/de.rs:2693:/// # fn fake_main() {
+src/de.rs:2714:/// fn read_user_from_stream(stream: &mut BufReader<TcpStream>) -> Result<User, Box<dyn Error>> {
+src/de.rs:2721:/// fn main() {
+src/de.rs:2723:/// # fn fake_main() {
+src/de.rs:2744:pub fn from_reader<R, T>(rdr: R) -> Result<T>
+src/de.rs:2765:/// fn main() {
+src/de.rs:2787:pub fn from_slice<'a, T>(v: &'a [u8]) -> Result<T>
+src/de.rs:2807:/// fn main() {
+src/de.rs:2829:pub fn from_str<'a, T>(s: &'a str) -> Result<T>
+src/lexical/cached_float80.rs:204:pub(crate) fn get_powers() -> &'static ModeratePathPowers {
+src/value/de.rs:24:    fn deserialize<D>(deserializer: D) -> Result<Value, D::Error>
+src/value/de.rs:33:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/value/de.rs:38:            fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+src/value/de.rs:43:            fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+src/value/de.rs:47:            fn visit_i128<E>(self, value: i128) -> Result<Value, E>
+src/value/de.rs:56:            fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+src/value/de.rs:60:            fn visit_u128<E>(self, value: u128) -> Result<Value, E>
+src/value/de.rs:69:            fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+src/value/de.rs:75:            fn visit_str<E>(self, value: &str) -> Result<Value, E>
+src/value/de.rs:84:            fn visit_string<E>(self, value: String) -> Result<Value, E> {
+src/value/de.rs:89:            fn visit_none<E>(self) -> Result<Value, E> {
+src/value/de.rs:94:            fn visit_some<D>(self, deserializer: D) -> Result<Value, D::Error>
+src/value/de.rs:102:            fn visit_unit<E>(self) -> Result<Value, E> {
+src/value/de.rs:107:            fn visit_seq<V>(self, mut visitor: V) -> Result<Value, V::Error>
+src/value/de.rs:121:            fn visit_map<V>(self, mut visitor: V) -> Result<Value, V::Error>
+src/value/de.rs:155:impl FromStr for Value {
+src/value/de.rs:157:    fn from_str(s: &str) -> Result<Value, Error> {
+src/value/de.rs:162:impl FromStr for Map<String, Value> {
+src/value/de.rs:164:    fn from_str(s: &str) -> Result<Self, Error> {
+src/value/de.rs:172:        fn $method<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:183:        fn $method<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:195:fn visit_array<'de, V>(array: Vec<Value>, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:216:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+src/value/de.rs:234:    fn deserialize_enum<V>(
+src/value/de.rs:267:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+src/value/de.rs:286:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:317:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:328:    fn deserialize_enum<V>(
+src/value/de.rs:351:    fn deserialize_newtype_struct<V>(
+src/value/de.rs:372:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:382:    fn deserialize_char<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:389:    fn deserialize_str<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:396:    fn deserialize_string<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:407:    fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:414:    fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:426:    fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:436:    fn deserialize_unit_struct<V>(self, _name: &'static str, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:443:    fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:453:    fn deserialize_tuple<V>(self, _len: usize, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:460:    fn deserialize_tuple_struct<V>(
+src/value/de.rs:472:    fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:482:    fn deserialize_struct<V>(
+src/value/de.rs:498:    fn deserialize_identifier<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:505:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:523:    fn variant_seed<V>(self, seed: V) -> Result<(V::Value, VariantDeserializer), Error>
+src/value/de.rs:536:    fn into_deserializer(self) -> Self::Deserializer {
+src/value/de.rs:544:    fn into_deserializer(self) -> Self::Deserializer {
+src/value/de.rs:556:    fn unit_variant(self) -> Result<(), Error> {
+src/value/de.rs:563:    fn newtype_variant_seed<T>(self, seed: T) -> Result<T::Value, Error>
+src/value/de.rs:576:    fn tuple_variant<V>(self, _len: usize, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:599:    fn struct_variant<V>(
+src/value/de.rs:625:impl SeqDeserializer {
+src/value/de.rs:626:    fn new(vec: Vec<Value>) -> Self {
+src/value/de.rs:636:    fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Error>
+src/value/de.rs:646:    fn size_hint(&self) -> Option<usize> {
+src/value/de.rs:659:impl MapDeserializer {
+src/value/de.rs:660:    fn new(map: Map<String, Value>) -> Self {
+src/value/de.rs:671:    fn next_key_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Error>
+src/value/de.rs:687:    fn next_value_seed<T>(&mut self, seed: T) -> Result<T::Value, Error>
+src/value/de.rs:697:    fn size_hint(&self) -> Option<usize> {
+src/value/de.rs:708:        fn $method<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:719:        fn $method<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:731:fn visit_array_ref<'de, V>(array: &'de [Value], visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:752:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+src/value/de.rs:770:    fn deserialize_enum<V>(
+src/value/de.rs:803:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:820:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:847:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:857:    fn deserialize_enum<V>(
+src/value/de.rs:880:    fn deserialize_newtype_struct<V>(
+src/value/de.rs:901:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:911:    fn deserialize_char<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:918:    fn deserialize_str<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:928:    fn deserialize_string<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:935:    fn deserialize_bytes<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:946:    fn deserialize_byte_buf<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:953:    fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:963:    fn deserialize_unit_struct<V>(self, _name: &'static str, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:970:    fn deserialize_seq<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:980:    fn deserialize_tuple<V>(self, _len: usize, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:987:    fn deserialize_tuple_struct<V>(
+src/value/de.rs:999:    fn deserialize_map<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1009:    fn deserialize_struct<V>(
+src/value/de.rs:1025:    fn deserialize_identifier<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1032:    fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1049:    fn variant_seed<V>(self, seed: V) -> Result<(V::Value, Self::Variant), Error>
+src/value/de.rs:1066:    fn unit_variant(self) -> Result<(), Error> {
+src/value/de.rs:1073:    fn newtype_variant_seed<T>(self, seed: T) -> Result<T::Value, Error>
+src/value/de.rs:1086:    fn tuple_variant<V>(self, _len: usize, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1109:    fn struct_variant<V>(
+src/value/de.rs:1136:    fn new(slice: &'de [Value]) -> Self {
+src/value/de.rs:1144:    fn next_element_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Error>
+src/value/de.rs:1154:    fn size_hint(&self) -> Option<usize> {
+src/value/de.rs:1168:    fn new(map: &'de Map<String, Value>) -> Self {
+src/value/de.rs:1179:    fn next_key_seed<T>(&mut self, seed: T) -> Result<Option<T::Value>, Error>
+src/value/de.rs:1195:    fn next_value_seed<T>(&mut self, seed: T) -> Result<T::Value, Error>
+src/value/de.rs:1205:    fn size_hint(&self) -> Option<usize> {
+src/value/de.rs:1223:        fn $method<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1248:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1272:    fn deserialize_bool<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1289:    fn deserialize_option<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1298:    fn deserialize_newtype_struct<V>(
+src/value/de.rs:1309:    fn deserialize_enum<V>(
+src/value/de.rs:1342:    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+src/value/de.rs:1353:    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/value/de.rs:1357:    fn visit_str<E>(self, s: &str) -> Result<Self::Value, E>
+src/value/de.rs:1371:    fn visit_string<E>(self, s: String) -> Result<Self::Value, E>
+src/value/de.rs:1385:impl Value {
+src/value/de.rs:1387:    fn invalid_type<E>(&self, exp: &dyn Expected) -> E
+src/value/de.rs:1395:    fn unexpected(&self) -> Unexpected {
+src/value/de.rs:1412:    fn new(value: Cow<'de, str>) -> Self {
+src/value/de.rs:1420:    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1433:    fn deserialize_enum<V>(
+src/value/de.rs:1456:    fn variant_seed<T>(self, seed: T) -> Result<(T::Value, Self::Variant), Error>
+src/value/de.rs:1470:    fn unit_variant(self) -> Result<(), Error> {
+src/value/de.rs:1474:    fn newtype_variant_seed<T>(self, _seed: T) -> Result<T::Value, Error>
+src/value/de.rs:1484:    fn tuple_variant<V>(self, _len: usize, _visitor: V) -> Result<V::Value, Error>
+src/value/de.rs:1494:    fn struct_variant<V>(
+src/value/mod.rs:11://! fn main() {
+src/value/mod.rs:40://! # fn random_phone() -> u16 { 0 }
+src/value/mod.rs:64://! fn untyped_example() -> Result<(), Error> {
+src/value/mod.rs:178:impl Debug for Value {
+src/value/mod.rs:179:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/value/mod.rs:197:impl Display for Value {
+src/value/mod.rs:222:    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+src/value/mod.rs:232:            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+src/value/mod.rs:238:            fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
+src/value/mod.rs:250:            fn flush(&mut self) -> io::Result<()> {
+src/value/mod.rs:256:        fn write_str(f: &mut fmt::Formatter, buf: &[u8]) -> io::Result<()> {
+src/value/mod.rs:263:        fn io_error(_: fmt::Error) -> io::Error {
+src/value/mod.rs:264:            // Error value does not matter because Display impl just maps it
+src/value/mod.rs:286:fn parse_index(s: &str) -> Option<usize> {
+src/value/mod.rs:293:impl Value {
+src/value/mod.rs:332:    pub fn get<I: Index>(&self, index: I) -> Option<&Value> {
+src/value/mod.rs:354:    pub fn get_mut<I: Index>(&mut self, index: I) -> Option<&mut Value> {
+src/value/mod.rs:375:    pub fn is_object(&self) -> bool {
+src/value/mod.rs:393:    pub fn as_object(&self) -> Option<&Map<String, Value>> {
+src/value/mod.rs:411:    pub fn as_object_mut(&mut self) -> Option<&mut Map<String, Value>> {
+src/value/mod.rs:434:    pub fn is_array(&self) -> bool {
+src/value/mod.rs:452:    pub fn as_array(&self) -> Option<&Vec<Value>> {
+src/value/mod.rs:470:    pub fn as_array_mut(&mut self) -> Option<&mut Vec<Value>> {
+src/value/mod.rs:492:    pub fn is_string(&self) -> bool {
+src/value/mod.rs:519:    pub fn as_str(&self) -> Option<&str> {
+src/value/mod.rs:538:    pub fn is_number(&self) -> bool {
+src/value/mod.rs:560:    pub fn as_number(&self) -> Option<&Number> {
+src/value/mod.rs:587:    pub fn is_i64(&self) -> bool {
+src/value/mod.rs:612:    pub fn is_u64(&self) -> bool {
+src/value/mod.rs:638:    pub fn is_f64(&self) -> bool {
+src/value/mod.rs:658:    pub fn as_i64(&self) -> Option<i64> {
+src/value/mod.rs:677:    pub fn as_u64(&self) -> Option<u64> {
+src/value/mod.rs:696:    pub fn as_f64(&self) -> Option<f64> {
+src/value/mod.rs:718:    pub fn is_boolean(&self) -> bool {
+src/value/mod.rs:735:    pub fn as_bool(&self) -> Option<bool> {
+src/value/mod.rs:757:    pub fn is_null(&self) -> bool {
+src/value/mod.rs:773:    pub fn as_null(&self) -> Option<()> {
+src/value/mod.rs:806:    pub fn pointer(&self, pointer: &str) -> Option<&Value> {
+src/value/mod.rs:842:    /// fn main() {
+src/value/mod.rs:861:    pub fn pointer_mut(&mut self, pointer: &str) -> Option<&mut Value> {
+src/value/mod.rs:888:    pub fn take(&mut self) -> Value {
+src/value/mod.rs:902:    pub fn sort_all_objects(&mut self) {
+src/value/mod.rs:936:/// # fn try_main() -> Result<(), serde_json::Error> {
+src/value/mod.rs:948:impl Default for Value {
+src/value/mod.rs:949:    fn default() -> Value {
+src/value/mod.rs:954:impl Default for &Value {
+src/value/mod.rs:955:    fn default() -> Self {
+src/value/mod.rs:983:/// fn compare_json_values() -> Result<(), Box<dyn Error>> {
+src/value/mod.rs:1012:/// fn main() {
+src/value/mod.rs:1022:pub fn to_value<T>(value: T) -> Result<Value, Error>
+src/value/mod.rs:1043:/// fn main() {
+src/value/mod.rs:1064:pub fn from_value<T>(value: Value) -> Result<T, Error>
+src/value/ser.rs:11:impl Serialize for Value {
+src/value/ser.rs:13:    fn serialize<S>(&self, serializer: S) -> result::Result<S::Ok, S::Error>
+src/value/ser.rs:51:/// pub fn to_value<T>(input: T) -> Result<Value, Error>
+src/value/ser.rs:60:impl serde::Serializer for Serializer {
+src/value/ser.rs:73:    fn serialize_bool(self, value: bool) -> Result<Value> {
+src/value/ser.rs:78:    fn serialize_i8(self, value: i8) -> Result<Value> {
+src/value/ser.rs:83:    fn serialize_i16(self, value: i16) -> Result<Value> {
+src/value/ser.rs:88:    fn serialize_i32(self, value: i32) -> Result<Value> {
+src/value/ser.rs:92:    fn serialize_i64(self, value: i64) -> Result<Value> {
+src/value/ser.rs:96:    fn serialize_i128(self, value: i128) -> Result<Value> {
+src/value/ser.rs:115:    fn serialize_u8(self, value: u8) -> Result<Value> {
+src/value/ser.rs:120:    fn serialize_u16(self, value: u16) -> Result<Value> {
+src/value/ser.rs:125:    fn serialize_u32(self, value: u32) -> Result<Value> {
+src/value/ser.rs:130:    fn serialize_u64(self, value: u64) -> Result<Value> {
+src/value/ser.rs:134:    fn serialize_u128(self, value: u128) -> Result<Value> {
+src/value/ser.rs:151:    fn serialize_f32(self, float: f32) -> Result<Value> {
+src/value/ser.rs:156:    fn serialize_f64(self, float: f64) -> Result<Value> {
+src/value/ser.rs:161:    fn serialize_char(self, value: char) -> Result<Value> {
+src/value/ser.rs:168:    fn serialize_str(self, value: &str) -> Result<Value> {
+src/value/ser.rs:172:    fn serialize_bytes(self, value: &[u8]) -> Result<Value> {
+src/value/ser.rs:178:    fn serialize_unit(self) -> Result<Value> {
+src/value/ser.rs:183:    fn serialize_unit_struct(self, _name: &'static str) -> Result<Value> {
+src/value/ser.rs:188:    fn serialize_unit_variant(
+src/value/ser.rs:198:    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<Value>
+src/value/ser.rs:205:    fn serialize_newtype_variant<T>(
+src/value/ser.rs:221:    fn serialize_none(self) -> Result<Value> {
+src/value/ser.rs:226:    fn serialize_some<T>(self, value: &T) -> Result<Value>
+src/value/ser.rs:233:    fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/value/ser.rs:239:    fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple> {
+src/value/ser.rs:243:    fn serialize_tuple_struct(
+src/value/ser.rs:251:    fn serialize_tuple_variant(
+src/value/ser.rs:264:    fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap> {
+src/value/ser.rs:271:    fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct> {
+src/value/ser.rs:281:    fn serialize_struct_variant(
+src/value/ser.rs:294:    fn collect_str<T>(self, value: &T) -> Result<Value>
+src/value/ser.rs:327:impl serde::ser::SerializeSeq for SerializeVec {
+src/value/ser.rs:331:    fn serialize_element<T>(&mut self, value: &T) -> Result<()>
+src/value/ser.rs:339:    fn end(self) -> Result<Value> {
+src/value/ser.rs:344:impl serde::ser::SerializeTuple for SerializeVec {
+src/value/ser.rs:348:    fn serialize_element<T>(&mut self, value: &T) -> Result<()>
+src/value/ser.rs:355:    fn end(self) -> Result<Value> {
+src/value/ser.rs:360:impl serde::ser::SerializeTupleStruct for SerializeVec {
+src/value/ser.rs:364:    fn serialize_field<T>(&mut self, value: &T) -> Result<()>
+src/value/ser.rs:371:    fn end(self) -> Result<Value> {
+src/value/ser.rs:376:impl serde::ser::SerializeTupleVariant for SerializeTupleVariant {
+src/value/ser.rs:380:    fn serialize_field<T>(&mut self, value: &T) -> Result<()>
+src/value/ser.rs:388:    fn end(self) -> Result<Value> {
+src/value/ser.rs:397:impl serde::ser::SerializeMap for SerializeMap {
+src/value/ser.rs:401:    fn serialize_key<T>(&mut self, key: &T) -> Result<()>
+src/value/ser.rs:417:    fn serialize_value<T>(&mut self, value: &T) -> Result<()>
+src/value/ser.rs:437:    fn end(self) -> Result<Value> {
+src/value/ser.rs:450:fn key_must_be_a_string() -> Error {
+src/value/ser.rs:454:fn float_key_must_be_finite() -> Error {
+src/value/ser.rs:458:impl serde::Serializer for MapKeySerializer {
+src/value/ser.rs:471:    fn serialize_unit_variant(
+src/value/ser.rs:481:    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<String>
+src/value/ser.rs:488:    fn serialize_bool(self, value: bool) -> Result<String> {
+src/value/ser.rs:492:    fn serialize_i8(self, value: i8) -> Result<String> {
+src/value/ser.rs:496:    fn serialize_i16(self, value: i16) -> Result<String> {
+src/value/ser.rs:500:    fn serialize_i32(self, value: i32) -> Result<String> {
+src/value/ser.rs:504:    fn serialize_i64(self, value: i64) -> Result<String> {
+src/value/ser.rs:508:    fn serialize_i128(self, value: i128) -> Result<String> {
+src/value/ser.rs:512:    fn serialize_u8(self, value: u8) -> Result<String> {
+src/value/ser.rs:516:    fn serialize_u16(self, value: u16) -> Result<String> {
+src/value/ser.rs:520:    fn serialize_u32(self, value: u32) -> Result<String> {
+src/value/ser.rs:524:    fn serialize_u64(self, value: u64) -> Result<String> {
+src/value/ser.rs:528:    fn serialize_u128(self, value: u128) -> Result<String> {
+src/value/ser.rs:532:    fn serialize_f32(self, value: f32) -> Result<String> {
+src/value/ser.rs:540:    fn serialize_f64(self, value: f64) -> Result<String> {
+src/value/ser.rs:549:    fn serialize_char(self, value: char) -> Result<String> {
+src/value/ser.rs:558:    fn serialize_str(self, value: &str) -> Result<String> {
+src/value/ser.rs:562:    fn serialize_bytes(self, _value: &[u8]) -> Result<String> {
+src/value/ser.rs:566:    fn serialize_unit(self) -> Result<String> {
+src/value/ser.rs:570:    fn serialize_unit_struct(self, _name: &'static str) -> Result<String> {
+src/value/ser.rs:574:    fn serialize_newtype_variant<T>(
+src/value/ser.rs:587:    fn serialize_none(self) -> Result<String> {
+src/value/ser.rs:591:    fn serialize_some<T>(self, _value: &T) -> Result<String>
+src/value/ser.rs:598:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/value/ser.rs:602:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/value/ser.rs:606:    fn serialize_tuple_struct(
+src/value/ser.rs:614:    fn serialize_tuple_variant(
+src/value/ser.rs:624:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/value/ser.rs:628:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/value/ser.rs:632:    fn serialize_struct_variant(
+src/value/ser.rs:642:    fn collect_str<T>(self, value: &T) -> Result<String>
+src/value/ser.rs:650:impl serde::ser::SerializeStruct for SerializeMap {
+src/value/ser.rs:654:    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<()>
+src/value/ser.rs:681:    fn end(self) -> Result<Value> {
+src/value/ser.rs:696:impl serde::ser::SerializeStructVariant for SerializeStructVariant {
+src/value/ser.rs:700:    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<()>
+src/value/ser.rs:708:    fn end(self) -> Result<Value> {
+src/value/ser.rs:721:fn invalid_number() -> Error {
+src/value/ser.rs:726:impl serde::ser::Serializer for NumberValueEmitter {
+src/value/ser.rs:738:    fn serialize_bool(self, _v: bool) -> Result<Value> {
+src/value/ser.rs:742:    fn serialize_i8(self, _v: i8) -> Result<Value> {
+src/value/ser.rs:746:    fn serialize_i16(self, _v: i16) -> Result<Value> {
+src/value/ser.rs:750:    fn serialize_i32(self, _v: i32) -> Result<Value> {
+src/value/ser.rs:754:    fn serialize_i64(self, _v: i64) -> Result<Value> {
+src/value/ser.rs:758:    fn serialize_u8(self, _v: u8) -> Result<Value> {
+src/value/ser.rs:762:    fn serialize_u16(self, _v: u16) -> Result<Value> {
+src/value/ser.rs:766:    fn serialize_u32(self, _v: u32) -> Result<Value> {
+src/value/ser.rs:770:    fn serialize_u64(self, _v: u64) -> Result<Value> {
+src/value/ser.rs:774:    fn serialize_f32(self, _v: f32) -> Result<Value> {
+src/value/ser.rs:778:    fn serialize_f64(self, _v: f64) -> Result<Value> {
+src/value/ser.rs:782:    fn serialize_char(self, _v: char) -> Result<Value> {
+src/value/ser.rs:786:    fn serialize_str(self, value: &str) -> Result<Value> {
+src/value/ser.rs:791:    fn serialize_bytes(self, _value: &[u8]) -> Result<Value> {
+src/value/ser.rs:795:    fn serialize_none(self) -> Result<Value> {
+src/value/ser.rs:799:    fn serialize_some<T>(self, _value: &T) -> Result<Value>
+src/value/ser.rs:806:    fn serialize_unit(self) -> Result<Value> {
+src/value/ser.rs:810:    fn serialize_unit_struct(self, _name: &'static str) -> Result<Value> {
+src/value/ser.rs:814:    fn serialize_unit_variant(
+src/value/ser.rs:823:    fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<Value>
+src/value/ser.rs:830:    fn serialize_newtype_variant<T>(
+src/value/ser.rs:843:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/value/ser.rs:847:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/value/ser.rs:851:    fn serialize_tuple_struct(
+src/value/ser.rs:859:    fn serialize_tuple_variant(
+src/value/ser.rs:869:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/value/ser.rs:873:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/value/ser.rs:877:    fn serialize_struct_variant(
+src/value/ser.rs:892:fn invalid_raw_value() -> Error {
+src/value/ser.rs:897:impl serde::ser::Serializer for RawValueEmitter {
+src/value/ser.rs:909:    fn serialize_bool(self, _v: bool) -> Result<Value> {
+src/value/ser.rs:913:    fn serialize_i8(self, _v: i8) -> Result<Value> {
+src/value/ser.rs:917:    fn serialize_i16(self, _v: i16) -> Result<Value> {
+src/value/ser.rs:921:    fn serialize_i32(self, _v: i32) -> Result<Value> {
+src/value/ser.rs:925:    fn serialize_i64(self, _v: i64) -> Result<Value> {
+src/value/ser.rs:929:    fn serialize_u8(self, _v: u8) -> Result<Value> {
+src/value/ser.rs:933:    fn serialize_u16(self, _v: u16) -> Result<Value> {
+src/value/ser.rs:937:    fn serialize_u32(self, _v: u32) -> Result<Value> {
+src/value/ser.rs:941:    fn serialize_u64(self, _v: u64) -> Result<Value> {
+src/value/ser.rs:945:    fn serialize_f32(self, _v: f32) -> Result<Value> {
+src/value/ser.rs:949:    fn serialize_f64(self, _v: f64) -> Result<Value> {
+src/value/ser.rs:953:    fn serialize_char(self, _v: char) -> Result<Value> {
+src/value/ser.rs:957:    fn serialize_str(self, value: &str) -> Result<Value> {
+src/value/ser.rs:961:    fn serialize_bytes(self, _value: &[u8]) -> Result<Value> {
+src/value/ser.rs:965:    fn serialize_none(self) -> Result<Value> {
+src/value/ser.rs:969:    fn serialize_some<T>(self, _value: &T) -> Result<Value>
+src/value/ser.rs:976:    fn serialize_unit(self) -> Result<Value> {
+src/value/ser.rs:980:    fn serialize_unit_struct(self, _name: &'static str) -> Result<Value> {
+src/value/ser.rs:984:    fn serialize_unit_variant(
+src/value/ser.rs:993:    fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<Value>
+src/value/ser.rs:1000:    fn serialize_newtype_variant<T>(
+src/value/ser.rs:1013:    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq> {
+src/value/ser.rs:1017:    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple> {
+src/value/ser.rs:1021:    fn serialize_tuple_struct(
+src/value/ser.rs:1029:    fn serialize_tuple_variant(
+src/value/ser.rs:1039:    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap> {
+src/value/ser.rs:1043:    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct> {
+src/value/ser.rs:1047:    fn serialize_struct_variant(
+src/value/ser.rs:1057:    fn collect_str<T>(self, value: &T) -> Result<Self::Ok>
+src/value/partial_eq.rs:4:fn eq_i64(value: &Value, other: i64) -> bool {
+src/value/partial_eq.rs:8:fn eq_u64(value: &Value, other: u64) -> bool {
+src/value/partial_eq.rs:12:fn eq_f32(value: &Value, other: f32) -> bool {
+src/value/partial_eq.rs:19:fn eq_f64(value: &Value, other: f64) -> bool {
+src/value/partial_eq.rs:23:fn eq_bool(value: &Value, other: bool) -> bool {
+src/value/partial_eq.rs:27:fn eq_str(value: &Value, other: &str) -> bool {
+src/value/partial_eq.rs:31:impl PartialEq<str> for Value {
+src/value/partial_eq.rs:32:    fn eq(&self, other: &str) -> bool {
+src/value/partial_eq.rs:37:impl PartialEq<&str> for Value {
+src/value/partial_eq.rs:38:    fn eq(&self, other: &&str) -> bool {
+src/value/partial_eq.rs:43:impl PartialEq<Value> for str {
+src/value/partial_eq.rs:44:    fn eq(&self, other: &Value) -> bool {
+src/value/partial_eq.rs:49:impl PartialEq<Value> for &str {
+src/value/partial_eq.rs:50:    fn eq(&self, other: &Value) -> bool {
+src/value/partial_eq.rs:55:impl PartialEq<String> for Value {
+src/value/partial_eq.rs:56:    fn eq(&self, other: &String) -> bool {
+src/value/partial_eq.rs:61:impl PartialEq<Value> for String {
+src/value/partial_eq.rs:62:    fn eq(&self, other: &Value) -> bool {
+src/value/partial_eq.rs:70:            impl PartialEq<$ty> for Value {
+src/value/partial_eq.rs:71:                fn eq(&self, other: &$ty) -> bool {
+src/value/partial_eq.rs:76:            impl PartialEq<Value> for $ty {
+src/value/partial_eq.rs:77:                fn eq(&self, other: &Value) -> bool {
+src/value/partial_eq.rs:83:                fn eq(&self, other: &$ty) -> bool {
+src/value/partial_eq.rs:89:                fn eq(&self, other: &$ty) -> bool {
+src/value/from.rs:11:            impl From<$ty> for Value {
+src/value/from.rs:12:                fn from(n: $ty) -> Self {
+src/value/from.rs:30:impl From<f32> for Value {
+src/value/from.rs:42:    fn from(f: f32) -> Self {
+src/value/from.rs:47:impl From<f64> for Value {
+src/value/from.rs:59:    fn from(f: f64) -> Self {
+src/value/from.rs:64:impl From<bool> for Value {
+src/value/from.rs:75:    fn from(f: bool) -> Self {
+src/value/from.rs:80:impl From<String> for Value {
+src/value/from.rs:91:    fn from(f: String) -> Self {
+src/value/from.rs:96:impl From<&str> for Value {
+src/value/from.rs:107:    fn from(f: &str) -> Self {
+src/value/from.rs:132:    fn from(f: Cow<'a, str>) -> Self {
+src/value/from.rs:137:impl From<Number> for Value {
+src/value/from.rs:148:    fn from(f: Number) -> Self {
+src/value/from.rs:153:impl From<Map<String, Value>> for Value {
+src/value/from.rs:165:    fn from(f: Map<String, Value>) -> Self {
+src/value/from.rs:181:    fn from(f: Vec<T>) -> Self {
+src/value/from.rs:187:    fn from(array: [T; N]) -> Self {
+src/value/from.rs:203:    fn from(f: &[T]) -> Self {
+src/value/from.rs:233:    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+src/value/from.rs:249:    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
+src/value/from.rs:258:impl From<()> for Value {
+src/value/from.rs:269:    fn from((): ()) -> Self {
+src/value/from.rs:278:    fn from(opt: Option<T>) -> Self {
+src/value/index.rs:40:    fn index_into<'v>(&self, v: &'v Value) -> Option<&'v Value>;
+src/value/index.rs:44:    fn index_into_mut<'v>(&self, v: &'v mut Value) -> Option<&'v mut Value>;
+src/value/index.rs:51:    fn index_or_insert<'v>(&self, v: &'v mut Value) -> &'v mut Value;
+src/value/index.rs:54:impl Index for usize {
+src/value/index.rs:55:    fn index_into<'v>(&self, v: &'v Value) -> Option<&'v Value> {
+src/value/index.rs:61:    fn index_into_mut<'v>(&self, v: &'v mut Value) -> Option<&'v mut Value> {
+src/value/index.rs:67:    fn index_or_insert<'v>(&self, v: &'v mut Value) -> &'v mut Value {
+src/value/index.rs:83:impl Index for str {
+src/value/index.rs:84:    fn index_into<'v>(&self, v: &'v Value) -> Option<&'v Value> {
+src/value/index.rs:90:    fn index_into_mut<'v>(&self, v: &'v mut Value) -> Option<&'v mut Value> {
+src/value/index.rs:96:    fn index_or_insert<'v>(&self, v: &'v mut Value) -> &'v mut Value {
+src/value/index.rs:107:impl Index for String {
+src/value/index.rs:108:    fn index_into<'v>(&self, v: &'v Value) -> Option<&'v Value> {
+src/value/index.rs:111:    fn index_into_mut<'v>(&self, v: &'v mut Value) -> Option<&'v mut Value> {
+src/value/index.rs:114:    fn index_or_insert<'v>(&self, v: &'v mut Value) -> &'v mut Value {
+src/value/index.rs:123:    fn index_into<'v>(&self, v: &'v Value) -> Option<&'v Value> {
+src/value/index.rs:126:    fn index_into_mut<'v>(&self, v: &'v mut Value) -> Option<&'v mut Value> {
+src/value/index.rs:129:    fn index_or_insert<'v>(&self, v: &'v mut Value) -> &'v mut Value {
+src/value/index.rs:137:    impl Sealed for usize {}
+src/value/index.rs:138:    impl Sealed for str {}
+src/value/index.rs:139:    impl Sealed for alloc::string::String {}
+src/value/index.rs:147:    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/value/index.rs:168:// Value::Array and getting the Vec directly. The Index impl means you can skip
+src/value/index.rs:175:// as_array, or match. The value of this impl is that it adds a way of working
+src/value/index.rs:212:    fn index(&self, index: I) -> &Value {
+src/value/index.rs:255:    fn index_mut(&mut self, index: I) -> &mut Value {
+src/lexical/bignum.rs:16:impl Default for Bigint {
+src/lexical/bignum.rs:17:    fn default() -> Self {
+src/lexical/bignum.rs:24:impl Math for Bigint {
+src/lexical/bignum.rs:26:    fn data(&self) -> &Vec<Limb> {
+src/lexical/bignum.rs:31:    fn data_mut(&mut self) -> &mut Vec<Limb> {
+src/lexical/bhcomp.rs:22:fn parse_mantissa<F>(integer: &[u8], fraction: &[u8]) -> Bigint
+src/lexical/bhcomp.rs:80:pub(super) fn b_extended<F: Float>(f: F) -> ExtendedFloat {
+src/lexical/bhcomp.rs:86:pub(super) fn bh_extended<F: Float>(f: F) -> ExtendedFloat {
+src/lexical/bhcomp.rs:99:fn round_nearest_tie_even(fp: &mut ExtendedFloat, shift: i32, is_truncated: bool) {
+src/lexical/bhcomp.rs:111:fn large_atof<F>(mantissa: Bigint, exponent: i32) -> F
+src/lexical/bhcomp.rs:135:fn small_atof<F>(mantissa: Bigint, exponent: i32, f: F) -> F
+src/lexical/bhcomp.rs:193:pub(crate) fn bhcomp<F>(b: F, integer: &[u8], mut fraction: &[u8], exponent: i32) -> F
+src/lexical/algorithm.rs:18:pub(crate) fn fast_path<F>(mantissa: u64, exponent: i32) -> Option<F>
+src/lexical/algorithm.rs:80:fn multiply_exponent_extended<F>(fp: &mut ExtendedFloat, exponent: i32, truncated: bool) -> bool
+src/lexical/algorithm.rs:147:pub(crate) fn moderate_path<F>(
+src/lexical/algorithm.rs:170:pub(crate) fn fallback_path<F>(
+src/lexical/exponent.rs:10:fn into_i32(value: usize) -> i32 {
+src/lexical/exponent.rs:24:pub(crate) fn scientific_exponent(
+src/lexical/exponent.rs:44:pub(crate) fn mantissa_exponent(exponent: i32, fraction_digits: usize, truncated: usize) -> i32 {
+src/lexical/float.rs:21:impl ExtendedFloat {
+src/lexical/float.rs:36:    pub(crate) fn mul(&self, b: &ExtendedFloat) -> ExtendedFloat {
+src/lexical/float.rs:66:    pub(crate) fn imul(&mut self, b: &ExtendedFloat) {
+src/lexical/float.rs:79:    pub(crate) fn normalize(&mut self) -> u32 {
+src/lexical/float.rs:106:    pub(crate) fn round_to_native<F, Algorithm>(&mut self, algorithm: Algorithm)
+src/lexical/float.rs:118:    pub fn from_float<F: Float>(f: F) -> ExtendedFloat {
+src/lexical/float.rs:126:    pub(crate) fn into_float<F: Float>(mut self) -> F {
+src/lexical/float.rs:133:    pub(crate) fn into_downward_float<F: Float>(mut self) -> F {
+src/lexical/float.rs:143:pub(crate) fn from_float<F>(f: F) -> ExtendedFloat
+src/lexical/float.rs:160:pub(crate) fn into_float<F>(fp: ExtendedFloat) -> F
+src/lexical/errors.rs:16:    fn error_scale() -> u32;
+src/lexical/errors.rs:18:    fn error_halfscale() -> u32;
+src/lexical/errors.rs:20:    fn error_is_accurate<F: Float>(count: u32, fp: &ExtendedFloat) -> bool;
+src/lexical/errors.rs:25:fn nearest_error_is_accurate(errors: u64, fp: &ExtendedFloat, extrabits: u64) -> bool {
+src/lexical/errors.rs:50:impl FloatErrors for u64 {
+src/lexical/errors.rs:52:    fn error_scale() -> u32 {
+src/lexical/errors.rs:57:    fn error_halfscale() -> u32 {
+src/lexical/errors.rs:62:    fn error_is_accurate<F: Float>(count: u32, fp: &ExtendedFloat) -> bool {
+src/lexical/rounding.rs:14:pub(crate) fn nth_bit(n: u64) -> u64 {
+src/lexical/rounding.rs:23:pub(crate) fn lower_n_mask(n: u64) -> u64 {
+src/lexical/rounding.rs:36:pub(crate) fn lower_n_halfway(n: u64) -> u64 {
+src/lexical/rounding.rs:49:pub(crate) fn internal_n_mask(bit: u64, n: u64) -> u64 {
+src/lexical/rounding.rs:64:pub(crate) fn round_nearest(fp: &mut ExtendedFloat, shift: i32) -> (bool, bool) {
+src/lexical/rounding.rs:86:pub(crate) fn tie_even(fp: &mut ExtendedFloat, is_above: bool, is_halfway: bool) {
+src/lexical/rounding.rs:104:pub(crate) fn round_nearest_tie_even(fp: &mut ExtendedFloat, shift: i32) {
+src/lexical/rounding.rs:115:fn round_toward(fp: &mut ExtendedFloat, shift: i32) -> bool {
+src/lexical/rounding.rs:127:fn downard(_: &mut ExtendedFloat, _: bool) {}
+src/lexical/rounding.rs:134:pub(crate) fn round_downward(fp: &mut ExtendedFloat, shift: i32) {
+src/lexical/rounding.rs:149:pub(crate) fn round_to_float<F, Algorithm>(fp: &mut ExtendedFloat, algorithm: Algorithm)
+src/lexical/rounding.rs:189:pub(crate) fn avoid_overflow<F>(fp: &mut ExtendedFloat)
+src/lexical/rounding.rs:218:pub(crate) fn round_to_native<F, Algorithm>(fp: &mut ExtendedFloat, algorithm: Algorithm)
+src/lexical/num.rs:53:    fn as_u32(self) -> u32;
+src/lexical/num.rs:54:    fn as_u64(self) -> u64;
+src/lexical/num.rs:55:    fn as_u128(self) -> u128;
+src/lexical/num.rs:56:    fn as_usize(self) -> usize;
+src/lexical/num.rs:57:    fn as_f32(self) -> f32;
+src/lexical/num.rs:58:    fn as_f64(self) -> f64;
+src/lexical/num.rs:61:macro_rules! as_primitive_impl {
+src/lexical/num.rs:64:            impl AsPrimitive for $ty {
+src/lexical/num.rs:66:                fn as_u32(self) -> u32 {
+src/lexical/num.rs:71:                fn as_u64(self) -> u64 {
+src/lexical/num.rs:76:                fn as_u128(self) -> u128 {
+src/lexical/num.rs:81:                fn as_usize(self) -> usize {
+src/lexical/num.rs:86:                fn as_f32(self) -> f32 {
+src/lexical/num.rs:91:                fn as_f64(self) -> f64 {
+src/lexical/num.rs:105:    fn as_cast<N: AsPrimitive>(n: N) -> Self;
+src/lexical/num.rs:108:macro_rules! as_cast_impl {
+src/lexical/num.rs:110:        impl AsCast for $ty {
+src/lexical/num.rs:112:            fn as_cast<N: AsPrimitive>(n: N) -> Self {
+src/lexical/num.rs:129:macro_rules! number_impl {
+src/lexical/num.rs:132:            impl Number for $ty {}
+src/lexical/num.rs:144:macro_rules! integer_impl {
+src/lexical/num.rs:147:            impl Integer for $ty {
+src/lexical/num.rs:168:impl Mantissa for u64 {
+src/lexical/num.rs:237:    fn exponent_limit() -> (i32, i32);
+src/lexical/num.rs:240:    fn mantissa_limit() -> i32;
+src/lexical/num.rs:243:    fn pow10(self, n: i32) -> Self;
+src/lexical/num.rs:244:    fn from_bits(u: Self::Unsigned) -> Self;
+src/lexical/num.rs:245:    fn to_bits(self) -> Self::Unsigned;
+src/lexical/num.rs:246:    fn is_sign_positive(self) -> bool;
+src/lexical/num.rs:250:    fn is_denormal(self) -> bool {
+src/lexical/num.rs:256:    fn is_special(self) -> bool {
+src/lexical/num.rs:262:    fn is_inf(self) -> bool {
+src/lexical/num.rs:268:    fn exponent(self) -> i32 {
+src/lexical/num.rs:280:    fn mantissa(self) -> Self::Unsigned {
+src/lexical/num.rs:293:    fn next_positive(self) -> Self {
+src/lexical/num.rs:300:    fn round_positive_even(self) -> Self {
+src/lexical/num.rs:309:impl Float for f32 {
+src/lexical/num.rs:326:    fn exponent_limit() -> (i32, i32) {
+src/lexical/num.rs:331:    fn mantissa_limit() -> i32 {
+src/lexical/num.rs:336:    fn pow10(self, n: i32) -> f32 {
+src/lexical/num.rs:351:    fn from_bits(u: u32) -> f32 {
+src/lexical/num.rs:356:    fn to_bits(self) -> u32 {
+src/lexical/num.rs:361:    fn is_sign_positive(self) -> bool {
+src/lexical/num.rs:366:impl Float for f64 {
+src/lexical/num.rs:383:    fn exponent_limit() -> (i32, i32) {
+src/lexical/num.rs:388:    fn mantissa_limit() -> i32 {
+src/lexical/num.rs:393:    fn pow10(self, n: i32) -> f64 {
+src/lexical/num.rs:408:    fn from_bits(u: u64) -> f64 {
+src/lexical/num.rs:413:    fn to_bits(self) -> u64 {
+src/lexical/num.rs:418:    fn is_sign_positive(self) -> bool {
+src/lexical/shift.rs:10:pub(crate) fn shr(fp: &mut ExtendedFloat, shift: i32) {
+src/lexical/shift.rs:23:pub(crate) fn overflowing_shr(fp: &mut ExtendedFloat, shift: i32) {
+src/lexical/shift.rs:40:pub(crate) fn shl(fp: &mut ExtendedFloat, shift: i32) {
+src/lexical/cached.rs:20:impl ExtendedFloatArray {
+src/lexical/cached.rs:22:    pub fn get_extended_float(&self, index: usize) -> ExtendedFloat {
+src/lexical/cached.rs:29:    pub fn len(&self) -> usize {
+src/lexical/cached.rs:52:impl ModeratePathPowers {
+src/lexical/cached.rs:54:    pub fn get_small(&self, index: usize) -> ExtendedFloat {
+src/lexical/cached.rs:59:    pub fn get_large(&self, index: usize) -> ExtendedFloat {
+src/lexical/cached.rs:64:    pub fn get_small_int(&self, index: usize) -> u64 {
+src/lexical/cached.rs:74:    fn get_powers() -> &'static ModeratePathPowers;
+src/lexical/cached.rs:77:impl ModeratePathCache for ExtendedFloat {
+src/lexical/cached.rs:79:    fn get_powers() -> &'static ModeratePathPowers {
+src/lexical/parse.rs:14:pub fn parse_concise_float<F>(mantissa: u64, mant_exp: i32) -> F
+src/lexical/parse.rs:49:pub fn parse_truncated_float<F>(integer: &[u8], mut fraction: &[u8], exponent: i32) -> F
+src/lexical/digit.rs:7:pub(crate) fn to_digit(c: u8) -> Option<u32> {
+src/lexical/digit.rs:13:pub(crate) fn add_digit(value: u64, digit: u32) -> Option<u64> {
+src/map.rs:48:impl Map<String, Value> {
+src/map.rs:51:    pub fn new() -> Self {
+src/map.rs:59:    pub fn with_capacity(capacity: usize) -> Self {
+src/map.rs:74:    pub fn clear(&mut self) {
+src/map.rs:83:    pub fn get<Q>(&self, key: &Q) -> Option<&Value>
+src/map.rs:96:    pub fn contains_key<Q>(&self, key: &Q) -> bool
+src/map.rs:109:    pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut Value>
+src/map.rs:122:    pub fn get_key_value<Q>(&self, key: &Q) -> Option<(&String, &Value)>
+src/map.rs:137:    pub fn insert(&mut self, k: String, v: Value) -> Option<Value> {
+src/map.rs:150:    pub fn shift_insert(&mut self, index: usize, k: String, v: Value) -> Option<Value> {
+src/map.rs:166:    pub fn remove<Q>(&mut self, key: &Q) -> Option<Value>
+src/map.rs:189:    pub fn remove_entry<Q>(&mut self, key: &Q) -> Option<(String, Value)>
+src/map.rs:210:    pub fn swap_remove<Q>(&mut self, key: &Q) -> Option<Value>
+src/map.rs:228:    pub fn swap_remove_entry<Q>(&mut self, key: &Q) -> Option<(String, Value)>
+src/map.rs:246:    pub fn shift_remove<Q>(&mut self, key: &Q) -> Option<Value>
+src/map.rs:264:    pub fn shift_remove_entry<Q>(&mut self, key: &Q) -> Option<(String, Value)>
+src/map.rs:274:    pub fn append(&mut self, other: &mut Self) {
+src/map.rs:284:    pub fn entry<S>(&mut self, key: S) -> Entry
+src/map.rs:301:    pub fn len(&self) -> usize {
+src/map.rs:307:    pub fn is_empty(&self) -> bool {
+src/map.rs:313:    pub fn iter(&self) -> Iter {
+src/map.rs:321:    pub fn iter_mut(&mut self) -> IterMut {
+src/map.rs:329:    pub fn keys(&self) -> Keys {
+src/map.rs:337:    pub fn values(&self) -> Values {
+src/map.rs:345:    pub fn values_mut(&mut self) -> ValuesMut {
+src/map.rs:353:    pub fn into_values(self) -> IntoValues {
+src/map.rs:364:    pub fn retain<F>(&mut self, f: F)
+src/map.rs:389:    pub fn sort_keys(&mut self) {
+src/map.rs:396:impl Default for Map<String, Value> {
+src/map.rs:398:    fn default() -> Self {
+src/map.rs:403:impl Clone for Map<String, Value> {
+src/map.rs:405:    fn clone(&self) -> Self {
+src/map.rs:412:    fn clone_from(&mut self, source: &Self) {
+src/map.rs:417:impl PartialEq for Map<String, Value> {
+src/map.rs:419:    fn eq(&self, other: &Self) -> bool {
+src/map.rs:424:impl Eq for Map<String, Value> {}
+src/map.rs:426:impl Hash for Map<String, Value> {
+src/map.rs:427:    fn hash<H: Hasher>(&self, state: &mut H) {
+src/map.rs:465:    fn index(&self, index: &Q) -> &Value {
+src/map.rs:486:    fn index_mut(&mut self, index: &Q) -> &mut Value {
+src/map.rs:491:impl Debug for Map<String, Value> {
+src/map.rs:493:    fn fmt(&self, formatter: &mut fmt::Formatter) -> Result<(), fmt::Error> {
+src/map.rs:499:impl serde::ser::Serialize for Map<String, Value> {
+src/map.rs:501:    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+src/map.rs:516:    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+src/map.rs:525:            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+src/map.rs:530:            fn visit_unit<E>(self) -> Result<Self::Value, E>
+src/map.rs:539:            fn visit_map<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
+src/map.rs:557:impl FromIterator<(String, Value)> for Map<String, Value> {
+src/map.rs:558:    fn from_iter<T>(iter: T) -> Self
+src/map.rs:568:impl Extend<(String, Value)> for Map<String, Value> {
+src/map.rs:569:    fn extend<T>(&mut self, iter: T)
+src/map.rs:579:        impl $($generics)* Iterator for $name $($generics)* {
+src/map.rs:582:            fn next(&mut self) -> Option<Self::Item> {
+src/map.rs:586:            fn size_hint(&self) -> (usize, Option<usize>) {
+src/map.rs:591:        impl $($generics)* DoubleEndedIterator for $name $($generics)* {
+src/map.rs:593:            fn next_back(&mut self) -> Option<Self::Item> {
+src/map.rs:598:        impl $($generics)* ExactSizeIterator for $name $($generics)* {
+src/map.rs:600:            fn len(&self) -> usize {
+src/map.rs:605:        impl $($generics)* FusedIterator for $name $($generics)* {}
+src/map.rs:612:    fn into_deserializer(self) -> Self::Deserializer {
+src/map.rs:620:    fn into_deserializer(self) -> Self::Deserializer {
+src/map.rs:667:    pub fn key(&self) -> &String {
+src/map.rs:687:    pub fn or_insert(self, default: Value) -> &'a mut Value {
+src/map.rs:708:    pub fn or_insert_with<F>(self, default: F) -> &'a mut Value
+src/map.rs:739:    pub fn and_modify<F>(self, f: F) -> Self
+src/map.rs:772:    pub fn key(&self) -> &String {
+src/map.rs:796:    pub fn insert(self, value: Value) -> &'a mut Value {
+src/map.rs:822:    pub fn key(&self) -> &String {
+src/map.rs:846:    pub fn get(&self) -> &Value {
+src/map.rs:872:    pub fn get_mut(&mut self) -> &mut Value {
+src/map.rs:898:    pub fn into_mut(self) -> &'a mut Value {
+src/map.rs:924:    pub fn insert(&mut self, value: Value) -> Value {
+src/map.rs:954:    pub fn remove(self) -> Value {
+src/map.rs:971:    pub fn swap_remove(self) -> Value {
+src/map.rs:985:    pub fn shift_remove(self) -> Value {
+src/map.rs:1017:    pub fn remove_entry(self) -> (String, Value) {
+src/map.rs:1034:    pub fn swap_remove_entry(self) -> (String, Value) {
+src/map.rs:1048:    pub fn shift_remove_entry(self) -> (String, Value) {
+src/map.rs:1059:    fn into_iter(self) -> Self::IntoIter {
+src/map.rs:1085:    fn into_iter(self) -> Self::IntoIter {
+src/map.rs:1107:impl IntoIterator for Map<String, Value> {
+src/map.rs:1111:    fn into_iter(self) -> Self::IntoIter {
+src/io/core.rs:16:impl Display for Error {
+src/io/core.rs:17:    fn fmt(&self, _formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+src/io/core.rs:22:impl Error {
+src/io/core.rs:23:    pub(crate) fn new(_kind: ErrorKind, _error: &'static str) -> Error {
+src/io/core.rs:31:    fn write(&mut self, buf: &[u8]) -> Result<usize>;
+src/io/core.rs:33:    fn write_all(&mut self, buf: &[u8]) -> Result<()> {
+src/io/core.rs:42:    fn flush(&mut self) -> Result<()>;
+src/io/core.rs:47:    fn write(&mut self, buf: &[u8]) -> Result<usize> {
+src/io/core.rs:52:    fn write_all(&mut self, buf: &[u8]) -> Result<()> {
+src/io/core.rs:57:    fn flush(&mut self) -> Result<()> {
+src/io/core.rs:62:impl Write for Vec<u8> {
+src/io/core.rs:64:    fn write(&mut self, buf: &[u8]) -> Result<usize> {
+src/io/core.rs:70:    fn write_all(&mut self, buf: &[u8]) -> Result<()> {
+src/io/core.rs:76:    fn flush(&mut self) -> Result<()> {
+src/lexical/math.rs:67:pub(crate) fn as_limb<T: Integer>(t: T) -> Limb {
+src/lexical/math.rs:73:fn as_wide<T: Integer>(t: T) -> Wide {
+src/lexical/math.rs:83:fn split_u64(x: u64) -> [Limb; 2] {
+src/lexical/math.rs:90:fn split_u64(x: u64) -> [Limb; 1] {
+src/lexical/math.rs:101:pub fn nonzero<T: Integer>(x: &[T], rindex: usize) -> bool {
+src/lexical/math.rs:109:fn u64_to_hi64_1(r0: u64) -> (u64, bool) {
+src/lexical/math.rs:117:fn u64_to_hi64_2(r0: u64, r1: u64) -> (u64, bool) {
+src/lexical/math.rs:132:    fn hi64_1(&self) -> (u64, bool);
+src/lexical/math.rs:135:    fn hi64_2(&self) -> (u64, bool);
+src/lexical/math.rs:138:    fn hi64_3(&self) -> (u64, bool);
+src/lexical/math.rs:142:    fn hi64(&self) -> (u64, bool) {
+src/lexical/math.rs:152:impl Hi64<u32> for [u32] {
+src/lexical/math.rs:154:    fn hi64_1(&self) -> (u64, bool) {
+src/lexical/math.rs:161:    fn hi64_2(&self) -> (u64, bool) {
+src/lexical/math.rs:169:    fn hi64_3(&self) -> (u64, bool) {
+src/lexical/math.rs:179:impl Hi64<u64> for [u64] {
+src/lexical/math.rs:181:    fn hi64_1(&self) -> (u64, bool) {
+src/lexical/math.rs:188:    fn hi64_2(&self) -> (u64, bool) {
+src/lexical/math.rs:197:    fn hi64_3(&self) -> (u64, bool) {
+src/lexical/math.rs:215:    pub fn add(x: Limb, y: Limb) -> (Limb, bool) {
+src/lexical/math.rs:221:    pub fn iadd(x: &mut Limb, y: Limb) -> bool {
+src/lexical/math.rs:231:    pub fn sub(x: Limb, y: Limb) -> (Limb, bool) {
+src/lexical/math.rs:237:    pub fn isub(x: &mut Limb, y: Limb) -> bool {
+src/lexical/math.rs:249:    pub fn mul(x: Limb, y: Limb, carry: Limb) -> (Limb, Limb) {
+src/lexical/math.rs:260:    pub fn imul(x: &mut Limb, y: Limb, carry: Limb) -> Limb {
+src/lexical/math.rs:282:    pub fn iadd_impl(x: &mut Vec<Limb>, y: Limb, xstart: usize) {
+src/lexical/math.rs:306:    pub fn iadd(x: &mut Vec<Limb>, y: Limb) {
+src/lexical/math.rs:315:    pub fn isub_impl(x: &mut Vec<Limb>, y: Limb, xstart: usize) {
+src/lexical/math.rs:334:    pub fn imul(x: &mut Vec<Limb>, y: Limb) {
+src/lexical/math.rs:349:    pub fn mul(x: &[Limb], y: Limb) -> Vec<Limb> {
+src/lexical/math.rs:388:    pub fn imul_pow5(x: &mut Vec<Limb>, n: u32) {
+src/lexical/math.rs:446:    pub fn leading_zeros(x: &[Limb]) -> usize {
+src/lexical/math.rs:452:    pub fn bit_length(x: &[Limb]) -> usize {
+src/lexical/math.rs:466:    pub fn ishl_bits(x: &mut Vec<Limb>, n: usize) {
+src/lexical/math.rs:500:    pub fn ishl_limbs(x: &mut Vec<Limb>, n: usize) {
+src/lexical/math.rs:510:    pub fn ishl(x: &mut Vec<Limb>, n: usize) {
+src/lexical/math.rs:526:    pub fn normalize(x: &mut Vec<Limb>) {
+src/lexical/math.rs:547:    pub fn compare(x: &[Limb], y: &[Limb]) -> cmp::Ordering {
+src/lexical/math.rs:568:    pub fn less(x: &[Limb], y: &[Limb]) -> bool {
+src/lexical/math.rs:574:    pub fn greater_equal(x: &[Limb], y: &[Limb]) -> bool {
+src/lexical/math.rs:584:    pub fn iadd_impl(x: &mut Vec<Limb>, y: &[Limb], xstart: usize) {
+src/lexical/math.rs:613:    pub fn iadd(x: &mut Vec<Limb>, y: &[Limb]) {
+src/lexical/math.rs:619:    pub fn add(x: &[Limb], y: &[Limb]) -> Vec<Limb> {
+src/lexical/math.rs:629:    pub fn isub(x: &mut Vec<Limb>, y: &[Limb]) {
+src/lexical/math.rs:669:    fn long_mul(x: &[Limb], y: &[Limb]) -> Vec<Limb> {
+src/lexical/math.rs:690:    pub fn karatsuba_split(z: &[Limb], m: usize) -> (&[Limb], &[Limb]) {
+src/lexical/math.rs:697:    fn karatsuba_mul(x: &[Limb], y: &[Limb]) -> Vec<Limb> {
+src/lexical/math.rs:734:    fn karatsuba_uneven_mul(x: &[Limb], mut y: &[Limb]) -> Vec<Limb> {
+src/lexical/math.rs:757:    fn karatsuba_mul_fwd(x: &[Limb], y: &[Limb]) -> Vec<Limb> {
+src/lexical/math.rs:767:    pub fn imul(x: &mut Vec<Limb>, y: &[Limb]) {
+src/lexical/math.rs:792:    fn data(&self) -> &Vec<Limb>;
+src/lexical/math.rs:795:    fn data_mut(&mut self) -> &mut Vec<Limb>;
+src/lexical/math.rs:801:    fn compare(&self, y: &Self) -> cmp::Ordering {
+src/lexical/math.rs:809:    fn hi64(&self) -> (u64, bool) {
+src/lexical/math.rs:817:    fn bit_length(&self) -> usize {
+src/lexical/math.rs:825:    fn from_u64(x: u64) -> Self {
+src/lexical/math.rs:837:    fn normalize(&mut self) {
+src/lexical/math.rs:845:    fn iadd_small(&mut self, y: Limb) {
+src/lexical/math.rs:853:    fn imul_small(&mut self, y: Limb) {
+src/lexical/math.rs:859:    fn imul_pow2(&mut self, n: u32) {
+src/lexical/math.rs:865:    fn imul_pow5(&mut self, n: u32) {
+src/lexical/math.rs:871:    fn imul_pow10(&mut self, n: u32) {
+src/lexical/math.rs:880:    fn ishl(&mut self, n: usize) {

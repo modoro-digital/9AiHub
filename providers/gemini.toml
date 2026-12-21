@@ -1,0 +1,73 @@
+# verified: 2026-12-21 https://ai.google.dev/gemini-api/docs/models
+# verified: 2026-12-21 https://ai.google.dev/gemini-api/docs/latest-model (gemini-4-argon)
+# verified: 2026-12-21 https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-carbon-now-available/
+# verified: 2026-12-21 https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/
+# verified: 2026-12-21 https://thenewstack.io/google-gemini-helium-model/ (Helium replaces Hydrogen, same price)
+# verified: 2026-12-21 https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.8
+# Prices in USD per 1M tokens, paid tier. gemini-3.8-flash is at its introductory
+# rate until 2026-12-31 (standard rate from 2027-01-01: $1.50 / $7.50).
+id = "gemini"
+name = "Google Gemini"
+wire = "gemini"
+base_url = "https://generativelanguage.googleapis.com"
+auth = { kind = "header", header = "x-goog-api-key" }
+docs = "https://ai.google.dev/gemini-api/docs"
+key_url = "https://aistudio.google.com/apikey"
+tier = "paid"
+
+[[models]]
+id = "gemini-4-carbon"
+name = "Gemini 4 Carbon"
+context = 1048576
+max_output = 65536
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "gemini-4-argon"
+name = "Gemini 4 Argon"
+context = 1048576
+max_output = 65536
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+cache_read_per_mtok = 0.20
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "gemini-helium"
+name = "Gemini Helium"
+context = 1048576
+max_output = 65536
+input_per_mtok = 1.50
+output_per_mtok = 7.50
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "gemini-4-hydrogen"
+name = "Gemini 4 Hydrogen"
+context = 1048576
+max_output = 65536
+input_per_mtok = 1.50
+output_per_mtok = 7.50
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "gemini-3.8-flash"
+name = "Gemini 3.8 Flash"
+context = 1048576
+max_output = 65536
+input_per_mtok = 0.75
+output_per_mtok = 3.75
+cache_read_per_mtok = 0.075
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "gemini-3.5-flash-lite"
+name = "Gemini 3.5 Flash-Lite"
+context = 1048576
+max_output = 65536
+input_per_mtok = 0.30
+output_per_mtok = 2.50
+cache_read_per_mtok = 0.03
+caps = ["tools", "vision", "streaming", "prompt_cache"]

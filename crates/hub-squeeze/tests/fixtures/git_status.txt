@@ -1,0 +1,38 @@
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	deleted:    crates/cli/src/main.rs
+	modified:   crates/hub-ir/src/lib.rs
+	modified:   crates/hub-router/src/lib.rs
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   crates/hub-connect/src/clients_impl.rs
+	modified:   crates/hub-connect/src/clients_impl/tests.rs
+	modified:   crates/hub-connect/src/doc.rs
+	modified:   crates/hub-connect/src/fsutil.rs
+	modified:   crates/hub-connect/src/lib.rs
+	modified:   crates/hub-connect/src/ojson.rs
+	modified:   crates/hub-ir/src/lib.rs
+	modified:   crates/hub-registry/src/lib.rs
+	modified:   crates/hub-store/src/lib.rs
+	modified:   crates/hub-store/src/secrets.rs
+	modified:   crates/hub-store/src/store.rs
+	modified:   crates/hub-translate/src/anthropic.rs
+	modified:   crates/hub-translate/src/gemini.rs
+	modified:   crates/hub-translate/src/lib.rs
+	modified:   crates/hub-translate/src/openai.rs
+	modified:   crates/hub-translate/src/stream_decode.rs
+	modified:   crates/hub-translate/src/stream_encode.rs
+	modified:   crates/hub-translate/src/util.rs
+	modified:   crates/hub-translate/tests/common/mod.rs
+	modified:   crates/hub-translate/tests/requests.rs
+	modified:   crates/hub-translate/tests/streaming.rs
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	NOTES.md
+	crates/cli/src/
+	scratch/
+

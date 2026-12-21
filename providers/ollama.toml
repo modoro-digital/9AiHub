@@ -1,0 +1,36 @@
+# verified: 2026-12-21 https://ollama.com/library
+# Local Ollama server via its OpenAI-compatible endpoint ({base}/v1/chat/completions).
+# Open catalog: any locally pulled model tag can be routed (e.g. `ollama/llama3.1:8b`).
+# Context sizes are the models' native windows; Ollama's runtime num_ctx may be lower.
+id = "ollama"
+name = "Ollama (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:11434"
+auth = { kind = "none" }
+docs = "https://docs.ollama.com/api/openai-compatibility"
+tier = "local"
+open_catalog = true
+
+[[models]]
+id = "qwen3-coder"
+name = "Qwen3 Coder"
+context = 262144
+caps = ["tools", "streaming"]
+
+[[models]]
+id = "qwen3.5"
+name = "Qwen3.5"
+context = 262144
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gemma4"
+name = "Gemma 4"
+context = 131072
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "llama3.1"
+name = "Llama 3.1"
+context = 131072
+caps = ["tools", "streaming"]

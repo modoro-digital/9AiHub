@@ -1,0 +1,168 @@
+commit d6e10ae8e1654f72305b3b1c0d5d3bf14f040fe4
+Author: Linh Tran <linh.tran@example.com>
+Date:   Thu Dec 24 13:34:00 2026 +0700
+
+    chore(release): v0.1.0-alpha.1
+
+commit 68cc9ea4676c3fe10620f26b3e5140f7eb72b552
+Author: Linh Tran <linh.tran@example.com>
+Date:   Wed Dec 23 12:27:00 2026 +0700
+
+    feat(router): circuit breaker per provider
+
+commit 92d3857510df8e6f6ac5590875b0f2f4a0e475e0
+Author: Linh Tran <linh.tran@example.com>
+Date:   Tue Dec 22 11:20:00 2026 +0700
+
+    docs(readme): quick start for Claude Code
+    
+    Adds env var snippet and a troubleshooting section for
+    corporate proxies.
+
+commit efc95acfbb931f65708b756b439fa635acf8137d
+Author: Linh Tran <linh.tran@example.com>
+Date:   Mon Dec 21 10:13:00 2026 +0700
+
+    fix(translate): openai finish_reason length -> max_tokens
+
+commit 7ec477a87e3d5388b852631edc08b51432875d8f
+Author: Minh Nguyen <minh@example.com>
+Date:   Sun Dec 20 09:06:00 2026 +0700
+
+    feat(server): /v1/models lists hub profiles
+
+commit a5d72050cdfd77d36c9d9ff8ab4f396aa7fb8a0c
+Author: Linh Tran <linh.tran@example.com>
+Date:   Sat Dec 19 17:59:00 2026 +0700
+
+    ci: cache cargo registry
+
+commit b35df23ba1392b38dcfeee632338513997d998d9
+Author: Linh Tran <linh.tran@example.com>
+Date:   Fri Dec 18 16:52:00 2026 +0700
+
+    fix(connect): preserve comments when editing jsonc
+
+commit 7838eee4961b2b6175d531643dd04e5eeb1bca42
+Author: Linh Tran <linh.tran@example.com>
+Date:   Thu Dec 17 15:45:00 2026 +0700
+
+    feat(store): savings ledger table
+
+commit 969f6210c37e7d8bee1a59a84f3689d996af5771
+Author: Linh Tran <linh.tran@example.com>
+Date:   Wed Dec 16 14:38:00 2026 +0700
+
+    refactor(ir): rename Usage::merge to merge_max
+
+commit eba35926a00c142d8c94a9b5269c76d63b1e8784
+Author: Minh Nguyen <minh@example.com>
+Date:   Tue Dec 15 13:31:00 2026 +0700
+
+    test(router): property test for round-robin fairness
+
+commit 0e2e64d9a9eea4ea70f87c5e6df3351088d5351c
+Author: Linh Tran <linh.tran@example.com>
+Date:   Mon Dec 14 12:24:00 2026 +0700
+
+    fix(server): honor Retry-After on 429
+    
+    Parses both delta-seconds and HTTP-date forms.
+    Capped at 4 minutes.
+
+commit 8448ec2d4dda2b305dd0daddd09adf48f5781f72
+Author: Linh Tran <linh.tran@example.com>
+Date:   Sun Dec 13 11:17:00 2026 +0700
+
+    feat(translate): map reasoning effort to thinking budget
+
+commit 2a09df2779a69a07d165edc9efd0eb754ab126e9
+Author: Linh Tran <linh.tran@example.com>
+Date:   Sat Dec 12 10:10:00 2026 +0700
+
+    style: cargo fmt
+
+commit 752213520d76d06aec10fab20276eb6a7c1c8784
+Author: Linh Tran <linh.tran@example.com>
+Date:   Fri Dec 11 09:03:00 2026 +0700
+
+    fix(router): do not cool down accounts on 400 errors
+    
+    Request-at-fault errors (validation, context overflow) must not
+    penalize the credential. Only 401/403/429 trigger cooldown.
+
+commit fe3cc4fa8c5d94fb34886b9a62973424837117db
+Author: Minh Nguyen <minh@example.com>
+Date:   Thu Dec 10 17:56:00 2026 +0700
+
+    chore: bump workspace deps
+
+commit b8e83f3c69b0a34c0aa5966f0e7c3075fff34def
+Author: Linh Tran <linh.tran@example.com>
+Date:   Wed Dec 9 16:49:00 2026 +0700
+
+    feat(cli): add `9aihub doctor` command
+    
+    Checks port availability, keyring access and provider reachability.
+    Prints a table with remediation hints.
+    
+    Co-authored-by: Minh <minh@example.com>
+
+commit b2f075607e39f855828427e24ce1f0c140ba8ad6
+Author: Linh Tran <linh.tran@example.com>
+Date:   Tue Dec 8 15:42:00 2026 +0700
+
+    fix(registry): gemini context window was off by 1024
+
+commit 59a041ae898f3a60e2fb972d13ea29f5a80cff05
+Author: Linh Tran <linh.tran@example.com>
+Date:   Mon Dec 7 14:35:00 2026 +0700
+
+    perf(server): reuse reqwest client per provider
+
+commit ec367db6359c14db7c0405113ea362e242c33dbe
+Author: Linh Tran <linh.tran@example.com>
+Date:   Sun Dec 6 13:28:00 2026 +0700
+
+    docs: explain profile precedence
+    
+    Order: CLI flag > env > profile file > defaults.
+    
+    Also documents NINEAIHUB_PROFILE.
+
+commit ef48027b832013cb03b1649ca5f1e88c2e47e185
+Author: Minh Nguyen <minh@example.com>
+Date:   Sat Dec 5 12:21:00 2026 +0700
+
+    test(connect): golden files for opencode config
+
+commit 135d147c22120f119f7b1b3017df236034b07ef7
+Author: Linh Tran <linh.tran@example.com>
+Date:   Fri Dec 4 11:14:00 2026 +0700
+
+    refactor(store): split secrets into own module
+    
+    Moves keyring access behind a trait so tests can inject a fake.
+
+commit 86175400389f37b5d086c25f7451ae0f5d209076
+Author: Linh Tran <linh.tran@example.com>
+Date:   Thu Dec 3 10:07:00 2026 +0700
+
+    fix(translate): keep tool_use ids stable across streams
+
+commit d9f78e13f57b305ac61262c09870b688b4f2dd48
+Author: Linh Tran <linh.tran@example.com>
+Date:   Wed Dec 2 09:00:00 2026 +0700
+
+    feat(router): add tier fallback ordering
+    
+    Candidates are now sorted by tier first and by recent latency second.
+    This keeps cheap models first while still honoring the budget.
+    
+    Refs: #12
+
+commit 6acbaae77adbc5d37dce37ec9e5e345824c8e4c6
+Author: Linh Tran <linh.tran@example.com>
+Date:   Tue Dec 1 09:00:00 2026 +0700
+
+    chore: import workspace skeleton

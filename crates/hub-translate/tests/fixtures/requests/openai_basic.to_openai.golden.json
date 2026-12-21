@@ -1,0 +1,33 @@
+{
+  "max_tokens": 1024,
+  "messages": [
+    {
+      "content": "You are a helpful coding assistant.\n\nAnswer briefly.",
+      "role": "system"
+    },
+    {
+      "content": "What is Rust?",
+      "role": "user"
+    },
+    {
+      "content": "A systems programming language.",
+      "role": "assistant"
+    },
+    {
+      "content": "Why is it memory safe?",
+      "role": "user"
+    }
+  ],
+  "model": "gpt-4o",
+  "seed": 42,
+  "stop": [
+    "\n\nHuman:"
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "temperature": 0.5,
+  "top_p": 0.9,
+  "user": "user-123"
+}

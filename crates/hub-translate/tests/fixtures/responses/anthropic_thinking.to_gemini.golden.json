@@ -1,0 +1,28 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "The user wants a haiku.",
+            "thought": true
+          },
+          {
+            "text": "Rust compiles slow,\nbut the borrow checker smiles—\nno data races here."
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "modelVersion": "claude-sonnet-4-5-20250929",
+  "responseId": "msg_01XyZ",
+  "usageMetadata": {
+    "cachedContentTokenCount": 3000,
+    "candidatesTokenCount": 80,
+    "promptTokenCount": 3250,
+    "totalTokenCount": 3330
+  }
+}

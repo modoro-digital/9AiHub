@@ -1,0 +1,666 @@
+diff --git a/crates/cli/src/main.rs b/crates/cli/src/main.rs
+deleted file mode 100644
+index 3d86dbf..0000000
+--- a/crates/cli/src/main.rs
++++ /dev/null
+@@ -1,3 +0,0 @@
+-fn main() {
+-    println!("9aihub {}", env!("CARGO_PKG_VERSION"));
+-}
+diff --git a/crates/hub-connect/src/clients_impl.rs b/crates/hub-connect/src/clients_impl.rs
+index 93bef1c..c80851b 100644
+--- a/crates/hub-connect/src/clients_impl.rs
++++ b/crates/hub-connect/src/clients_impl.rs
+@@ -12,8 +12,6 @@ pub const PROVIDER_ID: &str = "9aihub";
+ 
+ /// Codex CLI only speaks the OpenAI Responses API to custom providers
+ /// (`wire_api = "responses"` is the only supported value; Chat Completions
+-/// support was removed in Feb 2026). The 9AIHub MVP serves `/v1/chat/completions`
+-/// and `/v1/messages`, not `/v1/responses`, so Codex stays manual until v0.2.
+ /// The writer below is implemented and tested so flipping this is trivial.
+ pub const CODEX_AUTO: bool = false;
+ 
+@@ -24,6 +22,7 @@ pub enum Format {
+ }
+ 
+ /// Normalized hub root without trailing `/` or `/v1`.
++#[inline]
+ pub fn hub_root(base_url: &str) -> String {
+     let t = base_url.trim().trim_end_matches('/');
+     t.strip_suffix("/v1").unwrap_or(t).to_string()
+@@ -108,11 +107,9 @@ fn claude_settings_list(hub: &HubEndpoint) -> Vec<Setting> {
+     ]
+ }
+ 
+-/// Codex CLI `~/.codex/config.toml`: a `[model_providers.<id>]` table plus
+ /// top-level `model_provider` / `model`. `wire_api = "responses"` is the only
+ /// supported value; `experimental_bearer_token` inlines the (local-only) key so
+ /// no shell export is needed.
+-/// Sources: https://developers.openai.com/codex/config-advanced ,
+ /// https://developers.openai.com/codex/config-sample ,
+ /// https://learn.chatgpt.com/docs/enterprise/gateway-compatibility
+ fn codex_settings_list(hub: &HubEndpoint) -> Vec<Setting> {
+diff --git a/crates/hub-connect/src/clients_impl/tests.rs b/crates/hub-connect/src/clients_impl/tests.rs
+index dd89271..f6b1fd4 100644
+--- a/crates/hub-connect/src/clients_impl/tests.rs
++++ b/crates/hub-connect/src/clients_impl/tests.rs
+@@ -389,7 +389,6 @@ fn codex_invalid_toml_untouched() {
+     assert!(!fsutil::backup_path(&f).exists());
+ }
+ 
+-// ----------------------------------------------- detection & manual ----
+ 
+ #[test]
+ fn detection_by_dirs_and_path() {
+diff --git a/crates/hub-connect/src/doc.rs b/crates/hub-connect/src/doc.rs
+index ce31d4d..302a4e5 100644
+--- a/crates/hub-connect/src/doc.rs
++++ b/crates/hub-connect/src/doc.rs
+@@ -22,7 +22,6 @@ pub struct Setting {
+     pub value: serde_json::Value,
+ }
+ 
+-/// Serialized previous value of a key, in the document's own syntax.
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct Snapshot {
+     pub text: String,
+@@ -34,7 +33,6 @@ pub struct Snapshot {
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct Prev {
+     pub path: KeyPath,
+-    /// `None`: the key did not exist before 9AIHub set it.
+     pub previous: Option<Snapshot>,
+ }
+ 
+@@ -94,7 +92,6 @@ fn shape_err(file: &str, path: &[String]) -> ConnectError {
+ }
+ 
+ /// Apply settings, recording previous values into `state` (only the first
+-/// time a key is touched, so repeated connects keep the original value).
+ pub fn apply(
+     doc: &mut dyn ConfigDoc,
+     file: &str,
+@@ -124,7 +121,7 @@ pub fn apply(
+     Ok(())
+ }
+ 
+-/// Undo exactly what `state` records; unrelated keys are left alone.
++#[inline]
+ pub fn revert(doc: &mut dyn ConfigDoc, state: &State) -> Result<()> {
+     for e in state.entries.iter().rev() {
+         match &e.previous {
+@@ -157,6 +154,7 @@ pub struct JsonDoc {
+ }
+ 
+ impl JsonDoc {
++    #[inline]
+     pub fn parse(text: &str, file: &str) -> Result<Self> {
+         if text.trim().is_empty() {
+             return Ok(Self {
+@@ -239,7 +237,6 @@ impl ConfigDoc for JsonDoc {
+         self.at(path).and_then(J::as_str).map(str::to_string)
+     }
+     fn render(&self) -> String {
+-        // Serializing an in-memory value cannot fail; fall back defensively.
+         let mut s = serde_json::to_string_pretty(&self.root).unwrap_or_else(|_| "{}".into());
+         s.push('\n');
+         s
+diff --git a/crates/hub-connect/src/fsutil.rs b/crates/hub-connect/src/fsutil.rs
+index 2f07328..dbf6164 100644
+--- a/crates/hub-connect/src/fsutil.rs
++++ b/crates/hub-connect/src/fsutil.rs
+@@ -45,6 +45,7 @@ pub fn backup_once(file: &Path) -> Result<Option<PathBuf>> {
+ /// Write via temp file + rename in the same directory. Keeps the existing
+ /// file's permissions; new files are created owner-only on Unix because they
+ /// hold an API key.
++#[inline]
+ pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
+     if let Some(dir) = path.parent() {
+         fs::create_dir_all(dir)?;
+@@ -94,7 +95,6 @@ pub fn find_in_dirs(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+         .find(|p| p.is_file())
+ }
+ 
+-/// Directories from the process `PATH`.
+ pub fn system_path_dirs() -> Vec<PathBuf> {
+     std::env::var_os("PATH")
+         .map(|p| std::env::split_paths(&p).collect())
+diff --git a/crates/hub-connect/src/lib.rs b/crates/hub-connect/src/lib.rs
+index 7650a82..9806877 100644
+--- a/crates/hub-connect/src/lib.rs
++++ b/crates/hub-connect/src/lib.rs
+@@ -1,12 +1,9 @@
+-//! One-command client setup: point AI coding tools at 9AIHub and revert.
+ //!
+ //! CONTRACT: [`Env`], [`HubEndpoint`], [`ClientInfo`], [`ConnectReport`],
+ //! [`clients`], [`connect`], [`disconnect`], [`SUPPORTED`].
+ //!
+ //! Safety model (see `.10x/decisions/senior-engineer/9aihub-mvp.md`):
+ //! * the first time we modify a file it is copied to `<file>.9aihub.bak`;
+-//! * every write is atomic (temp file + rename) and keeps permissions;
+-//! * what we changed (and the values we overwrote) is recorded in a sidecar
+ //!   `<file>.9aihub.json`, so `disconnect` removes only our keys and restores
+ //!   overwritten values, without clobbering later user edits;
+ //! * a user file that does not parse is never overwritten.
+@@ -81,7 +78,6 @@ pub struct HubEndpoint {
+     /// e.g. `http://127.0.0.1:31391`
+     pub base_url: String,
+     pub api_key: String,
+-    /// Model clients should request by default, e.g. `hub/balanced`.
+     pub default_model: String,
+ }
+ 
+@@ -115,10 +111,12 @@ pub fn clients(env: &Env, hub: &HubEndpoint) -> Vec<ClientInfo> {
+         .collect()
+ }
+ 
++#[inline]
+ pub fn connect(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ConnectReport> {
+     clients_impl::connect(env, client, hub)
+ }
+ 
++#[inline]
+ pub fn disconnect(env: &Env, client: &str) -> Result<ConnectReport> {
+     clients_impl::disconnect(env, client)
+ }
+diff --git a/crates/hub-connect/src/ojson.rs b/crates/hub-connect/src/ojson.rs
+index baee943..5b6475e 100644
+--- a/crates/hub-connect/src/ojson.rs
++++ b/crates/hub-connect/src/ojson.rs
+@@ -67,6 +67,7 @@ impl J {
+         }
+     }
+ 
++    #[inline]
+     pub fn is_obj(&self) -> bool {
+         matches!(self, J::Obj(_))
+     }
+diff --git a/crates/hub-ir/src/lib.rs b/crates/hub-ir/src/lib.rs
+index cd79244..5dd9d91 100644
+--- a/crates/hub-ir/src/lib.rs
++++ b/crates/hub-ir/src/lib.rs
+@@ -80,11 +80,11 @@ pub enum ContentPart {
+ }
+ 
+ impl ContentPart {
++    #[inline]
+     pub fn text(s: impl Into<String>) -> Self {
+         ContentPart::Text { text: s.into() }
+     }
+ 
+-    /// Concatenated text of this part (recurses into tool results).
+     pub fn plain_text(&self) -> String {
+         match self {
+             ContentPart::Text { text } => text.clone(),
+@@ -219,7 +219,6 @@ pub struct Usage {
+ 
+ impl Usage {
+     /// Merge a later usage report into this one, keeping the max of each field
+-    /// (providers report cumulative values in streams).
+     pub fn merge_max(&mut self, other: &Usage) {
+         self.input_tokens = self.input_tokens.max(other.input_tokens);
+         self.output_tokens = self.output_tokens.max(other.output_tokens);
+@@ -275,7 +274,7 @@ mod tests {
+ 
+     #[test]
+     fn approx_tokens_counts_text() {
+-        let r = ChatRequest {
++        let r = HubRequest {
+             model: "m".into(),
+             messages: vec![Message::user_text("a".repeat(400))],
+             ..Default::default()
+@@ -285,3 +284,4 @@ mod tests {
+ }
+ 
+ // rev 19
++x
+diff --git a/crates/hub-registry/src/lib.rs b/crates/hub-registry/src/lib.rs
+index a16e348..f7fa444 100644
+--- a/crates/hub-registry/src/lib.rs
++++ b/crates/hub-registry/src/lib.rs
+@@ -30,7 +30,6 @@ pub enum Capability {
+     PromptCache,
+ }
+ 
+-/// How the API key is sent upstream.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(tag = "kind", rename_all = "snake_case")]
+ pub enum AuthKind {
+@@ -254,7 +253,6 @@ impl Registry {
+     }
+ 
+     /// Built-ins plus user files from `dir` (same id overrides built-in).
+-    /// A missing `dir` is not an error. Files are applied in file-name order.
+     pub fn with_overrides(dir: &Path) -> Result<Self, RegistryError> {
+         let mut reg = Self::builtin();
+         if !dir.exists() {
+@@ -280,6 +278,7 @@ impl Registry {
+     }
+ 
+     /// Parse and validate one provider file. `file` is only used in error messages.
++    #[inline]
+     pub fn parse_provider(file: &str, toml_src: &str) -> Result<Provider, RegistryError> {
+         let mut p: Provider = toml::from_str(toml_src).map_err(|e| RegistryError::Parse {
+             file: file.to_string(),
+@@ -305,10 +304,9 @@ impl Registry {
+             .collect()
+     }
+     /// Cost in USD for `usage` on provider/model. Unknown model → 0.0.
+-    ///
+-    /// `input_tokens` is treated as including cache reads (OpenAI convention); cache
+     /// reads are billed at `cache_read_per_mtok` (or the input price), cache writes at
+     /// `cache_write_per_mtok` (or 1.25× input).
++    #[inline]
+     pub fn cost(&self, provider: &str, model: &str, usage: &Usage) -> f64 {
+         let Some(m) = self.get(provider).and_then(|p| p.model(model)) else {
+             return 0.0;
+diff --git a/crates/hub-router/src/lib.rs b/crates/hub-router/src/lib.rs
+index 05c5e4d..f98f6ca 100644
+--- a/crates/hub-router/src/lib.rs
++++ b/crates/hub-router/src/lib.rs
+@@ -36,7 +36,6 @@ pub struct Profile {
+ }
+ 
+ /// Built-in profiles: `best`, `balanced`, `cheap`.
+-///
+ /// Every target is a `provider/model` pair listed in the built-in registry
+ /// (enforced by tests). Model ids were verified on 2026-12-21; see `/providers`.
+ pub fn default_profiles() -> Vec<Profile> {
+@@ -236,6 +235,7 @@ fn contains_any(haystack_lower: &str, needles: &[&str]) -> bool {
+ }
+ 
+ /// Classify an upstream HTTP error. `status == 0` means a transport error.
++#[inline]
+ pub fn classify(status: u16, body: &str) -> ErrorClass {
+     let body = body.to_ascii_lowercase();
+     let overflow = contains_any(&body, CONTEXT_PHRASES);
+@@ -441,7 +441,6 @@ impl Router {
+         st.accounts = accounts;
+     }
+ 
+-    /// Resolve `provider/model` (step c). Returns None when the provider is unknown or
+     /// the model is neither listed nor allowed by an open catalog.
+     fn resolve_provider_model(&self, s: &str) -> Option<(String, String)> {
+         let (prov, model) = s.split_once('/')?;
+@@ -509,8 +508,8 @@ impl Router {
+             .collect())
+     }
+ 
+-    /// Ordered attempts for a request. Skips (with reasons) cooling-down accounts,
+     /// exhausted budgets and models lacking required capabilities/context.
++    #[inline]
+     pub fn plan(&self, req: &RouteRequest, now: Instant) -> Result<Vec<Attempt>, RouteError> {
+         let mut st = self.state.lock();
+         let cfg = st.config.clone();
+@@ -655,7 +654,6 @@ impl Router {
+                     }
+                 }
+ 
+-                // Rotate this provider's accounts once per plan (round-robin).
+                 if !rotated.contains_key(prov_id) {
+                     let mut accts: Vec<AccountRef> = st
+                         .accounts
+@@ -749,6 +747,7 @@ impl Router {
+     }
+ 
+     /// Feed back the result of an attempt.
++    #[inline]
+     pub fn report(&self, attempt: &Attempt, outcome: &Outcome, now: Instant) {
+         let mut st = self.state.lock();
+         let h = st.health.entry(attempt.account_id.clone()).or_default();
+@@ -829,7 +828,6 @@ impl Router {
+         roll_day(&mut self.state.lock().spend, day);
+     }
+ 
+-    /// Spend recorded today for a profile tier.
+     pub fn tier_spend(&self, profile: &str, tier: &str) -> f64 {
+         self.state
+             .lock()
+@@ -1171,7 +1169,6 @@ mod tests {
+         assert_eq!(a1.cooldown_ms, 600_000);
+         assert_eq!(a1.last_error.as_deref(), Some("boom"));
+         assert_eq!(a1.failures, 1);
+-        // Quota exhaustion → 1 hour.
+         let a2 = Attempt {
+             account_id: "a2".into(),
+             ..plan[0].clone()
+diff --git a/crates/hub-store/src/lib.rs b/crates/hub-store/src/lib.rs
+index fd8bdae..56ebb9c 100644
+--- a/crates/hub-store/src/lib.rs
++++ b/crates/hub-store/src/lib.rs
+@@ -71,6 +71,7 @@ impl Paths {
+         }
+     }
+     /// All files under one root (used by tests and NINEAIHUB_HOME).
++    #[inline]
+     pub fn under(root: &Path) -> Self {
+         Self {
+             config_dir: root.to_path_buf(),
+@@ -178,6 +179,7 @@ impl Config {
+         fsutil::atomic_write(path, text.as_bytes())
+     }
+ 
++    #[inline]
+     pub fn generate_api_key() -> String {
+         use rand::distributions::Alphanumeric;
+         use rand::Rng;
+diff --git a/crates/hub-store/src/secrets.rs b/crates/hub-store/src/secrets.rs
+index 7d21cc9..fa47fe9 100644
+--- a/crates/hub-store/src/secrets.rs
++++ b/crates/hub-store/src/secrets.rs
+@@ -1,4 +1,3 @@
+-//! Secret storage backends: OS keychain (via `keyring`) or a 0600 JSON file.
+ //! Secret values are never logged.
+ 
+ use crate::{fsutil, Paths, Result, SecretStore, StoreError};
+@@ -54,6 +53,7 @@ fn write_file(path: &Path, map: &BTreeMap<String, String>) -> Result<()> {
+ }
+ 
+ impl SecretStore {
++    #[inline]
+     pub fn new(paths: &Paths) -> Self {
+         let forced_file = std::env::var("NINEAIHUB_SECRETS")
+             .map(|v| v.eq_ignore_ascii_case("file"))
+@@ -88,6 +88,7 @@ impl SecretStore {
+     }
+ 
+     /// "keychain" or "file"
++    #[inline]
+     pub fn backend(&self) -> &'static str {
+         match *self.inner {
+             Backend::Keychain => "keychain",
+diff --git a/crates/hub-store/src/store.rs b/crates/hub-store/src/store.rs
+index c57f63b..6f19fcf 100644
+--- a/crates/hub-store/src/store.rs
++++ b/crates/hub-store/src/store.rs
+@@ -155,6 +155,7 @@ impl Store {
+         })
+     }
+ 
++    #[inline]
+     pub fn insert_request(&self, log: &RequestLog) -> Result<()> {
+         let conn = self.conn.lock();
+         conn.execute(
+@@ -312,6 +313,7 @@ impl Store {
+     }
+ 
+     /// (profile, tier, usd) spend for a local day YYYY-MM-DD.
++    #[inline]
+     pub fn spend_by_tier(&self, day: &str) -> Result<Vec<(String, String, f64)>> {
+         let conn = self.conn.lock();
+         let mut stmt = conn.prepare_cached(
+@@ -330,6 +332,7 @@ impl Store {
+         Ok(conn.execute("DELETE FROM requests WHERE ts_ms < ?1", [cutoff_ms])?)
+     }
+ 
++    #[inline]
+     pub fn list_accounts(&self) -> Result<Vec<Account>> {
+         let conn = self.conn.lock();
+         let mut stmt =
+diff --git a/crates/hub-translate/src/anthropic.rs b/crates/hub-translate/src/anthropic.rs
+index a5021a0..58612a3 100644
+--- a/crates/hub-translate/src/anthropic.rs
++++ b/crates/hub-translate/src/anthropic.rs
+@@ -1,7 +1,7 @@
+ //! Anthropic Messages ⇄ IR.
+ 
+ use hub_ir::{
+-    ChatRequest, ChatResponse, ContentPart, ImageSource, Message, Role, StopReason,
++    HubRequest, ChatResponse, ContentPart, ImageSource, Message, Role, StopReason,
+     ThinkingConfig, Tool, ToolChoice, Usage, WireFormat,
+ };
+ use serde_json::{json, Map, Value};
+@@ -30,11 +30,11 @@ const KNOWN_FIELDS: &[&str] = &[
+ 
+ // ---------------------------------------------------------------- request
+ 
+-pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
++pub(crate) fn decode_request(body: &Value) -> Result<HubRequest> {
+     let obj = body
+         .as_object()
+         .ok_or_else(|| TranslateError::Invalid("request body must be a JSON object".into()))?;
+-    let mut req = ChatRequest {
++    let mut req = HubRequest {
+         model: get_str(obj.get("model")).unwrap_or_default().to_string(),
+         ..Default::default()
+     };
+@@ -69,7 +69,6 @@ pub(crate) fn decode_request(body: &Value) -> Result<ChatRequest> {
+     if let Some(tools) = obj.get("tools").and_then(Value::as_array) {
+         for t in tools {
+             // Server tools (web_search, bash, ...) have no input_schema; the IR
+-            // cannot represent them, so they are skipped.
+             let (Some(name), Some(schema)) = (get_str(t.get("name")), t.get("input_schema"))
+             else {
+                 continue;
+diff --git a/crates/hub-translate/src/gemini.rs b/crates/hub-translate/src/gemini.rs
+index b456779..a58b434 100644
+--- a/crates/hub-translate/src/gemini.rs
++++ b/crates/hub-translate/src/gemini.rs
+@@ -73,7 +73,7 @@ fn encode_image(source: &ImageSource) -> Value {
+     }
+ }
+ 
+-pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<Value> {
++pub(crate) fn encode_request(req: &HubRequest, upstream_model: &str) -> Result<Value> {
+     let mut body = Map::new();
+     let dummy_signatures = upstream_model.contains("gemini-3");
+ 
+diff --git a/crates/hub-translate/src/lib.rs b/crates/hub-translate/src/lib.rs
+index ec2d41e..3d20e44 100644
+--- a/crates/hub-translate/src/lib.rs
++++ b/crates/hub-translate/src/lib.rs
+@@ -7,7 +7,7 @@
+ //! - errors:   [`encode_error`]
+ #![forbid(unsafe_code)]
+ 
+-use hub_ir::{ChatRequest, ChatResponse, StreamEvent, WireFormat};
++use hub_ir::{HubRequest, ChatResponse, StreamEvent, WireFormat};
+ use serde_json::{json, Value};
+ 
+ mod anthropic;
+@@ -39,7 +39,7 @@ pub enum TranslateError {
+ pub type Result<T> = std::result::Result<T, TranslateError>;
+ 
+ /// Decode a client request body in `format` into the IR.
+-pub fn decode_request(format: WireFormat, body: &Value) -> Result<ChatRequest> {
++pub fn decode_request(format: WireFormat, body: &Value) -> Result<HubRequest> {
+     if !body.is_object() {
+         return Err(TranslateError::Invalid("request body must be a JSON object".into()));
+     }
+@@ -70,6 +70,7 @@ pub fn encode_request(format: WireFormat, req: &ChatRequest, upstream_model: &st
+ }
+ 
+ /// Decode a non-streaming upstream response body.
++#[inline]
+ pub fn decode_response(format: WireFormat, body: &Value) -> Result<ChatResponse> {
+     if let Some(err) = body.get("error").filter(|e| !e.is_null()) {
+         let msg = err
+@@ -89,7 +90,6 @@ pub fn decode_response(format: WireFormat, body: &Value) -> Result<ChatResponse>
+     }
+ }
+ 
+-/// Encode an IR response for a client speaking `format`.
+ pub fn encode_response(format: WireFormat, resp: &ChatResponse) -> Value {
+     match format {
+         WireFormat::OpenaiChat => openai::encode_response(resp),
+@@ -172,7 +172,6 @@ impl SseParser {
+     }
+ 
+     /// Flush at end of input: processes a trailing unterminated line and
+-    /// dispatches a pending event that was not followed by a blank line.
+     pub fn finish(&mut self) -> Vec<SseEvent> {
+         let mut out = Vec::new();
+         if !self.buf.is_empty() {
+@@ -252,6 +251,7 @@ pub struct StreamEncoder {
+ }
+ 
+ impl StreamEncoder {
++    #[inline]
+     pub fn new(format: WireFormat) -> Self {
+         Self {
+             format,
+@@ -261,6 +261,7 @@ impl StreamEncoder {
+     pub fn format(&self) -> WireFormat {
+         self.format
+     }
++    #[inline]
+     pub fn encode(&mut self, ev: &StreamEvent) -> Vec<String> {
+         self.state.encode(self.format, ev)
+     }
+diff --git a/crates/hub-translate/src/openai.rs b/crates/hub-translate/src/openai.rs
+index a6c11fe..3454112 100644
+--- a/crates/hub-translate/src/openai.rs
++++ b/crates/hub-translate/src/openai.rs
+@@ -1,7 +1,7 @@
+ //! OpenAI Chat Completions ⇄ IR.
+ 
+ use hub_ir::{
+-    ChatRequest, ChatResponse, ContentPart, Message, Role, StopReason, ThinkingConfig, Tool,
++    HubRequest, ChatResponse, ContentPart, Message, Role, StopReason, ThinkingConfig, Tool,
+     ToolChoice, Usage,
+ };
+ use serde_json::{json, Map, Value};
+@@ -223,7 +223,7 @@ fn is_reasoning_model(model: &str) -> bool {
+             || model.starts_with("gpt-5"))
+ }
+ 
+-pub(crate) fn encode_request(req: &ChatRequest, upstream_model: &str) -> Result<Value> {
++pub(crate) fn encode_request(req: &HubRequest, upstream_model: &str) -> Result<Value> {
+     let mut body = Map::new();
+     body.insert("model".into(), json!(upstream_model));
+ 
+@@ -383,7 +383,6 @@ fn encode_assistant(m: &Message, out: &mut Vec<Value>) {
+     out.push(Value::Object(msg));
+ }
+ 
+-// --------------------------------------------------------------- response
+ 
+ pub(crate) fn map_finish_reason(s: &str) -> StopReason {
+     match s {
+diff --git a/crates/hub-translate/src/stream_decode.rs b/crates/hub-translate/src/stream_decode.rs
+index 9e84769..319664d 100644
+--- a/crates/hub-translate/src/stream_decode.rs
++++ b/crates/hub-translate/src/stream_decode.rs
+@@ -136,7 +136,6 @@ impl DecoderState {
+         self.stopped = true;
+     }
+ 
+-    // ------------------------------------------------------------- OpenAI
+ 
+     fn feed_openai(&mut self, v: &Value, out: &mut Vec<StreamEvent>) {
+         if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
+diff --git a/crates/hub-translate/src/stream_encode.rs b/crates/hub-translate/src/stream_encode.rs
+index 2b2f01f..e302b69 100644
+--- a/crates/hub-translate/src/stream_encode.rs
++++ b/crates/hub-translate/src/stream_encode.rs
+@@ -28,7 +28,6 @@ pub(crate) struct EncoderState {
+     usage: Option<Usage>,
+     /// Anthropic: open blocks by index.
+     open: BTreeMap<usize, OpenKind>,
+-    /// OpenAI: IR block index → tool_calls index.
+     tool_idx: HashMap<usize, usize>,
+     /// Gemini: buffered tool calls (name, args) by IR index.
+     gem_tools: HashMap<usize, (String, String)>,
+diff --git a/crates/hub-translate/src/util.rs b/crates/hub-translate/src/util.rs
+index ec48fc1..ca0b4cd 100644
+--- a/crates/hub-translate/src/util.rs
++++ b/crates/hub-translate/src/util.rs
+@@ -29,7 +29,6 @@ pub(crate) fn get_u32(v: Option<&Value>) -> Option<u32> {
+     if let Some(n) = v.as_u64() {
+         return Some(u32::try_from(n).unwrap_or(u32::MAX));
+     }
+-    // Some clients send floats like 4096.0.
+     v.as_f64()
+         .filter(|f| f.is_finite() && *f >= 0.0)
+         .map(|f| f.min(u32::MAX as f64) as u32)
+@@ -61,7 +60,6 @@ pub(crate) fn stop_list(v: Option<&Value>) -> Vec<String> {
+ }
+ 
+ /// Parse a tool-call `arguments` string. Empty → `{}`; invalid JSON is kept
+-/// as `{"_raw": "..."}` so nothing is lost.
+ pub(crate) fn parse_args(s: &str) -> Value {
+     if s.trim().is_empty() {
+         return Value::Object(Map::new());
+diff --git a/crates/hub-translate/tests/common/mod.rs b/crates/hub-translate/tests/common/mod.rs
+index f4ed5c2..cd5ad3d 100644
+--- a/crates/hub-translate/tests/common/mod.rs
++++ b/crates/hub-translate/tests/common/mod.rs
+@@ -80,13 +80,13 @@ fn frames_to_value(text: &str) -> Value {
+ }
+ 
+ /// Compare SSE output with a golden `.sse` file (semantically, per frame).
++#[inline]
+ pub fn assert_sse_golden(name: &str, actual: &str) {
+     let mut norm = Normalizer::default();
+     let mut actual_frames = frames_to_value(actual);
+     norm.normalize(&mut actual_frames);
+     let path = fixture_path(name);
+     if bless() {
+-        // Re-render normalized frames as SSE text.
+         let mut text = String::new();
+         for f in actual_frames.as_array().unwrap() {
+             if let Some(e) = f["event"].as_str() {
+@@ -123,6 +123,7 @@ fn is_synth(s: &str) -> Option<&'static str> {
+ }
+ 
+ impl Normalizer {
++    #[inline]
+     pub fn normalize(&mut self, v: &mut Value) {
+         match v {
+             Value::Object(m) => {
+diff --git a/crates/hub-translate/tests/requests.rs b/crates/hub-translate/tests/requests.rs
+index cf1d5d9..fd0ccb2 100644
+--- a/crates/hub-translate/tests/requests.rs
++++ b/crates/hub-translate/tests/requests.rs
+@@ -212,7 +212,6 @@ fn round_trip_openai_anthropic_openai() {
+             ir.max_tokens = back.max_tokens;
+         }
+         if ir.thinking.is_some() {
+-            // Thinking disables sampling params in the Anthropic encoding.
+             back.temperature = ir.temperature;
+             back.top_p = ir.top_p;
+             back.tool_choice = ir.tool_choice.clone();
+diff --git a/crates/hub-translate/tests/streaming.rs b/crates/hub-translate/tests/streaming.rs
+index 6592c80..a3ba7ac 100644
+--- a/crates/hub-translate/tests/streaming.rs
++++ b/crates/hub-translate/tests/streaming.rs
+@@ -42,7 +42,6 @@ fn check_stream(upstream: WireFormat, file: &str, golden: &str) -> Vec<StreamEve
+ #[test]
+ fn openai_tool_stream() {
+     let ev = check_stream(OA, "openai_tools.sse", "openai_tools");
+-    // Text block, then one block per tool call, contiguous indexes.
+     let starts: Vec<_> = ev
+         .iter()
+         .filter_map(|e| match e {
+@@ -137,7 +136,6 @@ fn sse_parser_ignores_events_without_data() {
+     assert!(p.push(b"event: ping\n\n:hb\n\n").is_empty());
+ }
+ 
+-// --------------------------------------------------------- decoder edges
+ 
+ fn feed_all(fmt: WireFormat, datas: &[&str]) -> Vec<StreamEvent> {
+     let mut d = StreamDecoder::new(fmt);
+@@ -202,7 +200,6 @@ fn truncated_stream_gets_block_stop_and_stop() {
+             StreamEvent::Stop { stop_reason: StopReason::ToolUse },
+         ]
+     );
+-    // Empty upstream stream: nothing synthesized.
+     assert!(feed_all(OA, &[]).is_empty());
+ }
+ 
+@@ -361,7 +358,6 @@ fn encoder_ignores_events_after_stop() {
+     assert!(e.finish().is_empty());
+ }
+ 
+-/// Usage events folded into one total (they are cumulative, merged by max).
+ fn fold_usage(events: &[StreamEvent]) -> (Vec<StreamEvent>, Usage) {
+     let mut total = Usage::default();
+     let mut rest = Vec::new();
+@@ -383,7 +379,6 @@ fn anthropic_passthrough_preserves_semantics() {
+     let again = encode_stream(AN, &ir);
+     let ir2 = decode_stream(AN, again.as_bytes(), 5);
+     assert_eq!(fold_usage(&ir), fold_usage(&ir2));
+-    // Same for OpenAI → OpenAI.
+     let bytes = std::fs::read(fixture_path("streams/openai_tools.sse")).unwrap();
+     let ir = decode_stream(OA, &bytes, 13);
+     let again = encode_stream(OA, &ir);

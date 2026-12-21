@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: core APIs only. The UI talks to the hub over its local HTTP admin API.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

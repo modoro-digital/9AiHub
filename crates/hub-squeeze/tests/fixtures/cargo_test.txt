@@ -1,0 +1,214 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.230
+   Compiling memchr v2.8.4
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.230
+   Compiling regex-syntax v0.8.12
+   Compiling aho-corasick v1.1.5
+   Compiling syn v3.0.10
+   Compiling serde_json v1.0.157
+   Compiling regex-automata v0.4.19
+   Compiling itoa v1.0.19
+   Compiling serde_derive v1.0.230
+   Compiling regex v1.13.2
+   Compiling calc v0.1.0 (/work/calc)
+warning: unused variable: `unused`
+  --> src/lib.rs:10:9
+   |
+10 |     let unused = 5;
+   |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `calc` (lib) generated 1 warning (run `cargo fix --lib -p calc` to apply 1 suggestion)
+warning: `calc` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.97s
+     Running unittests src/lib.rs (/work/calc/target/debug/deps/calc-dec806307a987d7c)
+
+running 108 tests
+test tests::add_case_003 ... ok
+test tests::add_case_000 ... ok
+test tests::add_case_001 ... ok
+test tests::add_case_002 ... ok
+test tests::add_case_004 ... ok
+test tests::add_case_005 ... ok
+test tests::add_case_006 ... ok
+test tests::add_case_007 ... ok
+test tests::add_case_008 ... ok
+test tests::add_case_009 ... ok
+test tests::add_case_010 ... ok
+test tests::add_case_011 ... ok
+test tests::add_case_012 ... ok
+test tests::add_case_013 ... ok
+test tests::add_case_014 ... ok
+test tests::add_case_015 ... ok
+test tests::add_case_016 ... ok
+test tests::add_case_017 ... ok
+test tests::add_case_018 ... ok
+test tests::add_case_019 ... ok
+test tests::add_case_020 ... ok
+test tests::add_case_021 ... ok
+test tests::add_case_022 ... ok
+test tests::add_case_023 ... ok
+test tests::add_case_024 ... ok
+test tests::add_case_025 ... ok
+test tests::add_case_026 ... ok
+test tests::add_case_027 ... ok
+test tests::add_case_028 ... ok
+test tests::add_case_029 ... ok
+test tests::add_case_030 ... ok
+test tests::add_case_031 ... ok
+test tests::add_case_032 ... ok
+test tests::add_case_033 ... ok
+test tests::add_case_034 ... ok
+test tests::add_case_035 ... ok
+test tests::add_case_036 ... ok
+test tests::add_case_037 ... ok
+test tests::add_case_038 ... ok
+test tests::add_case_039 ... ok
+test tests::add_case_040 ... ok
+test tests::add_case_041 ... ok
+test tests::add_case_042 ... ok
+test tests::add_case_043 ... ok
+test tests::add_case_044 ... ok
+test tests::add_case_045 ... ok
+test tests::add_case_046 ... ok
+test tests::add_case_047 ... ok
+test tests::add_case_048 ... ok
+test tests::add_case_049 ... ok
+test tests::add_case_050 ... ok
+test tests::add_case_051 ... ok
+test tests::add_case_052 ... ok
+test tests::add_case_053 ... ok
+test tests::add_case_054 ... ok
+test tests::add_case_055 ... ok
+test tests::add_case_056 ... ok
+test tests::add_case_057 ... ok
+test tests::add_case_058 ... ok
+test tests::add_case_059 ... ok
+test tests::add_case_060 ... ok
+test tests::add_case_061 ... ok
+test tests::add_case_062 ... ok
+test tests::add_case_063 ... ok
+test tests::add_case_064 ... ok
+test tests::add_case_065 ... ok
+test tests::add_case_066 ... ok
+test tests::add_case_067 ... ok
+test tests::add_case_068 ... ok
+test tests::add_case_069 ... ok
+test tests::add_case_070 ... ok
+test tests::add_case_071 ... ok
+test tests::add_case_072 ... ok
+test tests::add_case_073 ... ok
+test tests::add_case_074 ... ok
+test tests::add_case_075 ... ok
+test tests::add_case_076 ... ok
+test tests::add_case_077 ... ok
+test tests::add_case_078 ... ok
+test tests::add_case_079 ... ok
+test tests::parse_ok_01 ... ok
+test tests::parse_ok_02 ... ok
+test tests::parse_ok_00 ... ok
+test tests::money_roundtrip ... FAILED
+test tests::parse_ok_03 ... ok
+test tests::parse_ok_04 ... ok
+test tests::parse_ok_06 ... ok
+test tests::parse_ok_05 ... ok
+test tests::parse_ok_07 ... ok
+test tests::parse_ok_08 ... ok
+test tests::parse_ok_09 ... ok
+test tests::parse_ok_10 ... ok
+test tests::parse_ok_11 ... ok
+test tests::parse_ok_14 ... ok
+test tests::parse_ok_12 ... ok
+test tests::parse_ok_13 ... ok
+test tests::parse_ok_15 ... ok
+test tests::parse_ok_17 ... ok
+test tests::parse_ok_18 ... ok
+test tests::parse_ok_16 ... ok
+test tests::parse_ok_20 ... ok
+test tests::parse_ok_19 ... ok
+test tests::parse_ok_21 ... ok
+test tests::parse_ok_22 ... ok
+test tests::split_keeps_total ... FAILED
+test tests::parse_ok_23 ... ok
+test tests::parse_ok_24 ... ok
+test tests::parse_rejects_garbage ... FAILED
+
+failures:
+
+---- tests::money_roundtrip stdout ----
+
+thread 'tests::money_roundtrip' (17275) panicked at src/lib.rs:127:122:
+assertion `left == right` failed
+  left: Object {"cents": Number(1234), "currency": String("EUR")}
+ right: Object {"cents": Number(1234), "currency": String("USD")}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::split_keeps_total stdout ----
+
+thread 'tests::split_keeps_total' (17302) panicked at src/lib.rs:126:68:
+assertion `left == right` failed: split lost cents: [33, 33, 33]
+  left: 99
+ right: 100
+
+---- tests::parse_rejects_garbage stdout ----
+
+thread 'tests::parse_rejects_garbage' (17301) panicked at src/lib.rs:128:69:
+should parse
+
+
+failures:
+    tests::money_roundtrip
+    tests::parse_rejects_garbage
+    tests::split_keeps_total
+
+test result: FAILED. 105 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
+     Running tests/integration.rs (/work/calc/target/debug/deps/integration-89137d14278e540f)
+
+running 30 tests
+test it_00 ... ok
+test it_03 ... ok
+test it_04 ... ok
+test it_01 ... ok
+test it_06 ... ok
+test it_02 ... ok
+test it_07 ... ok
+test it_08 ... ok
+test it_09 ... ok
+test it_05 ... ok
+test it_11 ... ok
+test it_10 ... ok
+test it_13 ... ok
+test it_14 ... ok
+test it_15 ... ok
+test it_16 ... ok
+test it_17 ... ok
+test it_18 ... ok
+test it_19 ... ok
+test it_20 ... ok
+test it_21 ... ok
+test it_22 ... ok
+test it_23 ... ok
+test it_24 ... ok
+test it_25 ... ok
+test it_26 ... ok
+test it_27 ... ok
+test it_28 ... ok
+test it_12 ... ok
+test it_29 ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests calc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `--lib`

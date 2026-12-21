@@ -1,0 +1,107 @@
+# verified: 2026-12-21 https://openrouter.ai/anthropic
+# verified: 2026-12-21 https://openrouter.ai/openai
+# verified: 2026-12-21 https://openrouter.ai/google
+# verified: 2026-12-21 https://openrouter.ai/deepseek
+# OpenRouter is an open catalog: any `vendor/model` slug can be routed even if it is
+# not listed below. Listed models carry prices (USD per 1M tokens) for cost tracking.
+id = "openrouter"
+name = "OpenRouter"
+wire = "openai-chat"
+base_url = "https://openrouter.ai/api"
+auth = { kind = "bearer" }
+docs = "https://openrouter.ai/docs"
+key_url = "https://openrouter.ai/settings/keys"
+tier = "paid"
+open_catalog = true
+
+[headers]
+HTTP-Referer = "https://github.com/modoro-digital/9AiHub"
+X-Title = "9AIHub"
+
+[[models]]
+id = "anthropic/claude-fable-5.2"
+name = "Claude Fable 5.2 (OpenRouter)"
+context = 1000000
+input_per_mtok = 8.0
+output_per_mtok = 40.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "anthropic/claude-opus-5.5"
+name = "Claude Opus 5.5 (OpenRouter)"
+context = 1000000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "anthropic/claude-sonnet-5.5"
+name = "Claude Sonnet 5.5 (OpenRouter)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "anthropic/claude-haiku-5.5"
+name = "Claude Haiku 5.5 (OpenRouter)"
+context = 1000000
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai/gpt-6.3-astra"
+name = "GPT-6.3 Astra (OpenRouter)"
+context = 1050000
+input_per_mtok = 8.0
+output_per_mtok = 40.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai/gpt-6.2-sol"
+name = "GPT-6.2 Sol (OpenRouter)"
+context = 1050000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai/gpt-6-luna"
+name = "GPT-6 Luna (OpenRouter)"
+context = 1050000
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "google/gemini-4-carbon"
+name = "Gemini 4 Carbon (OpenRouter)"
+context = 1050000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "google/gemini-helium"
+name = "Gemini Helium (OpenRouter)"
+context = 1050000
+input_per_mtok = 1.50
+output_per_mtok = 7.50
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek/deepseek-v4.1-flash-1214"
+name = "DeepSeek V4.1 Flash 1214 (OpenRouter)"
+context = 1050000
+input_per_mtok = 0.034
+output_per_mtok = 0.60
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek/deepseek-v4-pro-0813"
+name = "DeepSeek V4 Pro 0813 (OpenRouter)"
+context = 1050000
+input_per_mtok = 0.55
+output_per_mtok = 2.0
+caps = ["tools", "streaming", "thinking"]

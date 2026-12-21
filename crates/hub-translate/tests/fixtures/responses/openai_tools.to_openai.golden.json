@@ -1,0 +1,43 @@
+{
+  "choices": [
+    {
+      "finish_reason": "tool_calls",
+      "index": 0,
+      "logprobs": null,
+      "message": {
+        "content": "I'll read both files.",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"path\":\"a.rs\"}",
+              "name": "read_file"
+            },
+            "id": "call_1",
+            "type": "function"
+          },
+          {
+            "function": {
+              "arguments": "{\"path\":\"b.rs\"}",
+              "name": "read_file"
+            },
+            "id": "call_2",
+            "type": "function"
+          }
+        ]
+      }
+    }
+  ],
+  "created": 0,
+  "id": "chatcmpl-AbC123",
+  "model": "gpt-4o-2024-08-06",
+  "object": "chat.completion",
+  "usage": {
+    "completion_tokens": 45,
+    "prompt_tokens": 1200,
+    "prompt_tokens_details": {
+      "cached_tokens": 1024
+    },
+    "total_tokens": 1245
+  }
+}

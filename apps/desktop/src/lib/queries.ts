@@ -1,0 +1,104 @@
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { api, subscribeEvents, type AccountHealth, type ProviderView, type Range, type RequestLog } from "./api";
+
+export const qk = {
+  status: ["status"] as const,
+  stats: (r: Range) => ["stats", r] as const,
+  requests: ["requests"] as const,
+  providers: ["providers"] as const,
+  profiles: ["profiles"] as const,
+  settings: ["settings"] as const,
+  clients: ["clients"] as const,
+  models: ["models"] as const,
+};
+
+export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 15_000 });
+export const useStats = (r: Range) =>
+  useQuery({ queryKey: qk.stats(r), queryFn: () => api.stats(r), refetchInterval: 30_000 });
+export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: api.providers });
+export const useProfiles = () => useQuery({ queryKey: qk.profiles, queryFn: api.profiles });
+export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settings });
+export const useClients = () => useQuery({ queryKey: qk.clients, queryFn: api.clients });
+export const useModels = () => useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000 });
+
+/** Request log. Polls only while the SSE stream is down. */
+export function useRequests(live: boolean) {
+  return useQuery({
+    queryKey: qk.requests,
+    queryFn: () => api.requests(200),
+    refetchInterval: live ? false : 3000,
+  });
+}
+
+export function useInvalidate() {
+  const qc = useQueryClient();
+  return (...keys: (readonly unknown[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}
+
+export function useAccountMutations() {
+  const inv = useInvalidate();
+  const after = () => inv(qk.providers, qk.models);
+  return {
+    add: useMutation({
+      mutationFn: (v: { provider: string; label: string; api_key?: string; base_url?: string }) =>
+        api.addAccount(v.provider, { label: v.label, api_key: v.api_key, base_url: v.base_url }),
+      onSuccess: after,
+    }),
+    patch: useMutation({
+      mutationFn: (v: { id: string; enabled?: boolean; label?: string }) =>
+        api.patchAccount(v.id, { enabled: v.enabled, label: v.label }),
+      onSuccess: after,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => api.deleteAccount(id), onSuccess: after }),
+    test: useMutation({ mutationFn: (id: string) => api.testAccount(id) }),
+  };
+}
+
+function applyHealth(qc: QueryClient, health: AccountHealth[]) {
+  qc.setQueryData<ProviderView[]>(qk.providers, (prev) =>
+    prev?.map((p) => ({
+      ...p,
+      accounts: p.accounts.map((a) => {
+        const h = health.find((x) => x.account_id === a.id);
+        return h ? { ...a, health: h } : a;
+      }),
+    })),
+  );
+}
+
+/**
+ * Global live subscription: prepends request events into the requests cache and
+ * patches account health into the providers cache. Returns whether SSE is up.
+ */
+export function useHubEvents(): { live: boolean; lastEventAt: number | null } {
+  const qc = useQueryClient();
+  const [live, setLive] = useState(false);
+  const [lastEventAt, setLast] = useState<number | null>(null);
+  useEffect(() => {
+    return subscribeEvents(
+      (e) => {
+        setLast(Date.now());
+        if (e.type === "request") {
+          qc.setQueryData<RequestLog[]>(qk.requests, (prev) =>
+            prev ? [e.data, ...prev.filter((r) => r.id !== e.data.id)].slice(0, 500) : prev,
+          );
+        } else {
+          applyHealth(qc, e.data);
+        }
+      },
+      setLive,
+    );
+  }, [qc]);
+  return { live, lastEventAt };
+}
+
+/** Re-renders every `ms` and returns Date.now(). */
+export function useNow(ms = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}

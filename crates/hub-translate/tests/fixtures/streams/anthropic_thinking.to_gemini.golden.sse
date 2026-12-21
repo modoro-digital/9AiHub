@@ -1,0 +1,12 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Người dùng muốn ","thought":true}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"chạy test.","thought":true}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"Xin chào 🌏! "}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"Running tests."}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{"command":"cargo test"},"name":"bash"}}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream"}
+
+data: {"candidates":[{"content":{"parts":[],"role":"model"},"finishReason":"STOP","index":0}],"modelVersion":"claude-sonnet-4-5-20250929","responseId":"msg_01Stream","usageMetadata":{"cachedContentTokenCount":2000,"candidatesTokenCount":89,"promptTokenCount":2125,"totalTokenCount":2214}}
+

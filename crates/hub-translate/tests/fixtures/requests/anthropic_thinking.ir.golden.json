@@ -1,0 +1,118 @@
+{
+  "extra": {
+    "_hub_source_format": "anthropic-messages",
+    "metadata": {
+      "user_id": "u-1"
+    },
+    "top_k": 5
+  },
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Run the tests.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "signature": "EqQBCkgIAhABGAIiQL",
+          "text": "I should run cargo test.",
+          "type": "thinking"
+        },
+        {
+          "text": "Running tests.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_01A",
+          "input": {
+            "command": "cargo test"
+          },
+          "name": "bash",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "error[E0425]: cannot find value",
+              "type": "text"
+            },
+            {
+              "source": {
+                "data": "/9j/4AAQ",
+                "media_type": "image/jpeg",
+                "type": "base64"
+              },
+              "type": "image"
+            }
+          ],
+          "is_error": true,
+          "tool_use_id": "toolu_01A",
+          "type": "tool_result"
+        },
+        {
+          "text": "Fix it please.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Also add a test.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-sonnet-4-5",
+  "stop": [
+    "</done>"
+  ],
+  "stream": true,
+  "system": [
+    {
+      "text": "You are Claude Code.",
+      "type": "text"
+    },
+    {
+      "text": "Be concise.",
+      "type": "text"
+    }
+  ],
+  "thinking": {
+    "budget_tokens": 10000
+  },
+  "tool_choice": {
+    "type": "auto"
+  },
+  "tools": [
+    {
+      "description": "Run a shell command",
+      "input_schema": {
+        "properties": {
+          "command": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "bash"
+    }
+  ]
+}

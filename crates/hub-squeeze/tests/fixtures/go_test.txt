@@ -1,0 +1,113 @@
+=== RUN   TestTake00
+--- PASS: TestTake00 (0.00s)
+=== RUN   TestTake01
+--- PASS: TestTake01 (0.00s)
+=== RUN   TestTake02
+--- PASS: TestTake02 (0.00s)
+=== RUN   TestTake03
+--- PASS: TestTake03 (0.00s)
+=== RUN   TestTake04
+--- PASS: TestTake04 (0.00s)
+=== RUN   TestTake05
+--- PASS: TestTake05 (0.00s)
+=== RUN   TestTake06
+--- PASS: TestTake06 (0.00s)
+=== RUN   TestTake07
+--- PASS: TestTake07 (0.00s)
+=== RUN   TestTake08
+--- PASS: TestTake08 (0.00s)
+=== RUN   TestTake09
+--- PASS: TestTake09 (0.00s)
+=== RUN   TestTake10
+--- PASS: TestTake10 (0.00s)
+=== RUN   TestTake11
+--- PASS: TestTake11 (0.00s)
+=== RUN   TestTake12
+--- PASS: TestTake12 (0.00s)
+=== RUN   TestTake13
+--- PASS: TestTake13 (0.00s)
+=== RUN   TestTake14
+--- PASS: TestTake14 (0.00s)
+=== RUN   TestTake15
+--- PASS: TestTake15 (0.00s)
+=== RUN   TestTake16
+--- PASS: TestTake16 (0.00s)
+=== RUN   TestTake17
+--- PASS: TestTake17 (0.00s)
+=== RUN   TestTake18
+--- PASS: TestTake18 (0.00s)
+=== RUN   TestTake19
+--- PASS: TestTake19 (0.00s)
+=== RUN   TestTake20
+--- PASS: TestTake20 (0.00s)
+=== RUN   TestTake21
+--- PASS: TestTake21 (0.00s)
+=== RUN   TestTake22
+--- PASS: TestTake22 (0.00s)
+=== RUN   TestTake23
+--- PASS: TestTake23 (0.00s)
+=== RUN   TestTake24
+--- PASS: TestTake24 (0.00s)
+=== RUN   TestTake25
+--- PASS: TestTake25 (0.00s)
+=== RUN   TestTake26
+--- PASS: TestTake26 (0.00s)
+=== RUN   TestTake27
+--- PASS: TestTake27 (0.00s)
+=== RUN   TestTake28
+--- PASS: TestTake28 (0.00s)
+=== RUN   TestTake29
+--- PASS: TestTake29 (0.00s)
+=== RUN   TestTake30
+--- PASS: TestTake30 (0.00s)
+=== RUN   TestTake31
+--- PASS: TestTake31 (0.00s)
+=== RUN   TestTake32
+--- PASS: TestTake32 (0.00s)
+=== RUN   TestTake33
+--- PASS: TestTake33 (0.00s)
+=== RUN   TestTake34
+--- PASS: TestTake34 (0.00s)
+=== RUN   TestTake35
+--- PASS: TestTake35 (0.00s)
+=== RUN   TestTake36
+--- PASS: TestTake36 (0.00s)
+=== RUN   TestTake37
+--- PASS: TestTake37 (0.00s)
+=== RUN   TestTake38
+--- PASS: TestTake38 (0.00s)
+=== RUN   TestTake39
+--- PASS: TestTake39 (0.00s)
+=== RUN   TestTake40
+--- PASS: TestTake40 (0.00s)
+=== RUN   TestTake41
+--- PASS: TestTake41 (0.00s)
+=== RUN   TestTake42
+--- PASS: TestTake42 (0.00s)
+=== RUN   TestTake43
+--- PASS: TestTake43 (0.00s)
+=== RUN   TestTake44
+--- PASS: TestTake44 (0.00s)
+=== RUN   TestTake45
+--- PASS: TestTake45 (0.00s)
+=== RUN   TestTake46
+--- PASS: TestTake46 (0.00s)
+=== RUN   TestTake47
+--- PASS: TestTake47 (0.00s)
+=== RUN   TestTake48
+--- PASS: TestTake48 (0.00s)
+=== RUN   TestTake49
+--- PASS: TestTake49 (0.00s)
+=== RUN   TestRefillCaps
+=== RUN   TestRefillCaps/refill
+=== RUN   TestRefillCaps/refill#01
+    limiter_test.go:361: tokens 140 exceed cap 100 after refill(50)
+=== RUN   TestRefillCaps/refill#02
+    limiter_test.go:361: tokens 290 exceed cap 100 after refill(200)
+--- FAIL: TestRefillCaps (0.00s)
+    --- PASS: TestRefillCaps/refill (0.00s)
+    --- FAIL: TestRefillCaps/refill#01 (0.00s)
+    --- FAIL: TestRefillCaps/refill#02 (0.00s)
+FAIL
+FAIL	example.com/ratelimit	0.004s
+FAIL

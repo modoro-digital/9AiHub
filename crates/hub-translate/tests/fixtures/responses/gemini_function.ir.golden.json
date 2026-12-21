@@ -1,0 +1,30 @@
+{
+  "content": [
+    {
+      "text": "Planning the lookup.",
+      "type": "thinking"
+    },
+    {
+      "text": "Checking the weather.",
+      "type": "text"
+    },
+    {
+      "id": "call_SYNTH0",
+      "input": {
+        "city": "Hanoi",
+        "unit": "c"
+      },
+      "name": "get_weather",
+      "type": "tool_use"
+    }
+  ],
+  "id": "resp-abc",
+  "model": "gemini-2.5-flash",
+  "stop_reason": "tool_use",
+  "usage": {
+    "cache_read_tokens": 100,
+    "cache_write_tokens": 0,
+    "input_tokens": 200,
+    "output_tokens": 32
+  }
+}

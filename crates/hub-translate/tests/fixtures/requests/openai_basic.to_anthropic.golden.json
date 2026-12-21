@@ -1,0 +1,49 @@
+{
+  "max_tokens": 1024,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "What is Rust?",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "A systems programming language.",
+          "type": "text"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "text": "Why is it memory safe?",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-sonnet-4-5",
+  "stop_sequences": [
+    "\n\nHuman:"
+  ],
+  "stream": true,
+  "system": [
+    {
+      "text": "You are a helpful coding assistant.",
+      "type": "text"
+    },
+    {
+      "text": "Answer briefly.",
+      "type": "text"
+    }
+  ],
+  "temperature": 0.5,
+  "top_p": 0.9
+}

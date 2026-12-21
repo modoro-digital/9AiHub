@@ -1,0 +1,12 @@
+{
+  "model": "openai/gpt-4o",
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "text", "text": "Compare these two images."},
+      {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "detail": "high"}},
+      {"type": "image_url", "image_url": {"url": "https://example.com/cat.webp?size=large"}}
+    ]}
+  ],
+  "tool_choice": {"type": "function", "function": {"name": "describe"}},
+  "tools": [{"type": "function", "function": {"name": "describe", "description": "Describe", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}}]
+}

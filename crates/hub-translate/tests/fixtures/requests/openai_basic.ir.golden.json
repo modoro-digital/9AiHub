@@ -1,0 +1,54 @@
+{
+  "extra": {
+    "_hub_source_format": "openai-chat",
+    "seed": 42,
+    "user": "user-123"
+  },
+  "max_tokens": 1024,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "What is Rust?",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "A systems programming language.",
+          "type": "text"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "text": "Why is it memory safe?",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "hub/balanced",
+  "stop": [
+    "\n\nHuman:"
+  ],
+  "stream": true,
+  "system": [
+    {
+      "text": "You are a helpful coding assistant.",
+      "type": "text"
+    },
+    {
+      "text": "Answer briefly.",
+      "type": "text"
+    }
+  ],
+  "temperature": 0.5,
+  "top_p": 0.8999999761581421
+}

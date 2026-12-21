@@ -1,0 +1,151 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "Read main.rs and list the src dir."
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "functionCall": {
+            "args": {
+              "path": "src/main.rs"
+            },
+            "name": "read_file"
+          }
+        },
+        {
+          "functionCall": {
+            "args": {
+              "_raw": "{\"path\": \"src\", oops"
+            },
+            "name": "list_dir"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "read_file",
+            "response": {
+              "content": "fn main() {}"
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "name": "list_dir",
+            "response": {
+              "content": "main.rs\nlib.rs"
+            }
+          }
+        },
+        {
+          "text": "Thanks. Now summarize."
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "text": "Let me check one more file."
+        },
+        {
+          "functionCall": {
+            "args": {},
+            "name": "read_file"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "read_file",
+            "response": {
+              "content": "pub mod x;"
+            }
+          }
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096,
+    "stopSequences": [
+      "END",
+      "STOP"
+    ],
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 8192
+    }
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You can call tools."
+      }
+    ]
+  },
+  "toolConfig": {
+    "functionCallingConfig": {
+      "mode": "ANY"
+    }
+  },
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "description": "Read a file",
+          "name": "read_file",
+          "parameters": {
+            "properties": {
+              "additionalProperties": {
+                "properties": {
+                  "x": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "path": {
+                "description": "File path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_dir",
+          "parameters": {
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_time"
+        }
+      ]
+    }
+  ]
+}

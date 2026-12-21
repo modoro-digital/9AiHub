@@ -1,0 +1,19 @@
+{
+  "id": "msg_01XyZ",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-4-5-20250929",
+  "content": [
+    {"type": "thinking", "thinking": "The user wants a haiku.", "signature": "ErUBCkYIBBgCIkB"},
+    {"type": "redacted_thinking", "data": "abc"},
+    {"type": "text", "text": "Rust compiles slow,\nbut the borrow checker smiles—\nno data races here."}
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 50,
+    "cache_creation_input_tokens": 200,
+    "cache_read_input_tokens": 3000,
+    "output_tokens": 80
+  }
+}

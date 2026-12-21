@@ -1,0 +1,37 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "Planning the lookup.",
+            "thought": true
+          },
+          {
+            "text": "Checking the weather."
+          },
+          {
+            "functionCall": {
+              "args": {
+                "city": "Hanoi",
+                "unit": "c"
+              },
+              "name": "get_weather"
+            }
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "resp-abc",
+  "usageMetadata": {
+    "cachedContentTokenCount": 100,
+    "candidatesTokenCount": 32,
+    "promptTokenCount": 300,
+    "totalTokenCount": 332
+  }
+}

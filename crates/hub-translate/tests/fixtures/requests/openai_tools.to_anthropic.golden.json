@@ -1,0 +1,159 @@
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "Read main.rs and list the src dir.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "id": "call_read1",
+          "input": {
+            "path": "src/main.rs"
+          },
+          "name": "read_file",
+          "type": "tool_use"
+        },
+        {
+          "id": "call_ls2",
+          "input": {
+            "_raw": "{\"path\": \"src\", oops"
+          },
+          "name": "list_dir",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "fn main() {}",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "call_read1",
+          "type": "tool_result"
+        },
+        {
+          "content": [
+            {
+              "text": "main.rs\nlib.rs",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "call_ls2",
+          "type": "tool_result"
+        },
+        {
+          "text": "Thanks. Now summarize.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Let me check one more file.",
+          "type": "text"
+        },
+        {
+          "id": "call_read3",
+          "input": {},
+          "name": "read_file",
+          "type": "tool_use"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "content": [
+            {
+              "text": "pub mod x;",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "call_read3",
+          "type": "tool_result"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "claude-sonnet-4-5",
+  "stop_sequences": [
+    "END",
+    "STOP"
+  ],
+  "system": [
+    {
+      "text": "You can call tools.",
+      "type": "text"
+    }
+  ],
+  "thinking": {
+    "budget_tokens": 3840,
+    "type": "enabled"
+  },
+  "tool_choice": {
+    "type": "auto"
+  },
+  "tools": [
+    {
+      "description": "Read a file",
+      "input_schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "path": {
+            "description": "File path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "read_file"
+    },
+    {
+      "input_schema": {
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_dir"
+    },
+    {
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_time"
+    }
+  ]
+}

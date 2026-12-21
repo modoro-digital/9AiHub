@@ -1,0 +1,22 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning_content":"Người dùng muốn "},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning_content":"chạy test."},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Xin chào 🌏! "},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Running tests."},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"","name":"bash"},"id":"toolu_01T","index":0,"type":"function"}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"command\": \"car"},"index":0}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"go test\"}"},"index":0}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0,"logprobs":null}],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":0,"id":"msg_01Stream","model":"claude-sonnet-4-5-20250929","object":"chat.completion.chunk","usage":{"completion_tokens":89,"prompt_tokens":2125,"prompt_tokens_details":{"cached_tokens":2000},"total_tokens":2214}}
+
+data: [DONE]
+

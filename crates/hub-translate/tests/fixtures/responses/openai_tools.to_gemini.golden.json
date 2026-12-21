@@ -1,0 +1,40 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "I'll read both files."
+          },
+          {
+            "functionCall": {
+              "args": {
+                "path": "a.rs"
+              },
+              "name": "read_file"
+            }
+          },
+          {
+            "functionCall": {
+              "args": {
+                "path": "b.rs"
+              },
+              "name": "read_file"
+            }
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "modelVersion": "gpt-4o-2024-08-06",
+  "responseId": "chatcmpl-AbC123",
+  "usageMetadata": {
+    "cachedContentTokenCount": 1024,
+    "candidatesTokenCount": 45,
+    "promptTokenCount": 1200,
+    "totalTokenCount": 1245
+  }
+}

@@ -1,0 +1,12 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Thinking about weather","thought":true}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"Để tôi "}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"kiểm tra thời tiết."}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{"city":"Hà Nội"},"name":"get_weather"}}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{},"name":"get_time"}}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1"}
+
+data: {"candidates":[{"content":{"parts":[],"role":"model"},"finishReason":"STOP","index":0}],"modelVersion":"gemini-2.5-flash","responseId":"gRsp1","usageMetadata":{"cachedContentTokenCount":20,"candidatesTokenCount":55,"promptTokenCount":120,"totalTokenCount":175}}
+

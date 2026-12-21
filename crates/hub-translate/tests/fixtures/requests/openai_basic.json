@@ -1,0 +1,18 @@
+{
+  "model": "hub/balanced",
+  "messages": [
+    {"role": "system", "content": "You are a helpful coding assistant."},
+    {"role": "developer", "content": [{"type": "text", "text": "Answer briefly."}]},
+    {"role": "user", "content": "What is Rust?"},
+    {"role": "assistant", "content": "A systems programming language."},
+    {"role": "user", "content": [{"type": "text", "text": "Why is it memory safe?"}]}
+  ],
+  "max_tokens": 1024,
+  "temperature": 0.5,
+  "top_p": 0.9,
+  "stop": "\n\nHuman:",
+  "stream": true,
+  "seed": 42,
+  "user": "user-123",
+  "stream_options": {"include_usage": false}
+}

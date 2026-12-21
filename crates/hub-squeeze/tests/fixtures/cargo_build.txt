@@ -1,0 +1,26 @@
+[1m[92m   Compiling[0m proc-macro2 v1.0.107
+[1m[92m   Compiling[0m quote v1.0.47
+[1m[92m   Compiling[0m unicode-ident v1.0.27
+[1m[92m   Compiling[0m memchr v2.8.4
+[1m[92m   Compiling[0m serde_core v1.0.230
+[1m[92m   Compiling[0m zmij v1.0.23
+[1m[92m   Compiling[0m regex-syntax v0.8.12
+[1m[92m   Compiling[0m aho-corasick v1.1.5
+[1m[92m   Compiling[0m syn v3.0.10
+[1m[92m   Compiling[0m serde_json v1.0.157
+[1m[92m   Compiling[0m serde v1.0.230
+[1m[92m   Compiling[0m regex-automata v0.4.19
+[1m[92m   Compiling[0m itoa v1.0.19
+[1m[92m   Compiling[0m serde_derive v1.0.230
+[1m[92m   Compiling[0m regex v1.13.2
+[1m[92m   Compiling[0m calc v0.1.0 (/work/calc)
+[1m[33mwarning[0m[1m: unused variable: `unused`[0m
+  [1m[94m--> [0msrc/lib.rs:10:9
+   [1m[94m|[0m
+[1m[94m10[0m [1m[94m|[0m     let unused = 5;
+   [1m[94m|[0m         [1m[33m^^^^^^[0m [1m[33mhelp: if this is intentional, prefix it with an underscore: `_unused`[0m
+   [1m[94m|[0m
+   [1m[94m= [0m[1mnote[0m: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+[1m[33mwarning[0m: `calc` (lib) generated 1 warning (run `cargo fix --lib -p calc` to apply 1 suggestion)
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 6.12s

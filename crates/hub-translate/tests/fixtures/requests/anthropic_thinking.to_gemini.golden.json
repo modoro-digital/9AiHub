@@ -1,0 +1,96 @@
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "Run the tests."
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "parts": [
+        {
+          "text": "Running tests."
+        },
+        {
+          "functionCall": {
+            "args": {
+              "command": "cargo test"
+            },
+            "name": "bash"
+          }
+        }
+      ],
+      "role": "model"
+    },
+    {
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "bash",
+            "response": {
+              "error": "error[E0425]: cannot find value"
+            }
+          }
+        },
+        {
+          "inlineData": {
+            "data": "/9j/4AAQ",
+            "mimeType": "image/jpeg"
+          }
+        },
+        {
+          "text": "Fix it please."
+        },
+        {
+          "text": "Also add a test."
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 16000,
+    "stopSequences": [
+      "</done>"
+    ],
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 10000
+    }
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You are Claude Code.\n\nBe concise."
+      }
+    ]
+  },
+  "toolConfig": {
+    "functionCallingConfig": {
+      "mode": "AUTO"
+    }
+  },
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "description": "Run a shell command",
+          "name": "bash",
+          "parameters": {
+            "properties": {
+              "command": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "type": "object"
+          }
+        }
+      ]
+    }
+  ]
+}

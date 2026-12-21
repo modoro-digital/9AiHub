@@ -1,0 +1,577 @@
+// In-memory fake hub for `VITE_MOCK=1`. Stateful: mutations persist for the session.
+// Append `?empty=1` to the URL to see the first-run onboarding state.
+import { ApiError, type HubEvent } from "./api";
+import type {
+  Account,
+  AccountHealth,
+  ClientInfo,
+  DailyPoint,
+  ModelEntry,
+  ModelInfo,
+  ProfilesDoc,
+  ProviderView,
+  RequestLog,
+  Settings,
+  Stats,
+  Status,
+} from "./types";
+
+const EMPTY = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("empty");
+const now = () => Date.now();
+const DAY = 86_400_000;
+
+// Deterministic PRNG so screenshots are stable.
+let seed = 42;
+function rnd(): number {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+}
+const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
+const uid = () => Math.floor(rnd() * 1e12).toString(36) + Math.floor(rnd() * 1e6).toString(36);
+
+const m = (
+  id: string,
+  context: number,
+  inp: number,
+  out: number,
+  caps: ModelInfo["caps"] = ["tools", "vision", "streaming"],
+  name?: string,
+): ModelInfo => ({ id, name, context, input_per_mtok: inp, output_per_mtok: out, caps });
+
+type ProviderDef = Omit<ProviderView, "accounts">;
+
+const PROVIDERS: ProviderDef[] = [
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    wire: "anthropic_messages",
+    base_url: "https://api.anthropic.com",
+    tier: "paid",
+    key_url: "https://console.anthropic.com/settings/keys",
+    docs: "https://docs.anthropic.com",
+    auth_kind: "header",
+    open_catalog: false,
+    models: [
+      m("claude-opus-4-5", 200_000, 5, 25, ["tools", "vision", "streaming", "thinking", "prompt_cache"], "Claude Opus 4.5"),
+      m("claude-sonnet-4-5", 200_000, 3, 15, ["tools", "vision", "streaming", "thinking", "prompt_cache"], "Claude Sonnet 4.5"),
+      m("claude-haiku-4-5", 200_000, 1, 5, ["tools", "vision", "streaming", "prompt_cache"], "Claude Haiku 4.5"),
+    ],
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    wire: "openai_chat",
+    base_url: "https://api.openai.com/v1",
+    tier: "paid",
+    key_url: "https://platform.openai.com/api-keys",
+    docs: "https://platform.openai.com/docs",
+    auth_kind: "bearer",
+    open_catalog: false,
+    models: [
+      m("gpt-5", 400_000, 1.25, 10, ["tools", "vision", "streaming", "thinking"], "GPT-5"),
+      m("gpt-5-mini", 400_000, 0.25, 2, ["tools", "vision", "streaming"], "GPT-5 mini"),
+      m("gpt-5-codex", 400_000, 1.25, 10, ["tools", "streaming", "thinking"], "GPT-5 Codex"),
+    ],
+  },
+  {
+    id: "gemini",
+    name: "Google Gemini",
+    wire: "gemini",
+    base_url: "https://generativelanguage.googleapis.com",
+    tier: "paid",
+    key_url: "https://aistudio.google.com/app/apikey",
+    docs: "https://ai.google.dev/gemini-api/docs",
+    auth_kind: "header",
+    open_catalog: false,
+    models: [
+      m("gemini-2.5-pro", 1_048_576, 1.25, 10, ["tools", "vision", "streaming", "thinking"], "Gemini 2.5 Pro"),
+      m("gemini-2.5-flash", 1_048_576, 0.3, 2.5, ["tools", "vision", "streaming"], "Gemini 2.5 Flash"),
+    ],
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    wire: "openai_chat",
+    base_url: "https://openrouter.ai/api/v1",
+    tier: "cheap",
+    key_url: "https://openrouter.ai/settings/keys",
+    docs: "https://openrouter.ai/docs",
+    auth_kind: "bearer",
+    open_catalog: true,
+    models: [
+      m("deepseek/deepseek-chat-v3.1", 163_840, 0.27, 1.1, ["tools", "streaming"]),
+      m("qwen/qwen3-coder", 262_144, 0.22, 0.95, ["tools", "streaming"]),
+      m("z-ai/glm-4.6", 202_752, 0.4, 1.75, ["tools", "streaming"]),
+      m("moonshotai/kimi-k2", 131_072, 0.38, 1.52, ["tools", "streaming"]),
+    ],
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    wire: "openai_chat",
+    base_url: "http://127.0.0.1:11434/v1",
+    tier: "local",
+    key_url: null,
+    docs: "https://ollama.com",
+    auth_kind: "none",
+    open_catalog: true,
+    models: [
+      m("qwen2.5-coder:14b", 32_768, 0, 0, ["tools", "streaming"]),
+      m("llama3.1:8b", 131_072, 0, 0, ["tools", "streaming"]),
+    ],
+  },
+];
+
+const t0 = now() - 40 * DAY;
+let accounts: Account[] = EMPTY
+  ? []
+  : [
+      { id: "acc_ant_work", provider: "anthropic", label: "Work", enabled: true, created_at_ms: t0 },
+      { id: "acc_ant_personal", provider: "anthropic", label: "Personal", enabled: true, created_at_ms: t0 + DAY },
+      { id: "acc_oai_main", provider: "openai", label: "Main", enabled: true, created_at_ms: t0 + 2 * DAY },
+      { id: "acc_or_main", provider: "openrouter", label: "Default", enabled: true, created_at_ms: t0 + 3 * DAY },
+      { id: "acc_or_team", provider: "openrouter", label: "Team credits", enabled: false, created_at_ms: t0 + 4 * DAY },
+      {
+        id: "acc_ollama",
+        provider: "ollama",
+        label: "Local GPU",
+        enabled: true,
+        base_url: "http://127.0.0.1:11434/v1",
+        created_at_ms: t0 + 5 * DAY,
+      },
+    ];
+
+const cooldownUntil: Record<string, number> = { acc_ant_personal: now() + 47_000 };
+const lastErrors: Record<string, string> = {
+  acc_ant_personal: "429 rate_limit_error: Number of request tokens has exceeded your per-minute rate limit",
+};
+
+function health(a: Account): AccountHealth {
+  const cd = Math.max(0, (cooldownUntil[a.id] ?? 0) - now());
+  const state = !a.enabled ? "disabled" : cd > 0 ? "cooldown" : "ok";
+  const h = [...a.id].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) >>> 0;
+  return {
+    account_id: a.id,
+    provider: a.provider,
+    state,
+    cooldown_ms: state === "cooldown" ? cd : 0,
+    last_error: cd > 0 ? lastErrors[a.id] : undefined,
+    latency_ms_ewma: a.enabled ? 380 + (h % 900) : null,
+    successes: 120 + (h % 700),
+    failures: (h % 9) + (cd > 0 ? 6 : 0),
+  };
+}
+
+let profiles: ProfilesDoc = {
+  default_profile: "balanced",
+  profiles: [
+    {
+      id: "best",
+      description: "Strongest models first; fall back only on failure.",
+      tiers: [
+        { name: "Frontier", targets: ["anthropic/claude-opus-4-5", "openai/gpt-5"] },
+        { name: "Strong", targets: ["anthropic/claude-sonnet-4-5", "gemini/gemini-2.5-pro"] },
+      ],
+    },
+    {
+      id: "balanced",
+      description: "Paid keys first, then cheap open models, then local.",
+      tiers: [
+        { name: "Paid", targets: ["anthropic/claude-sonnet-4-5", "openai/gpt-5"], daily_budget_usd: 10 },
+        {
+          name: "Cheap",
+          targets: ["openrouter/deepseek/deepseek-chat-v3.1", "openrouter/qwen/qwen3-coder"],
+          daily_budget_usd: 2,
+        },
+        { name: "Local", targets: ["ollama/qwen2.5-coder:14b"] },
+      ],
+    },
+    {
+      id: "cheap",
+      description: "Cheapest capable model first.",
+      tiers: [
+        { name: "Cheap", targets: ["openrouter/qwen/qwen3-coder", "openai/gpt-5-mini"], daily_budget_usd: 1 },
+        { name: "Local", targets: ["ollama/qwen2.5-coder:14b", "ollama/llama3.1:8b"] },
+      ],
+    },
+  ],
+};
+
+let settings: Settings = {
+  squeeze: { enabled: true, min_chars: 400, max_chars: 24_000, exempt_tools: ["notebook_read"] },
+  retention_days: 30,
+  model_map: {
+    "claude-3-5-sonnet-latest": "hub/balanced",
+    "gpt-4o": "openai/gpt-5-mini",
+  },
+};
+
+const clients: ClientInfo[] = [
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    detected: true,
+    connected: !EMPTY,
+    mode: "auto",
+    config_path: "~/.claude/settings.json",
+    instructions:
+      'export ANTHROPIC_BASE_URL="http://127.0.0.1:31391"\nexport ANTHROPIC_AUTH_TOKEN="<your hub key>"\nexport ANTHROPIC_MODEL="hub/balanced"',
+  },
+  {
+    id: "codex",
+    name: "Codex CLI",
+    detected: true,
+    connected: false,
+    mode: "auto",
+    config_path: "~/.codex/config.toml",
+    instructions:
+      '[model_providers.9aihub]\nname = "9AIHub"\nbase_url = "http://127.0.0.1:31391/v1"\nenv_key = "NINEAIHUB_API_KEY"\n\nmodel_provider = "9aihub"\nmodel = "hub/balanced"',
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    detected: false,
+    connected: false,
+    mode: "auto",
+    config_path: "~/.config/opencode/opencode.json",
+    instructions: "Run `9aihub connect opencode`, or add a provider with baseURL http://127.0.0.1:31391/v1.",
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    detected: true,
+    connected: false,
+    mode: "manual",
+    config_path: null,
+    instructions:
+      "1. Open Cursor Settings → Models.\n2. Enable “Override OpenAI Base URL” and set it to http://127.0.0.1:31391/v1\n3. Paste your hub key into “OpenAI API Key” and click Verify.\n4. Add a custom model named hub/balanced.",
+  },
+  {
+    id: "cline",
+    name: "Cline",
+    detected: false,
+    connected: false,
+    mode: "manual",
+    config_path: null,
+    instructions:
+      "1. In Cline settings choose API Provider “OpenAI Compatible”.\n2. Base URL: http://127.0.0.1:31391/v1\n3. API Key: your hub key\n4. Model ID: hub/balanced",
+  },
+];
+
+// ---------- request log ----------
+const CLIENTS = ["claude-code", "claude-code", "claude-code", "codex", "cursor", "cline", "opencode"];
+const REQUESTED = ["hub/balanced", "hub/balanced", "hub/balanced", "claude-sonnet-4-5", "hub/best", "gpt-5", "hub/cheap"];
+
+function priceOf(provider: string, model: string): ModelInfo | undefined {
+  return PROVIDERS.find((p) => p.id === provider)?.models.find((x) => x.id === model);
+}
+
+function makeLog(ts: number): RequestLog {
+  const client = pick(CLIENTS);
+  const requested = pick(REQUESTED);
+  const r = rnd();
+  let provider = "anthropic";
+  let model = "claude-sonnet-4-5";
+  let tier: string | null = "Paid";
+  const profile: string | null = requested.startsWith("hub/") ? requested.slice(4) : null;
+  let account: string | null = "acc_ant_work";
+  let attempts = 1;
+  let status = 200;
+  let error: string | null = null;
+  let reason: string;
+
+  if (requested === "gpt-5") {
+    provider = "openai";
+    model = "gpt-5";
+    tier = null;
+    account = "acc_oai_main";
+    reason = "Direct model openai/gpt-5 → OpenAI “Main” (only healthy account).";
+  } else if (requested === "claude-sonnet-4-5") {
+    tier = null;
+    reason = "Direct model anthropic/claude-sonnet-4-5 → Anthropic “Work” (round-robin; “Personal” cooling down).";
+  } else if (requested === "hub/best") {
+    model = "claude-opus-4-5";
+    tier = "Frontier";
+    reason = "hub/best · tier Frontier → anthropic/claude-opus-4-5 via “Work” (first healthy target).";
+  } else if (requested === "hub/cheap") {
+    provider = "openrouter";
+    model = "qwen/qwen3-coder";
+    tier = "Cheap";
+    account = "acc_or_main";
+    reason = "hub/cheap · tier Cheap → openrouter/qwen/qwen3-coder (cheapest capable target with tools).";
+  } else if (r < 0.18) {
+    provider = "openrouter";
+    model = "deepseek/deepseek-chat-v3.1";
+    tier = "Cheap";
+    account = "acc_or_main";
+    attempts = 2;
+    reason =
+      "hub/balanced · tier Paid: Anthropic “Personal” cooling down 42s after 429, “Work” returned 529 overloaded → fell back to tier Cheap: openrouter/deepseek/deepseek-chat-v3.1.";
+  } else if (r < 0.24) {
+    provider = "ollama";
+    model = "qwen2.5-coder:14b";
+    tier = "Local";
+    account = "acc_ollama";
+    attempts = 3;
+    reason =
+      "hub/balanced · tier Paid over daily budget ($10.00) · tier Cheap: OpenRouter 502 upstream → fell back to tier Local: ollama/qwen2.5-coder:14b.";
+  } else if (r < 0.3) {
+    provider = "openai";
+    model = "gpt-5";
+    account = "acc_oai_main";
+    reason = "hub/balanced · tier Paid → openai/gpt-5 (anthropic/claude-sonnet-4-5: all accounts cooling down).";
+  } else {
+    reason = "hub/balanced · tier Paid → anthropic/claude-sonnet-4-5 via “Work” (round-robin, lowest latency).";
+  }
+  if (rnd() < 0.04) {
+    status = pick([400, 429, 502]);
+    error =
+      status === 400
+        ? "400 invalid_request_error: prompt is too long: 212043 tokens > 200000 maximum (request-at-fault, not retried)"
+        : status === 429
+          ? "All candidates exhausted: anthropic 429 rate_limit_error; openrouter 429 Rate limit exceeded"
+          : "502 Bad Gateway from upstream after 3 attempts";
+    attempts = status === 400 ? 1 : 3;
+  }
+  const input = status >= 400 ? 0 : Math.floor(2000 + rnd() * 48_000);
+  const output = status >= 400 ? 0 : Math.floor(120 + rnd() * 2400);
+  const cacheRead = provider === "anthropic" && status < 400 ? Math.floor(input * (0.4 + rnd() * 0.4)) : 0;
+  const saved = status >= 400 ? 0 : rnd() < 0.7 ? Math.floor(400 + rnd() * 9000) : 0;
+  const price = priceOf(provider, model);
+  const cost = price ? ((input - cacheRead) * price.input_per_mtok + cacheRead * price.input_per_mtok * 0.1 + output * price.output_per_mtok) / 1e6 : 0;
+  const savedUsd = (saved * (price?.input_per_mtok ?? 3)) / 1e6 + (tier === "Cheap" || tier === "Local" ? cost * 4 : 0);
+  return {
+    id: uid(),
+    ts_ms: ts,
+    client_format: client === "claude-code" ? "anthropic-messages" : "openai-chat",
+    client,
+    requested_model: requested,
+    provider,
+    model,
+    account_id: account,
+    profile,
+    tier,
+    status,
+    stream: rnd() < 0.85,
+    latency_ms: provider === "ollama" ? Math.floor(3000 + rnd() * 9000) : Math.floor(600 + rnd() * 7000),
+    ttft_ms: Math.floor(180 + rnd() * 900),
+    input_tokens: input,
+    output_tokens: output,
+    cache_read_tokens: cacheRead,
+    cache_write_tokens: provider === "anthropic" ? Math.floor(rnd() * 3000) : 0,
+    cost_usd: status >= 400 ? 0 : cost,
+    squeeze_saved_tokens: saved,
+    saved_usd: savedUsd,
+    attempts,
+    route_reason: reason,
+    error,
+  };
+}
+
+let logs: RequestLog[] = [];
+if (!EMPTY) {
+  let ts = now() - 2000;
+  for (let i = 0; i < 80; i++) {
+    logs.push(makeLog(ts));
+    ts -= Math.floor(8_000 + rnd() * 70_000);
+  }
+}
+
+function series(days: number): DailyPoint[] {
+  const out: DailyPoint[] = [];
+  let s = 7;
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now() - i * DAY);
+    s = (s * 9301 + 49297) % 233280;
+    const noise = s / 233280;
+    const weekday = d.getDay();
+    const weekend = weekday === 0 || weekday === 6 ? 0.45 : 1;
+    const growth = 0.55 + ((days - i) / days) * 0.6;
+    const req = EMPTY ? 0 : Math.round((140 + noise * 160) * weekend * growth);
+    const saved_tokens = Math.round(req * (2600 + noise * 1800));
+    out.push({
+      date: d.toISOString().slice(0, 10),
+      requests: req,
+      cost_usd: +(req * (0.021 + noise * 0.012)).toFixed(2),
+      saved_tokens,
+      saved_usd: +(saved_tokens * 3.1e-6 + req * 0.006).toFixed(2),
+    });
+  }
+  return out;
+}
+
+function stats(range: string): { range: string; stats: Stats; series: DailyPoint[] } {
+  const days = range === "30d" ? 30 : range === "7d" ? 7 : 1;
+  const ser = series(days);
+  const today = ser[ser.length - 1];
+  const req = ser.reduce((a, p) => a + p.requests, 0);
+  const byProv = ["anthropic", "openrouter", "openai", "ollama"].map((p, i) => {
+    const share = [0.62, 0.2, 0.12, 0.06][i];
+    return {
+      provider: p,
+      requests: Math.round(req * share),
+      errors: Math.round(req * share * 0.02),
+      input_tokens: Math.round(req * share * 21000),
+      output_tokens: Math.round(req * share * 900),
+      cost_usd: +(ser.reduce((a, x) => a + x.cost_usd, 0) * [0.78, 0.07, 0.15, 0][i]).toFixed(2),
+    };
+  });
+  return {
+    range,
+    stats: {
+      requests: range === "today" ? today.requests : req,
+      errors: Math.round(req * 0.021),
+      input_tokens: req * 21_400,
+      output_tokens: req * 880,
+      cost_usd: +ser.reduce((a, p) => a + p.cost_usd, 0).toFixed(2),
+      saved_tokens: ser.reduce((a, p) => a + p.saved_tokens, 0),
+      saved_usd: +ser.reduce((a, p) => a + p.saved_usd, 0).toFixed(2),
+      avg_latency_ms: EMPTY ? 0 : 2140,
+      by_provider: EMPTY ? [] : byProv,
+    },
+    series: range === "today" ? series(7) : ser,
+  };
+}
+
+function providersView(): ProviderView[] {
+  return PROVIDERS.map((p) => ({
+    ...p,
+    accounts: accounts.filter((a) => a.provider === p.id).map((a) => ({ ...a, health: health(a) })),
+  }));
+}
+
+function models(): ModelEntry[] {
+  const out: ModelEntry[] = [];
+  for (const p of PROVIDERS) {
+    const has = accounts.some((a) => a.provider === p.id && a.enabled);
+    for (const mm of p.models)
+      out.push({
+        id: `${p.id}/${mm.id}`,
+        provider: p.id,
+        context: mm.context,
+        input_per_mtok: mm.input_per_mtok,
+        output_per_mtok: mm.output_per_mtok,
+        available: has,
+      });
+  }
+  for (const pr of profiles.profiles)
+    out.push({ id: `hub/${pr.id}`, provider: "hub", context: 0, input_per_mtok: 0, output_per_mtok: 0, available: true });
+  return out;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
+export async function mockRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  await sleep(120 + Math.random() * 180);
+  const url = new URL(path, "http://mock");
+  const p = url.pathname;
+  const seg = p.split("/").filter(Boolean); // ["api", ...]
+  const res = (x: unknown) => clone(x) as T;
+
+  if (method === "GET" && p === "/api/status") {
+    const st: Status = {
+      version: "0.1.0",
+      host: "127.0.0.1",
+      port: 31391,
+      base_url: "http://127.0.0.1:31391",
+      uptime_s: 3 * 3600 + 1240,
+      default_profile: profiles.default_profile,
+      squeeze_enabled: settings.squeeze.enabled,
+      secrets_backend: "keychain",
+    };
+    return res(st);
+  }
+  if (method === "GET" && p === "/api/stats") return res(stats(url.searchParams.get("range") ?? "today"));
+  if (method === "GET" && p === "/api/requests")
+    return res(logs.slice(0, Number(url.searchParams.get("limit") ?? 100)));
+  if (method === "GET" && p === "/api/providers") return res(providersView());
+  if (method === "GET" && p === "/api/models") return res(models());
+  if (method === "GET" && p === "/api/profiles") return res(profiles);
+  if (method === "PUT" && p === "/api/profiles") {
+    const doc = body as ProfilesDoc;
+    if (!doc.profiles.some((x) => x.id === doc.default_profile))
+      throw new ApiError(400, `default_profile "${doc.default_profile}" does not exist`);
+    profiles = clone(doc);
+    return res(profiles);
+  }
+  if (method === "GET" && p === "/api/settings") return res(settings);
+  if (method === "PUT" && p === "/api/settings") {
+    settings = clone(body as Settings);
+    return res(settings);
+  }
+  if (method === "GET" && p === "/api/clients") return res(clients);
+  if (seg[1] === "clients" && method === "POST") {
+    const c = clients.find((x) => x.id === seg[2]);
+    if (!c) throw new ApiError(404, "unknown client");
+    const connect = seg[3] === "connect";
+    c.connected = connect;
+    return res({
+      client: c.id,
+      changed_files: c.config_path ? [c.config_path] : [],
+      backups: connect && c.config_path ? [`${c.config_path}.9aihub.bak`] : [],
+      message: connect ? `${c.name} now routes through 9AIHub.` : `${c.name} restored from backup.`,
+    });
+  }
+  if (seg[1] === "providers" && seg[3] === "accounts" && method === "POST") {
+    const b = body as { label: string; api_key?: string; base_url?: string };
+    if (!b.label?.trim()) throw new ApiError(400, "label is required");
+    const prov = PROVIDERS.find((x) => x.id === seg[2]);
+    if (!prov) throw new ApiError(404, "unknown provider");
+    if (prov.auth_kind !== "none" && !b.api_key?.trim()) throw new ApiError(400, "api_key is required");
+    const a: Account = {
+      id: `acc_${uid()}`,
+      provider: prov.id,
+      label: b.label.trim(),
+      enabled: true,
+      base_url: b.base_url || undefined,
+      created_at_ms: now(),
+    };
+    accounts = [...accounts, a];
+    return res(a);
+  }
+  if (seg[1] === "accounts") {
+    const a = accounts.find((x) => x.id === seg[2]);
+    if (!a) throw new ApiError(404, "unknown account");
+    if (method === "PATCH") {
+      const b = body as Partial<Account> & { api_key?: string };
+      if (b.label !== undefined) a.label = b.label;
+      if (b.enabled !== undefined) a.enabled = b.enabled;
+      if (b.base_url !== undefined) a.base_url = b.base_url || undefined;
+      return res(a);
+    }
+    if (method === "DELETE") {
+      accounts = accounts.filter((x) => x.id !== a.id);
+      return undefined as T;
+    }
+    if (method === "POST" && seg[3] === "test") {
+      await sleep(600);
+      const prov = PROVIDERS.find((x) => x.id === a.provider)!;
+      const model = (body as { model?: string })?.model ?? prov.models[prov.models.length - 1].id;
+      if (cooldownUntil[a.id] && cooldownUntil[a.id] > now())
+        return res({ ok: false, latency_ms: 212, model, error: lastErrors[a.id] });
+      return res({ ok: true, latency_ms: Math.floor(250 + Math.random() * 500), model });
+    }
+  }
+  throw new ApiError(404, `mock: no route for ${method} ${p}`);
+}
+
+/** Emits a fake request every few seconds and health every 5s. */
+export function mockSubscribe(on: (e: HubEvent) => void): () => void {
+  if (EMPTY) return () => {};
+  let alive = true;
+  const tick = () => {
+    if (!alive) return;
+    const log = makeLog(now());
+    logs = [log, ...logs].slice(0, 500);
+    on({ type: "request", data: clone(log) });
+    setTimeout(tick, 2500 + Math.random() * 4000);
+  };
+  const t = setTimeout(tick, 1500);
+  const h = setInterval(() => on({ type: "health", data: accounts.map(health) }), 5000);
+  return () => {
+    alive = false;
+    clearTimeout(t);
+    clearInterval(h);
+  };
+}

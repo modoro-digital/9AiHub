@@ -1,0 +1,80 @@
+{
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": "You are Claude Code.\n\nBe concise.",
+      "role": "system"
+    },
+    {
+      "content": "Run the tests.",
+      "role": "user"
+    },
+    {
+      "content": "Running tests.",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"command\":\"cargo test\"}",
+            "name": "bash"
+          },
+          "id": "toolu_01A",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Error: error[E0425]: cannot find value",
+      "role": "tool",
+      "tool_call_id": "toolu_01A"
+    },
+    {
+      "content": [
+        {
+          "image_url": {
+            "url": "data:image/jpeg;base64,/9j/4AAQ"
+          },
+          "type": "image_url"
+        },
+        {
+          "text": "Fix it please.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": "Also add a test.",
+      "role": "user"
+    }
+  ],
+  "model": "gpt-4o",
+  "stop": [
+    "</done>"
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "description": "Run a shell command",
+        "name": "bash",
+        "parameters": {
+          "properties": {
+            "command": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}

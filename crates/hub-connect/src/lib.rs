@@ -2,7 +2,20 @@
 //!
 //! CONTRACT: [`Env`], [`HubEndpoint`], [`ClientInfo`], [`ConnectReport`],
 //! [`clients`], [`connect`], [`disconnect`], [`SUPPORTED`].
+//!
+//! Safety model (see `.10x/decisions/senior-engineer/9aihub-mvp.md`):
+//! * the first time we modify a file it is copied to `<file>.9aihub.bak`;
+//! * every write is atomic (temp file + rename) and keeps permissions;
+//! * what we changed (and the values we overwrote) is recorded in a sidecar
+//!   `<file>.9aihub.json`, so `disconnect` removes only our keys and restores
+//!   overwritten values, without clobbering later user edits;
+//! * a user file that does not parse is never overwritten.
 #![forbid(unsafe_code)]
+
+mod clients_impl;
+mod doc;
+mod fsutil;
+mod ojson;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -24,15 +37,42 @@ pub type Result<T> = std::result::Result<T, ConnectError>;
 /// Client ids, in display order.
 pub const SUPPORTED: &[&str] = &["claude-code", "codex", "opencode", "cline", "cursor"];
 
-/// Injectable environment (home dir) so tests never touch the real home.
+/// Injectable environment (home dir, PATH) so tests never touch the real home.
 #[derive(Debug, Clone)]
 pub struct Env {
     pub home: PathBuf,
+    /// Directories searched for client binaries (`claude`, `codex`, ...).
+    /// `None` means "use the process `PATH`".
+    pub path_dirs: Option<Vec<PathBuf>>,
 }
 
 impl Env {
     pub fn from_system() -> Self {
-        Self { home: dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")) }
+        Self {
+            home: dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")),
+            path_dirs: None,
+        }
+    }
+
+    /// Hermetic environment rooted at `home` with an empty binary search path
+    /// (use [`Env::with_path_dirs`] to add some).
+    pub fn with_home(home: impl Into<PathBuf>) -> Self {
+        Self {
+            home: home.into(),
+            path_dirs: Some(Vec::new()),
+        }
+    }
+
+    pub fn with_path_dirs(mut self, dirs: Vec<PathBuf>) -> Self {
+        self.path_dirs = Some(dirs);
+        self
+    }
+
+    pub(crate) fn find_binary(&self, name: &str) -> Option<PathBuf> {
+        match &self.path_dirs {
+            Some(d) => fsutil::find_in_dirs(name, d),
+            None => fsutil::find_in_dirs(name, &fsutil::system_path_dirs()),
+        }
     }
 }
 
@@ -69,16 +109,16 @@ pub struct ConnectReport {
 }
 
 pub fn clients(env: &Env, hub: &HubEndpoint) -> Vec<ClientInfo> {
-    let _ = (env, hub);
-    todo!("hub-connect: clients")
+    SUPPORTED
+        .iter()
+        .filter_map(|id| clients_impl::info(env, id, hub))
+        .collect()
 }
 
 pub fn connect(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ConnectReport> {
-    let _ = (env, client, hub);
-    todo!("hub-connect: connect")
+    clients_impl::connect(env, client, hub)
 }
 
 pub fn disconnect(env: &Env, client: &str) -> Result<ConnectReport> {
-    let _ = (env, client);
-    todo!("hub-connect: disconnect")
+    clients_impl::disconnect(env, client)
 }

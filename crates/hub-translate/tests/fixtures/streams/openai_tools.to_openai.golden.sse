@@ -1,0 +1,22 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Đang "},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"đọc tệp 📂…"},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"","name":"read_file"},"id":"call_AAA","index":0,"type":"function"}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"pa"},"index":0}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"th\": \"src/main.rs\"}"},"index":0}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"","name":"list_dir"},"id":"call_BBB","index":1,"type":"function"}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"path\": \"src\"}"},"index":1}]},"finish_reason":null,"index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0,"logprobs":null}],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":0,"id":"chatcmpl-S1","model":"gpt-4o-mini","object":"chat.completion.chunk","usage":{"completion_tokens":41,"prompt_tokens":812,"prompt_tokens_details":{"cached_tokens":512},"total_tokens":853}}
+
+data: [DONE]
+
