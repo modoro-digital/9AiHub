@@ -1,0 +1,6 @@
+# Keep line endings byte-exact on every OS (golden fixtures, SSE recordings).
+* text=auto eol=lf
+crates/**/tests/fixtures/** -text
+*.png binary
+*.ico binary
+*.icns binary
