@@ -177,10 +177,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p bundles
-          shopt -s globstar nullglob
-          for f in apps/desktop/src-tauri/target/**/release/bundle/{dmg/*.dmg,msi/*.msi,nsis/*.exe,appimage/*.AppImage,deb/*.deb,rpm/*.rpm}; do
-            cp "$f" bundles/
-          done
+          # macOS ships bash 3.2 (no globstar), so use find instead of **.
+          find apps/desktop/src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -exec cp {} bundles/ \;
           ls -la bundles
 
       - uses: actions/upload-artifact@v4
