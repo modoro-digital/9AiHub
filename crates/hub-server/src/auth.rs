@@ -5,12 +5,17 @@
 //! access. The admin token never leaves the config file / desktop IPC, and
 //! `/api/*` additionally refuses non-loopback peers and requests that went
 //! through a reverse proxy or tunnel (`Forwarded` / `X-Forwarded-For`).
+//!
+//! `/view/api/*` (read-only viewer, ADR-007) takes only the viewer token, is
+//! allowed through tunnels and rate-limited. Viewer host names
+//! (`view_hosts` / `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist for
+//! `/view/*` and the static web UI only, never for `/api/*`, `/v1/*` or `/health`.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{header, Method, StatusCode};
+use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -107,6 +112,8 @@ fn peer_is_loopback(req: &Request) -> bool {
 fn proxy_format(path: &str) -> WireFormat {
     if path.starts_with("/v1/messages") {
         WireFormat::AnthropicMessages
+    } else if path.starts_with("/v1/responses") {
+        WireFormat::OpenaiResponses
     } else {
         WireFormat::OpenaiChat
     }
@@ -128,11 +135,19 @@ pub async fn require_key(State(state): State<Arc<AppState>>, req: Request, next:
     let path = req.uri().path().to_string();
     let is_api = path == "/api" || path.starts_with("/api/");
     let is_proxy = path == "/v1" || path.starts_with("/v1/");
+    let is_view = path == "/view" || path.starts_with("/view/");
+    // Viewer hosts may reach the viewer API and the static UI, nothing else.
+    let view_host_ok = !is_api && !is_proxy && path != "/health";
 
     // Host allowlist on every route (requests without a Host header are let through).
     if let Some(host) = request_host(&req) {
-        let configured = state.config.read().host.clone();
-        if !host_allowed(&host, &configured, state.addr.ip()) {
+        let (configured, view_hosts) = {
+            let cfg = state.config.read();
+            (cfg.host.clone(), cfg.view_hosts.clone())
+        };
+        if !host_allowed(&host, &configured, state.addr.ip())
+            && !(view_host_ok && crate::viewer::view_host_allowed(&host, &view_hosts))
+        {
             let msg = format!(
                 "9AIHub does not serve Host '{host}'. Use http://127.0.0.1:{} \
                  (or set {ALLOWED_HOSTS_ENV})",
@@ -149,9 +164,18 @@ pub async fn require_key(State(state): State<Arc<AppState>>, req: Request, next:
     if req.method() == Method::OPTIONS {
         return next.run(req).await;
     }
+    if is_view {
+        let resp = require_viewer(&state, req, next).await;
+        return with_browser_headers(resp, true);
+    }
     if !is_api && !is_proxy {
         // /health and static UI assets.
-        return next.run(req).await;
+        let resp = next.run(req).await;
+        return if path == "/health" {
+            resp
+        } else {
+            with_browser_headers(resp, false)
+        };
     }
 
     if is_api {
@@ -184,6 +208,63 @@ pub async fn require_key(State(state): State<Arc<AppState>>, req: Request, next:
         "invalid 9AIHub API key: send the local proxy key (`9aihub key --show`) as \
          `Authorization: Bearer <key>` or `x-api-key`",
     )
+}
+
+/// Viewer token check + per-token rate limit for `/view/*`. Tunnels and
+/// proxies are allowed. Neither the admin token nor the proxy key is accepted.
+async fn require_viewer(state: &AppState, req: Request, next: Next) -> Response {
+    let now = std::time::Instant::now();
+    let presented = bearer(&req).map(str::to_string);
+    let token = state.viewer_token();
+    let ok = match (&token, &presented) {
+        (Some(t), Some(p)) => ct_eq(p, t),
+        _ => false,
+    };
+    // Valid tokens get their own bucket; every failed attempt shares one, so
+    // guessing is throttled as well.
+    let bucket = if ok { "viewer" } else { "!unauthenticated" };
+    if let Err(secs) = state.view_limiter.check(bucket, now) {
+        let mut resp = api_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many viewer requests; slow down",
+        );
+        if let Ok(v) = HeaderValue::from_str(&secs.to_string()) {
+            resp.headers_mut().insert(header::RETRY_AFTER, v);
+        }
+        return resp;
+    }
+    if ok {
+        return next.run(req).await;
+    }
+    if token.is_none() {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "dashboard sharing is off (run `9aihub share` on the hub's computer)",
+        );
+    }
+    api_error(
+        StatusCode::UNAUTHORIZED,
+        "missing or invalid viewer token (Authorization: Bearer sk-hub-view-…). \
+         Admin tokens and proxy keys are not accepted here",
+    )
+}
+
+/// Hardening headers for browser-facing responses (viewer API + static UI).
+fn with_browser_headers(mut resp: Response, no_store: bool) -> Response {
+    let h = resp.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    if no_store && !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    resp
 }
 
 #[cfg(test)]

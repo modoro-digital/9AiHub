@@ -17,8 +17,10 @@ export interface Status {
   default_profile: string;
   squeeze_enabled: boolean;
   secrets_backend: string;
-  /** Proxy key for AI tools (`/v1/*`). */
+  /** Proxy key for AI tools (`/v1/*`). Empty in view-only mode. */
   api_key: string;
+  /** `"viewer"` on the read-only API. */
+  role?: "viewer";
 }
 
 /** hub-store::RequestLog */
@@ -317,12 +319,35 @@ export interface ModelEntry {
   available: boolean;
 }
 
+/** `admin`: full dashboard (desktop app, or a browser on the hub's computer).
+ *  `viewer`: read-only dashboard over `/view/api/*` (share link). */
+export type Role = "admin" | "viewer";
+
 export interface Connection {
   base_url: string;
   /** Proxy key for AI tools (`/v1/*`). Empty in browser mode until /api/status is read. */
   api_key: string;
-  /** Admin token for the dashboard (`/api/*`). Never shown or written into tool configs. */
+  /** Admin token for the dashboard (`/api/*`). Never shown or written into tool configs. Empty for viewers. */
   admin_token: string;
+  /** Bearer token sent with every request (admin or viewer token). */
+  token: string;
+  role: Role;
+}
+
+/** `GET/POST/DELETE /api/share`: read-only dashboard sharing (ADR-007). */
+export interface ShareState {
+  enabled: boolean;
+  /** Viewer token (`sk-hub-view-…`), null when sharing is off. */
+  token: string | null;
+  /** `http://127.0.0.1:<port>/#/?view=…` */
+  local_link: string | null;
+  /** Recorded tunnel / tailnet host names. */
+  view_hosts: string[];
+  /** One link per view host. */
+  links: string[];
+  /** Whether this hub serves the web dashboard at `/`. */
+  ui_served: boolean;
+  rate_limit: { burst: number; per_sec: number };
 }
 
 /* ---------------- Usage analytics (docs/admin-api.md#usage-analytics) ---------------- */

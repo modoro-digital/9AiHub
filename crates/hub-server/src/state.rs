@@ -40,6 +40,8 @@ pub struct AppState {
     shutdown_tx: watch::Sender<bool>,
     /// Serialises custom provider file writes/deletes.
     pub(crate) provider_files: parking_lot::Mutex<()>,
+    /// Per-token rate limit of the read-only viewer API.
+    pub(crate) view_limiter: crate::viewer::RateLimiter,
 }
 
 impl AppState {
@@ -85,6 +87,7 @@ impl AppState {
             secret_cache: RwLock::new(HashMap::new()),
             shutdown_tx,
             provider_files: parking_lot::Mutex::new(()),
+            view_limiter: crate::viewer::RateLimiter::default(),
         })
     }
 
@@ -132,6 +135,11 @@ impl AppState {
     /// Admin token for `/api/*`.
     pub fn admin_token(&self) -> String {
         self.config.read().admin_token.clone()
+    }
+
+    /// Viewer token for `/view/api/*` (`None` = sharing off).
+    pub fn viewer_token(&self) -> Option<String> {
+        self.config.read().viewer_token.clone()
     }
 
     /// Re-read accounts from the store and push them into the router.

@@ -9,7 +9,7 @@ import type { FlowEvent, TopoNode, Topology } from "@/lib/types";
 import { fmtCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ProviderLogo } from "@/components/common";
-import { Logo } from "@/components/Sidebar";
+import { Logo } from "@/components/Logo";
 import { Skeleton } from "@/components/ui/primitives";
 import { ToolLogo, toolName, useProviderNames } from "./shared";
 
@@ -82,7 +82,8 @@ export function LiveFlow({ className }: { className?: string }) {
     const ro = new ResizeObserver(() => setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+    // Re-attach once the skeleton is replaced by the graph.
+  }, [topo.isLoading]);
 
   // Flows newer than the last topology snapshot, merged in live.
   const [recent, setRecent] = useState<FlowEvent[]>([]);
@@ -117,7 +118,8 @@ export function LiveFlow({ className }: { className?: string }) {
 
   const rows = Math.max(4, graph.clients.length, graph.providers.length);
   const H = rows * ROW_H + 8;
-  const cardW = Math.round(Math.min(208, Math.max(148, width * 0.25)));
+  // Phones: shrink the side cards so both columns and the hub fit.
+  const cardW = Math.round(Math.min(208, Math.max(Math.min(148, (width - HUB * 2 - 28) / 2), width * 0.25)));
   const hx = width / 2;
   const hy = H / 2;
   const yAt = (i: number, n: number) => (n <= 0 ? hy : hy + (i - (n - 1) / 2) * ROW_H);

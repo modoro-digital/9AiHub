@@ -91,8 +91,15 @@ pub struct LimitQuery {
     limit: Option<usize>,
 }
 
+impl LimitQuery {
+    /// Requested row count (default 100, 1..=1000).
+    pub(crate) fn limit(&self) -> usize {
+        self.limit.unwrap_or(100).clamp(1, 1000)
+    }
+}
+
 pub async fn requests(State(st): St, Query(q): Query<LimitQuery>) -> Response {
-    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    let limit = q.limit();
     let store = st.store.clone();
     match tokio::task::spawn_blocking(move || store.recent_requests(limit)).await {
         Ok(Ok(rows)) => Json(rows).into_response(),
@@ -151,6 +158,12 @@ fn default_health(a: &Account) -> AccountHealth {
 const TIER_ORDER: &[&str] = &["subscription", "paid", "cheap", "free", "local", "custom"];
 
 pub async fn providers(State(st): St) -> Response {
+    provider_list(&st, false)
+}
+
+/// The provider list. `viewer` (the read-only `/view/api/providers`) drops
+/// every base URL and upstream error text, keeping names, tiers and health.
+pub(crate) fn provider_list(st: &AppState, viewer: bool) -> Response {
     let health: HashMap<String, AccountHealth> = st
         .router
         .health_snapshot(Instant::now())
@@ -175,7 +188,7 @@ pub async fn providers(State(st): St) -> Response {
             id: &p.id,
             name: &p.name,
             wire: p.wire,
-            base_url: &p.base_url,
+            base_url: if viewer { "" } else { &p.base_url },
             tier: &p.tier,
             key_url: p.key_url.as_deref(),
             docs: p.docs.as_deref(),
@@ -186,15 +199,24 @@ pub async fn providers(State(st): St) -> Response {
             accounts: accounts
                 .iter()
                 .filter(|a| a.provider == p.id)
-                .map(|a| AccountView {
-                    health: health
-                        .get(&a.id)
-                        .cloned()
-                        .unwrap_or_else(|| default_health(a)),
-                    account: a.clone(),
+                .map(|a| {
+                    let mut view = AccountView {
+                        health: health
+                            .get(&a.id)
+                            .cloned()
+                            .unwrap_or_else(|| default_health(a)),
+                        account: a.clone(),
+                    };
+                    if viewer {
+                        view.account.base_url = None;
+                        view.health.last_error = None;
+                    }
+                    view
                 })
                 .collect(),
         })
+        // The viewer only sees providers that have accounts.
+        .filter(|v| !viewer || !v.accounts.is_empty())
         .collect();
     Json(out).into_response()
 }

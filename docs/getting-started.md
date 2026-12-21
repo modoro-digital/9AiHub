@@ -83,7 +83,8 @@ configured and skips the rest (the route reason says `no enabled <provider> acco
 ```
 
 For Claude Code, restart any running `claude` sessions and run `/status`: it should show the
-9AIHub base URL. For Cline, Cursor and Codex, `9aihub connect <client>` prints the exact settings
+9AIHub base URL. For Codex, restart `codex` after `9aihub connect codex`. For Cline and Cursor,
+`9aihub connect <client>` prints the exact settings
 to paste. See [clients.md](clients.md).
 
 Undo at any time:

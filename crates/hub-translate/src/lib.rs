@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 mod anthropic;
 mod gemini;
 mod openai;
+mod responses;
 mod sse;
 mod stream_decode;
 mod stream_encode;
@@ -20,6 +21,7 @@ mod util;
 
 pub use anthropic::DEFAULT_MAX_TOKENS;
 pub use gemini::clean_schema as clean_gemini_schema;
+pub use responses::ResponsesContext;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TranslateError {
@@ -43,6 +45,7 @@ pub fn decode_request(format: WireFormat, body: &Value) -> Result<ChatRequest> {
     let mut req = match format {
         WireFormat::OpenaiChat => openai::decode_request(body)?,
         WireFormat::AnthropicMessages => anthropic::decode_request(body)?,
+        WireFormat::OpenaiResponses => responses::decode_request(body)?,
         WireFormat::Gemini => {
             return Err(TranslateError::Unsupported(
                 "gemini is not supported as a client request format".into(),
@@ -66,7 +69,16 @@ pub fn encode_request(
         WireFormat::OpenaiChat => openai::encode_request(req, upstream_model),
         WireFormat::AnthropicMessages => anthropic::encode_request(req, upstream_model),
         WireFormat::Gemini => gemini::encode_request(req, upstream_model),
+        WireFormat::OpenaiResponses => Err(responses_upstream_unsupported()),
     }
+}
+
+fn responses_upstream_unsupported() -> TranslateError {
+    TranslateError::Unsupported(
+        "openai-responses is a client format only; upstream providers use openai-chat, \
+         anthropic-messages or gemini"
+            .into(),
+    )
 }
 
 /// Decode a non-streaming upstream response body.
@@ -88,6 +100,7 @@ pub fn decode_response(format: WireFormat, body: &Value) -> Result<ChatResponse>
         WireFormat::OpenaiChat => openai::decode_response(body),
         WireFormat::AnthropicMessages => anthropic::decode_response(body),
         WireFormat::Gemini => gemini::decode_response(body),
+        WireFormat::OpenaiResponses => Err(responses_upstream_unsupported()),
     }
 }
 
@@ -97,13 +110,23 @@ pub fn encode_response(format: WireFormat, resp: &ChatResponse) -> Value {
         WireFormat::OpenaiChat => openai::encode_response(resp),
         WireFormat::AnthropicMessages => anthropic::encode_response(resp),
         WireFormat::Gemini => gemini::encode_response(resp),
+        WireFormat::OpenaiResponses => {
+            responses::encode_response(resp, &ResponsesContext::default())
+        }
     }
+}
+
+/// Encode an IR response as an OpenAI Responses object, restoring the
+/// request's freeform (`custom`) and namespaced tools from `ctx`.
+pub fn encode_responses_response(resp: &ChatResponse, ctx: &ResponsesContext) -> Value {
+    responses::encode_response(resp, ctx)
 }
 
 /// Error body in the client's dialect (e.g. Anthropic `{"type":"error","error":{...}}`).
 pub fn encode_error(format: WireFormat, status: u16, message: &str) -> Value {
     match format {
-        WireFormat::OpenaiChat => {
+        // Responses API errors use the same body as Chat Completions.
+        WireFormat::OpenaiChat | WireFormat::OpenaiResponses => {
             let (ty, code) = match status {
                 400 | 404 | 409 | 413 | 422 => ("invalid_request_error", Value::Null),
                 401 => ("authentication_error", json!("invalid_api_key")),
@@ -192,6 +215,12 @@ impl StreamEncoder {
     }
     pub fn format(&self) -> WireFormat {
         self.format
+    }
+    /// Request facts for [`WireFormat::OpenaiResponses`] output (freeform and
+    /// namespaced tools). Ignored by other formats.
+    pub fn with_responses_context(mut self, ctx: ResponsesContext) -> Self {
+        self.state.set_responses_context(ctx);
+        self
     }
     pub fn encode(&mut self, ev: &StreamEvent) -> Vec<String> {
         self.state.encode(self.format, ev)

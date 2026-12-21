@@ -88,6 +88,11 @@ impl DecoderState {
             WireFormat::OpenaiChat => self.feed_openai(&v, &mut out),
             WireFormat::AnthropicMessages => self.feed_anthropic(ev, &v, &mut out),
             WireFormat::Gemini => self.feed_gemini(&v, &mut out),
+            WireFormat::OpenaiResponses => {
+                return Err(crate::TranslateError::Unsupported(
+                    "openai-responses is not an upstream stream format".into(),
+                ))
+            }
         }
         Ok(out)
     }

@@ -1,0 +1,79 @@
+{
+  "background": false,
+  "created_at": 0,
+  "error": null,
+  "id": "resp_SYNTH0",
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": null,
+  "metadata": {},
+  "model": "gemini-2.5-flash",
+  "object": "response",
+  "output": [
+    {
+      "content": [
+        {
+          "text": "Planning the lookup.",
+          "type": "reasoning_text"
+        }
+      ],
+      "encrypted_content": null,
+      "id": "rs_SYNTH1",
+      "summary": [],
+      "type": "reasoning"
+    },
+    {
+      "content": [
+        {
+          "annotations": [],
+          "logprobs": [],
+          "text": "Checking the weather.",
+          "type": "output_text"
+        }
+      ],
+      "id": "msg_SYNTH2",
+      "role": "assistant",
+      "status": "completed",
+      "type": "message"
+    },
+    {
+      "arguments": "{\"city\":\"Hanoi\",\"unit\":\"c\"}",
+      "call_id": "call_SYNTH3",
+      "id": "fc_SYNTH4",
+      "name": "get_weather",
+      "status": "completed",
+      "type": "function_call"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "reasoning": {
+    "effort": null,
+    "summary": null
+  },
+  "status": "completed",
+  "store": false,
+  "temperature": null,
+  "text": {
+    "format": {
+      "type": "text"
+    }
+  },
+  "tool_choice": "auto",
+  "tools": [],
+  "top_p": null,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 300,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 100
+    },
+    "output_tokens": 32,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 332
+  },
+  "user": null
+}

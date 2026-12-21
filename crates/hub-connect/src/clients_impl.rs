@@ -15,13 +15,6 @@ use std::path::{Path, PathBuf};
 /// Our provider id inside client configs (Codex, OpenCode).
 pub const PROVIDER_ID: &str = "9aihub";
 
-/// Codex CLI only speaks the OpenAI Responses API to custom providers
-/// (`wire_api = "responses"` is the only supported value; Chat Completions
-/// support was removed in Feb 2026). The 9AIHub MVP serves `/v1/chat/completions`
-/// and `/v1/messages`, not `/v1/responses`, so Codex stays manual until v0.2.
-/// The writer below is implemented and tested so flipping this is trivial.
-pub const CODEX_AUTO: bool = false;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Format {
     Json,
@@ -139,7 +132,7 @@ pub(crate) const DEFS: &[ClientDef] = &[
     ClientDef {
         id: "codex",
         name: "Codex CLI",
-        description: "OpenAI's coding agent for the terminal (needs the Responses API, coming in 9AIHub v0.2).",
+        description: "OpenAI's coding agent for the terminal, via 9AIHub's Responses API (/v1/responses).",
         docs: "https://developers.openai.com/codex/config-advanced",
         protocol: Protocol::OpenAi,
     },
@@ -371,9 +364,22 @@ const DROID_SLOTS: &[SlotDef] = &[
     },
 ];
 
+/// Codex CLI top-level `model` in `~/.codex/config.toml`, sent as `model` in
+/// every Responses request. Source: https://developers.openai.com/codex/config-reference
+const CODEX_SLOTS: &[SlotDef] = &[SlotDef {
+    key: "model",
+    label: "Model",
+    description: "Model Codex sends (top-level `model`); any hub/* profile or provider/model.",
+    setting: "model",
+    read: &["model"],
+    strip: "",
+    uses_default: true,
+}];
+
 pub(crate) fn slot_defs(id: &str) -> &'static [SlotDef] {
     match id {
         "claude-code" => CLAUDE_SLOTS,
+        "codex" => CODEX_SLOTS,
         "opencode" => OPENCODE_SLOTS,
         "qwen-code" => QWEN_SLOTS,
         "droid" => DROID_SLOTS,
@@ -449,12 +455,15 @@ fn claude_settings_list(hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> Vec
 
 /// Codex CLI `~/.codex/config.toml`: a `[model_providers.<id>]` table plus
 /// top-level `model_provider` / `model`. `wire_api = "responses"` is the only
-/// supported value; `experimental_bearer_token` inlines the (local-only) key so
-/// no shell export is needed.
+/// supported value (Codex calls `<base_url>/responses`, served by 9AIHub's
+/// `/v1/responses`); `experimental_bearer_token` inlines the (local-only) key
+/// so no shell export of an `env_key` variable is needed.
 /// Sources: https://developers.openai.com/codex/config-advanced ,
-/// https://developers.openai.com/codex/config-sample ,
-/// https://learn.chatgpt.com/docs/enterprise/gateway-compatibility
-fn codex_settings_list(hub: &HubEndpoint) -> Vec<Setting> {
+/// https://developers.openai.com/codex/config-reference ,
+/// https://github.com/openai/codex/blob/main/codex-rs/model-provider-info/src/lib.rs
+/// (`ModelProviderInfo::experimental_bearer_token`, `WireApi`)
+fn codex_settings_list(hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> Vec<Setting> {
+    let model = ov.get("model").unwrap_or(&hub.default_model);
     vec![
         Setting {
             path: kp(&["model_provider"]),
@@ -462,7 +471,7 @@ fn codex_settings_list(hub: &HubEndpoint) -> Vec<Setting> {
         },
         Setting {
             path: kp(&["model"]),
-            value: json!(hub.default_model),
+            value: json!(model),
         },
         Setting {
             path: kp(&["model_providers", PROVIDER_ID]),
@@ -608,7 +617,7 @@ fn auto_target(
             claude_settings(env),
             claude_settings_list(hub, ov),
         )),
-        "codex" if CODEX_AUTO => Some(codex_auto(env, hub)),
+        "codex" => Some(codex_auto(env, hub, ov)),
         "opencode" => Some(json_auto(
             opencode_config(env),
             opencode_settings_list(hub, ov),
@@ -619,11 +628,11 @@ fn auto_target(
     }
 }
 
-fn codex_auto(env: &Env, hub: &HubEndpoint) -> Auto {
+fn codex_auto(env: &Env, hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> Auto {
     Auto {
         file: codex_config(env),
         format: Format::Toml,
-        settings: codex_settings_list(hub),
+        settings: codex_settings_list(hub, ov),
     }
 }
 
@@ -631,7 +640,7 @@ fn codex_auto(env: &Env, hub: &HubEndpoint) -> Auto {
 fn auto_file(env: &Env, id: &str) -> Option<(PathBuf, Format)> {
     match id {
         "claude-code" => Some((claude_settings(env), Format::Json)),
-        "codex" if CODEX_AUTO => Some((codex_config(env), Format::Toml)),
+        "codex" => Some((codex_config(env), Format::Toml)),
         "opencode" => Some((opencode_config(env), Format::Json)),
         "qwen-code" => Some((qwen_settings(env), Format::Json)),
         "droid" => Some((droid_settings(env), Format::Json)),
@@ -670,14 +679,16 @@ fn instructions(id: &str, hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> S
             json_snippet(&claude_settings_list(hub, ov))
         ),
         "codex" => format!(
-            "Codex CLI now only talks to custom providers over the OpenAI Responses API \
-             (wire_api = \"responses\"; Chat Completions support was removed), and this 9AIHub \
-             version serves /v1/chat/completions and /v1/messages only. Automatic Codex setup \
-             arrives with /v1/responses support in 9AIHub v0.2. It will add to ~/.codex/config.toml:\n\
-             model_provider = \"{id}\"\nmodel = \"{model}\"\n\n[model_providers.{id}]\nname = \"9AIHub\"\n\
+            "Run `9aihub connect codex`, or add this to ~/.codex/config.toml (top-level keys above \
+             the first [table]):\n\
+             model_provider = \"{id}\"\nmodel = \"{codex_model}\"\n\n[model_providers.{id}]\nname = \"9AIHub\"\n\
              base_url = \"{base}\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"{key}\"\n\
-             (Docs: https://developers.openai.com/codex/config-advanced)",
+             Codex talks to 9AIHub over the OpenAI Responses API (/v1/responses) and 9AIHub routes \
+             each request to any provider. Restart `codex` afterwards. \
+             (Docs: https://developers.openai.com/codex/config-advanced , \
+             https://developers.openai.com/codex/config-reference)",
             id = PROVIDER_ID,
+            codex_model = ov.get("model").unwrap_or(model),
         ),
         "opencode" => format!(
             "Run `9aihub connect opencode`, or merge this into ~/.config/opencode/opencode.json:\n{}\n\
@@ -944,13 +955,10 @@ fn connected(env: &Env, id: &str, hub: &HubEndpoint) -> bool {
 pub fn info(env: &Env, id: &str, hub: &HubEndpoint) -> Option<ClientInfo> {
     let d = def(id)?;
     let auto = auto_file(env, id);
-    let config_path = match id {
-        "codex" => Some(codex_config(env)),
-        _ => auto
-            .as_ref()
-            .map(|(f, _)| f.clone())
-            .or_else(|| manual_config_files(env, id).into_iter().next()),
-    };
+    let config_path = auto
+        .as_ref()
+        .map(|(f, _)| f.clone())
+        .or_else(|| manual_config_files(env, id).into_iter().next());
     Some(ClientInfo {
         id: id.to_string(),
         name: d.name.to_string(),
@@ -1071,6 +1079,11 @@ pub fn connect(
             }
             m
         }
+        "codex" => format!(
+            "Codex CLI now uses 9AIHub provider \"{PROVIDER_ID}\" with model {} over the Responses API \
+             ({file}).{mapped} Restart running `codex` sessions. Revert with `9aihub disconnect codex`.",
+            ov.get("model").unwrap_or(&hub.default_model)
+        ),
         "opencode" => format!(
             "OpenCode now has provider \"{PROVIDER_ID}\" and default model {PROVIDER_ID}/{} ({file}).{mapped} \
              Revert with `9aihub disconnect opencode`.",
@@ -1176,20 +1189,6 @@ fn revert_file(id: &str, file: &Path, format: Format) -> Result<ConnectReport> {
         report.changed_files.push(state_file.display().to_string());
     }
     Ok(report)
-}
-
-/// Codex writer, kept compiled and tested while [`CODEX_AUTO`] is off.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) mod codex_v02 {
-    use super::*;
-
-    pub fn connect(env: &Env, hub: &HubEndpoint) -> Result<ConnectReport> {
-        apply_to_file("codex", &codex_auto(env, hub))
-    }
-
-    pub fn disconnect(env: &Env) -> Result<ConnectReport> {
-        revert_file("codex", &codex_config(env), Format::Toml)
-    }
 }
 
 #[cfg(test)]

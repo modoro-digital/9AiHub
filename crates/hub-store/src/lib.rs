@@ -110,6 +110,15 @@ pub struct Config {
     pub squeeze: SqueezeConfig,
     /// Keep request logs this many days.
     pub retention_days: u32,
+    /// Read-only viewer token for `/view/api/*` (`sk-hub-view-...`). Absent
+    /// (sharing off) until `9aihub share` or the desktop toggle creates one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer_token: Option<String>,
+    /// Extra `Host` names (e.g. a tunnel hostname) accepted for the viewer
+    /// (`/view/*`) and the static web UI only. `/api/*` and `/v1/*` never
+    /// accept them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_hosts: Vec<String>,
 }
 
 impl Default for Config {
@@ -122,6 +131,8 @@ impl Default for Config {
             router: RouterConfig::default(),
             squeeze: SqueezeConfig::default(),
             retention_days: 30,
+            viewer_token: None,
+            view_hosts: Vec::new(),
         }
     }
 }
@@ -137,6 +148,8 @@ struct ConfigFile {
     router: Option<RouterConfig>,
     squeeze: Option<SqueezeConfig>,
     retention_days: Option<u32>,
+    viewer_token: Option<String>,
+    view_hosts: Option<Vec<String>>,
 }
 
 impl ConfigFile {
@@ -149,6 +162,11 @@ impl ConfigFile {
             router: self.router.unwrap_or_default(),
             squeeze: self.squeeze.unwrap_or_default(),
             retention_days: self.retention_days.unwrap_or(30),
+            viewer_token: self
+                .viewer_token
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty()),
+            view_hosts: self.view_hosts.unwrap_or_default(),
         }
     }
 }
@@ -177,6 +195,15 @@ impl Config {
         }
         if cfg.admin_token.trim().is_empty() || cfg.admin_token == cfg.api_key {
             cfg.admin_token = Self::generate_admin_token();
+            changed = true;
+        }
+        // A viewer token must never equal a privileged credential.
+        if cfg
+            .viewer_token
+            .as_ref()
+            .is_some_and(|v| *v == cfg.api_key || *v == cfg.admin_token)
+        {
+            cfg.viewer_token = None;
             changed = true;
         }
         if changed {
@@ -208,7 +235,54 @@ impl Config {
     pub fn generate_admin_token() -> String {
         format!("{ADMIN_TOKEN_PREFIX}{}", random_suffix())
     }
+
+    /// Fresh viewer token (`sk-hub-view-` + 32 alphanumerics).
+    pub fn generate_viewer_token() -> String {
+        format!("{VIEWER_TOKEN_PREFIX}{}", random_suffix())
+    }
+
+    /// Create a viewer token if none exists. Returns `true` when one was created.
+    pub fn ensure_viewer_token(&mut self) -> bool {
+        if self.viewer_token.as_deref().is_some_and(|t| !t.is_empty()) {
+            return false;
+        }
+        self.viewer_token = Some(Self::generate_viewer_token());
+        true
+    }
+
+    /// Record an extra viewer `Host` name (normalised, de-duplicated).
+    /// Returns `true` when the list changed.
+    pub fn add_view_host(&mut self, host: &str) -> bool {
+        let h = normalize_host(host);
+        if h.is_empty() || self.view_hosts.iter().any(|x| normalize_host(x) == h) {
+            return false;
+        }
+        self.view_hosts.push(h);
+        true
+    }
 }
+
+/// `https://Name.example:443/x` → `name.example` (scheme, port, path and a
+/// trailing dot removed, lowercased). IPv6 literals keep no brackets.
+pub fn normalize_host(host: &str) -> String {
+    let mut h = host.trim();
+    if let Some((_, rest)) = h.split_once("://") {
+        h = rest;
+    }
+    let h = h.split(['/', '?', '#']).next().unwrap_or("");
+    let h = h.rsplit_once('@').map_or(h, |(_, r)| r);
+    let name = if let Some(rest) = h.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else if h.matches(':').count() == 1 {
+        h.split(':').next().unwrap_or("")
+    } else {
+        h
+    };
+    name.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Prefix of [`Config::viewer_token`].
+pub const VIEWER_TOKEN_PREFIX: &str = "sk-hub-view-";
 
 /// Prefix of [`Config::admin_token`].
 pub const ADMIN_TOKEN_PREFIX: &str = "sk-hub-admin-";

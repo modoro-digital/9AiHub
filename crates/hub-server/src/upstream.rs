@@ -43,6 +43,8 @@ pub fn url(wire: WireFormat, base: &str, model: &str, stream: bool) -> String {
     match wire {
         WireFormat::OpenaiChat => format!("{v1}/chat/completions"),
         WireFormat::AnthropicMessages => format!("{v1}/messages"),
+        // Client-only format (the registry rejects it for providers).
+        WireFormat::OpenaiResponses => format!("{v1}/responses"),
         WireFormat::Gemini => {
             let root = if base.ends_with("/v1beta") {
                 base.to_string()

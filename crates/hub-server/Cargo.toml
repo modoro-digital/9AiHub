@@ -30,6 +30,14 @@ uuid.workspace = true
 jiff.workspace = true
 parking_lot.workspace = true
 toml.workspace = true
+include_dir = { version = "0.7", optional = true }
+mime_guess = { version = "2", optional = true }
+
+[features]
+# Embed the built web dashboard (apps/desktop/dist) and serve it at `/`.
+# Build the UI first (`pnpm -C apps/desktop build`); without it the build
+# still succeeds and only warns. `NINEAIHUB_UI_DIR` overrides at runtime.
+embed-ui = ["dep:include_dir", "dep:mime_guess"]
 
 [dev-dependencies]
 pretty_assertions.workspace = true

@@ -1,0 +1,77 @@
+{
+  "background": false,
+  "created_at": 0,
+  "error": null,
+  "id": "resp_SYNTH0",
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": null,
+  "metadata": {},
+  "model": "claude-sonnet-4-5-20250929",
+  "object": "response",
+  "output": [
+    {
+      "content": [
+        {
+          "text": "The user wants a haiku.",
+          "type": "reasoning_text"
+        }
+      ],
+      "encrypted_content": "9aihub-r1:7b227369676e6174757265223a2245725542436b594942426743496b42222c2274657874223a2254686520757365722077616e74732061206861696b752e227d",
+      "id": "rs_SYNTH1",
+      "summary": [],
+      "type": "reasoning"
+    },
+    {
+      "encrypted_content": "9aihub-r1:7b227265646163746564223a22616263227d",
+      "id": "rs_SYNTH2",
+      "summary": [],
+      "type": "reasoning"
+    },
+    {
+      "content": [
+        {
+          "annotations": [],
+          "logprobs": [],
+          "text": "Rust compiles slow,\nbut the borrow checker smiles—\nno data races here.",
+          "type": "output_text"
+        }
+      ],
+      "id": "msg_SYNTH3",
+      "role": "assistant",
+      "status": "completed",
+      "type": "message"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "reasoning": {
+    "effort": null,
+    "summary": null
+  },
+  "status": "completed",
+  "store": false,
+  "temperature": null,
+  "text": {
+    "format": {
+      "type": "text"
+    }
+  },
+  "tool_choice": "auto",
+  "tools": [],
+  "top_p": null,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 3250,
+    "input_tokens_details": {
+      "cache_write_tokens": 200,
+      "cached_tokens": 3000
+    },
+    "output_tokens": 80,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 3330
+  },
+  "user": null
+}

@@ -24,6 +24,7 @@ mode `0600`.
 | `RUST_LOG` | Log filter for the CLI, e.g. `RUST_LOG=debug` or `RUST_LOG=info,hub_router=debug`. |
 | `NINEAIHUB_SECRETS=file` | Skip the OS keychain and keep API keys in `secrets.json` (`0600`). 9AIHub also falls back to this file automatically, with a warning, when no keychain is reachable. |
 | `NINEAIHUB_ALLOWED_HOSTS=a,b` | Extra `Host` header names to serve (all other non-loopback names get `421`). Only needed with remote binding. |
+| `NINEAIHUB_VIEW_HOSTS=a,b` | Extra host names for the read-only dashboard (`/view/*` and static UI only; never `/api/*` or `/v1/*`). Adds to `view_hosts`. |
 | `NINEAIHUB_DEV_CORS=1` | Allow the Vite dev-server origins (`http://localhost:1420`, `http://127.0.0.1:1420`) in release builds. Debug builds always allow them. |
 
 ### Secrets backend
@@ -100,6 +101,8 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 | `port` | integer | `31391` | |
 | `api_key` | string | generated | Proxy key: `sk-hub-` + 32 alphanumerics. `/v1/*` only. `9aihub key --show` prints it. |
 | `admin_token` | string | generated | `sk-hub-admin-` + 32 alphanumerics. `/api/*` only (loopback, no proxies). Must differ from `api_key`. |
+| `viewer_token` | string | absent | Read-only dashboard token (`sk-hub-view-` + 32 alphanumerics) for `/view/api/*`. Absent = sharing off. Managed by `9aihub share` ([remote-dashboard.md](remote-dashboard.md)). |
+| `view_hosts` | string[] | `[]` | Tunnel / proxy host names accepted for `/view/*` and the static dashboard only. |
 | `retention_days` | integer | `30` | Request-log retention. |
 
 ### `[router]`

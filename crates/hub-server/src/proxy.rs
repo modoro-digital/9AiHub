@@ -1,4 +1,5 @@
-//! Client-facing proxy: `/v1/messages` (Anthropic) and `/v1/chat/completions` (OpenAI).
+//! Client-facing proxy: `/v1/messages` (Anthropic), `/v1/chat/completions`
+//! (OpenAI Chat) and `/v1/responses` (OpenAI Responses, ADR-006).
 //!
 //! Flow: decode → squeeze → plan → for each attempt: encode → upstream → on 2xx
 //! translate back (streams are committed only after the first upstream event).
@@ -20,8 +21,8 @@ use hub_registry::AuthKind;
 use hub_router::{classify, Attempt, ErrorClass, Outcome, RouteError, RouteRequest};
 use hub_store::RequestLog;
 use hub_translate::{
-    decode_request, decode_response, encode_error, encode_request, encode_response, SseParser,
-    StreamDecoder, StreamEncoder,
+    decode_request, decode_response, encode_error, encode_request, encode_response,
+    encode_responses_response, ResponsesContext, SseParser, StreamDecoder, StreamEncoder,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -57,6 +58,15 @@ pub async fn openai_chat(
     handle(st, WireFormat::OpenaiChat, headers, body).await
 }
 
+/// `POST /v1/responses` (OpenAI Responses API, stateless; used by Codex CLI).
+pub async fn openai_responses(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    handle(st, WireFormat::OpenaiResponses, headers, body).await
+}
+
 /// `POST /v1/messages/count_tokens`: local estimate (no upstream call).
 pub async fn count_tokens(body: Result<Bytes, BytesRejection>) -> Response {
     let fmt = WireFormat::AnthropicMessages;
@@ -81,6 +91,8 @@ pub async fn count_tokens(body: Result<Bytes, BytesRejection>) -> Response {
 pub async fn v1_not_found(uri: axum::http::Uri) -> Response {
     let fmt = if uri.path().starts_with("/v1/messages") {
         WireFormat::AnthropicMessages
+    } else if uri.path().starts_with("/v1/responses") {
+        WireFormat::OpenaiResponses
     } else {
         WireFormat::OpenaiChat
     };
@@ -88,7 +100,8 @@ pub async fn v1_not_found(uri: axum::http::Uri) -> Response {
         fmt,
         404,
         &format!(
-            "9AIHub does not implement {} (supported: /v1/messages, /v1/chat/completions, /v1/models)",
+            "9AIHub does not implement {} (supported: /v1/messages, /v1/chat/completions, \
+             /v1/responses, /v1/models)",
             uri.path()
         ),
     )
@@ -159,6 +172,8 @@ struct Ctx {
     started: Instant,
     log: RequestLog,
     squeeze_saved: u64,
+    /// Responses API request facts (freeform/namespaced tools, dropped hosted tools).
+    responses: Option<Arc<ResponsesContext>>,
     done: bool,
 }
 
@@ -175,6 +190,34 @@ impl Drop for Ctx {
 }
 
 impl Ctx {
+    /// Stream encoder for the client's format.
+    fn stream_encoder(&self) -> StreamEncoder {
+        let enc = StreamEncoder::new(self.fmt);
+        match &self.responses {
+            Some(rc) => enc.with_responses_context((**rc).clone()),
+            None => enc,
+        }
+    }
+
+    /// Non-streaming response body for the client's format.
+    fn encode_client_response(&self, resp: &ChatResponse) -> Value {
+        match &self.responses {
+            Some(rc) => encode_responses_response(resp, rc),
+            None => encode_response(self.fmt, resp),
+        }
+    }
+
+    /// Note on responses whose request had tools 9AIHub cannot provide.
+    fn warning(&self) -> Option<String> {
+        let rc = self.responses.as_ref()?;
+        (!rc.dropped_tools.is_empty()).then(|| {
+            format!(
+                "hosted tools are not supported and were ignored: {}",
+                rc.dropped_tools.join(", ")
+            )
+        })
+    }
+
     /// Fill attempt fields on the log.
     fn set_attempt(&mut self, a: &Attempt, n: usize) {
         self.log.provider = Some(a.provider.clone());
@@ -278,7 +321,14 @@ impl Ctx {
 }
 
 fn route_headers(resp: &mut Response, a: &Attempt, n: usize) {
+    route_headers_with(resp, a, n, None);
+}
+
+fn route_headers_with(resp: &mut Response, a: &Attempt, n: usize, warning: Option<&str>) {
     let h = resp.headers_mut();
+    if let Some(v) = warning.and_then(|w| HeaderValue::from_str(w).ok()) {
+        h.insert("x-9aihub-warning", v);
+    }
     if let Ok(v) = HeaderValue::from_str(&format!("{}/{}", a.provider, a.model)) {
         h.insert("x-9aihub-route", v);
     }
@@ -341,6 +391,7 @@ async fn handle(
             ..Default::default()
         },
         squeeze_saved: 0,
+        responses: None,
         done: false,
     };
 
@@ -382,6 +433,13 @@ async fn handle(
         Ok(r) => r,
         Err(e) => return ctx.fail(400, &e.to_string()),
     };
+    if fmt == WireFormat::OpenaiResponses {
+        let rc = ResponsesContext::from_request(&value);
+        if !rc.dropped_tools.is_empty() {
+            tracing::info!(tools = ?rc.dropped_tools, "responses: hosted tools dropped");
+        }
+        ctx.responses = Some(Arc::new(rc));
+    }
     drop(value);
     drop(body);
 
@@ -457,6 +515,7 @@ async fn run_attempts(
 ) -> Response {
     let st = ctx.st.clone();
     let fmt = ctx.fmt;
+    let warning = ctx.warning();
     let mut failures: Vec<Failure> = Vec::new();
 
     let registry = st.registry();
@@ -613,7 +672,7 @@ async fn run_attempts(
             let usage = resp_ir.usage;
             if json_reply {
                 // Re-emit the complete answer as a stream in the client's format.
-                let mut enc = StreamEncoder::new(fmt);
+                let mut enc = ctx.stream_encoder();
                 let mut frames: Vec<String> = Vec::new();
                 for ev in response_events(&resp_ir) {
                     frames.extend(enc.encode(&ev));
@@ -628,12 +687,13 @@ async fn run_attempts(
                     Some("upstream answered stream:true with JSON; re-streamed"),
                 );
                 let mut out = sse_response(Body::from(frames.concat()));
-                route_headers(&mut out, a, n);
+                route_headers_with(&mut out, a, n, warning.as_deref());
                 return out;
             }
+            let body = ctx.encode_client_response(&resp_ir);
             ctx.complete(a, usage, None, None, None);
-            let mut out = Json(encode_response(fmt, &resp_ir)).into_response();
-            route_headers(&mut out, a, n);
+            let mut out = Json(body).into_response();
+            route_headers_with(&mut out, a, n, warning.as_deref());
             return out;
         }
 
@@ -672,7 +732,7 @@ async fn run_attempts(
         ));
         let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
         let mut out = sse_response(body);
-        route_headers(&mut out, a, n);
+        route_headers_with(&mut out, a, n, warning.as_deref());
         return out;
     }
 
@@ -1039,7 +1099,7 @@ async fn pump(
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
 ) {
     let mut ps = PumpState {
-        enc: StreamEncoder::new(ctx.fmt),
+        enc: ctx.stream_encoder(),
         usage: Usage::default(),
         ttft_ms: None,
         error: None,

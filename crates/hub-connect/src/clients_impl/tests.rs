@@ -282,26 +282,91 @@ model = "gpt-5-mini"
 "#;
 
 #[test]
-fn codex_is_manual_in_mvp() {
+fn codex_is_auto_with_model_mapping() {
     let (_d, env) = setup();
-    let err = connect(&env, "codex", &hub()).unwrap_err();
-    match err {
-        ConnectError::Manual(name, instr) => {
-            assert_eq!(name, "Codex CLI");
-            assert!(instr.contains("responses"));
-            assert!(instr.contains("http://127.0.0.1:31391/v1"));
-            assert!(instr.contains("sk-hub-test123"));
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(matches!(
-        disconnect(&env, "codex"),
-        Err(ConnectError::Manual(..))
-    ));
-    assert!(!codex_config(&env).exists());
     let i = info_for(&env, "codex");
-    assert_eq!(i.mode, "manual");
+    assert_eq!(i.mode, "auto");
+    assert!(i.mappable);
     assert!(i.config_path.unwrap().ends_with("config.toml"));
+    assert!(i.instructions.contains("wire_api = \"responses\""));
+    assert!(i.instructions.contains("http://127.0.0.1:31391/v1"));
+
+    let f = codex_config(&env);
+    write(&f, CODEX_ORIGINAL);
+    let opts = ConnectOptions {
+        model_overrides: [(
+            "model".to_string(),
+            "anthropic/claude-sonnet-4-5".to_string(),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    let r = crate::connect_with(&env, "codex", &hub(), &opts).unwrap();
+    assert!(
+        r.message.contains("anthropic/claude-sonnet-4-5"),
+        "{}",
+        r.message
+    );
+    let parsed: toml::Value = toml::from_str(&fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(
+        parsed["model"].as_str(),
+        Some("anthropic/claude-sonnet-4-5")
+    );
+    assert_eq!(parsed["model_provider"].as_str(), Some("9aihub"));
+    let p = &parsed["model_providers"]["9aihub"];
+    assert_eq!(p["wire_api"].as_str(), Some("responses"));
+    assert_eq!(p["base_url"].as_str(), Some("http://127.0.0.1:31391/v1"));
+    assert_eq!(
+        p["experimental_bearer_token"].as_str(),
+        Some("sk-hub-test123")
+    );
+    assert_eq!(p["name"].as_str(), Some("9AIHub"));
+
+    let d = crate::client_details(&env, "codex", &hub()).unwrap();
+    assert_eq!(d.protocol, "openai");
+    assert_eq!(d.endpoint, "http://127.0.0.1:31391/v1");
+    assert_eq!(
+        d.model_overrides.get("model").map(String::as_str),
+        Some("anthropic/claude-sonnet-4-5")
+    );
+    assert!(d.slots[0].managed);
+
+    // Re-connect without the override falls back to the hub default.
+    connect(&env, "codex", &hub()).unwrap();
+    let parsed: toml::Value = toml::from_str(&fs::read_to_string(&f).unwrap()).unwrap();
+    assert_eq!(parsed["model"].as_str(), Some("hub/balanced"));
+
+    // Unknown slot is rejected.
+    let bad = ConnectOptions {
+        model_overrides: [("small_model".to_string(), "x".to_string())]
+            .into_iter()
+            .collect(),
+    };
+    assert!(matches!(
+        crate::connect_with(&env, "codex", &hub(), &bad),
+        Err(ConnectError::Invalid(_))
+    ));
+
+    let r = disconnect(&env, "codex").unwrap();
+    assert!(r.message.contains("no longer uses 9AIHub"), "{}", r.message);
+    assert_eq!(fs::read_to_string(&f).unwrap(), CODEX_ORIGINAL);
+    assert!(!fsutil::state_path(&f).exists());
+    assert!(!info_for(&env, "codex").connected);
+    // Nothing to do the second time.
+    let r = disconnect(&env, "codex").unwrap();
+    assert!(r.changed_files.is_empty());
+}
+
+#[test]
+fn codex_preview_applies_mapping() {
+    let opts = ConnectOptions {
+        model_overrides: [("model".to_string(), "hub/best".to_string())]
+            .into_iter()
+            .collect(),
+    };
+    let text = crate::preview_instructions("codex", &hub(), &opts).unwrap();
+    assert!(text.contains("model = \"hub/best\""), "{text}");
+    assert!(text.contains("experimental_bearer_token = \"sk-hub-test123\""));
 }
 
 #[test]
@@ -309,7 +374,7 @@ fn codex_writer_roundtrip_preserves_comments() {
     let (_d, env) = setup();
     let f = codex_config(&env);
     write(&f, CODEX_ORIGINAL);
-    let r = codex_v02::connect(&env, &hub()).unwrap();
+    let r = connect(&env, "codex", &hub()).unwrap();
     assert_eq!(r.changed_files.len(), 1);
     let text = fs::read_to_string(&f).unwrap();
     assert!(text.contains("# My Codex config"));
@@ -339,11 +404,11 @@ fn codex_writer_roundtrip_preserves_comments() {
     assert!(info_for(&env, "codex").connected);
 
     // idempotent
-    let r2 = codex_v02::connect(&env, &hub()).unwrap();
+    let r2 = connect(&env, "codex", &hub()).unwrap();
     assert!(r2.changed_files.is_empty());
     assert_eq!(fs::read_to_string(&f).unwrap(), text);
 
-    codex_v02::disconnect(&env).unwrap();
+    disconnect(&env, "codex").unwrap();
     assert_eq!(fs::read_to_string(&f).unwrap(), CODEX_ORIGINAL);
     assert!(!info_for(&env, "codex").connected);
 }
@@ -352,20 +417,20 @@ fn codex_writer_roundtrip_preserves_comments() {
 fn codex_writer_new_file_and_existing_table_restore() {
     let (_d, env) = setup();
     let f = codex_config(&env);
-    codex_v02::connect(&env, &hub()).unwrap();
+    connect(&env, "codex", &hub()).unwrap();
     let text = fs::read_to_string(&f).unwrap();
     assert!(
         !text.contains("[model_providers]\n"),
         "implicit parent table: {text}"
     );
-    codex_v02::disconnect(&env).unwrap();
+    disconnect(&env, "codex").unwrap();
     assert_eq!(fs::read_to_string(&f).unwrap().trim(), "");
 
     // a pre-existing [model_providers.9aihub] table is restored as a table
     let orig = "[model_providers.9aihub]\nname = \"mine\"\nbase_url = \"http://x/v1\"\n";
     write(&f, orig);
-    codex_v02::connect(&env, &hub()).unwrap();
-    codex_v02::disconnect(&env).unwrap();
+    connect(&env, "codex", &hub()).unwrap();
+    disconnect(&env, "codex").unwrap();
     let parsed: toml::Value = toml::from_str(&fs::read_to_string(&f).unwrap()).unwrap();
     assert_eq!(
         parsed["model_providers"]["9aihub"]["name"].as_str(),
@@ -382,7 +447,7 @@ fn codex_invalid_toml_untouched() {
     let f = codex_config(&env);
     write(&f, "model = [unclosed\n");
     assert!(matches!(
-        codex_v02::connect(&env, &hub()),
+        connect(&env, "codex", &hub()),
         Err(ConnectError::Parse { .. })
     ));
     assert_eq!(fs::read_to_string(&f).unwrap(), "model = [unclosed\n");
@@ -436,7 +501,7 @@ fn detection_by_dirs_and_path() {
         modes,
         vec![
             s("claude-code", "auto", true),
-            s("codex", "manual", false),
+            s("codex", "auto", true),
             s("opencode", "auto", true),
             s("qwen-code", "auto", true),
             s("droid", "auto", true),

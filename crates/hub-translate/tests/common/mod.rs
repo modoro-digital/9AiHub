@@ -112,7 +112,16 @@ pub struct Normalizer {
 }
 
 fn is_synth(s: &str) -> Option<&'static str> {
-    for prefix in ["call_", "msg_", "chatcmpl-", "gen-"] {
+    for prefix in [
+        "call_",
+        "msg_",
+        "chatcmpl-",
+        "gen-",
+        "resp_",
+        "rs_",
+        "fc_",
+        "ctc_",
+    ] {
         if let Some(rest) = s.strip_prefix(prefix) {
             if rest.len() == 24 && rest.chars().all(|c| c.is_ascii_hexdigit()) {
                 return Some(prefix);
@@ -126,9 +135,11 @@ impl Normalizer {
     pub fn normalize(&mut self, v: &mut Value) {
         match v {
             Value::Object(m) => {
-                if let Some(c) = m.get_mut("created") {
-                    if c.is_u64() {
-                        *c = Value::from(0);
+                for key in ["created", "created_at"] {
+                    if let Some(c) = m.get_mut(key) {
+                        if c.is_u64() {
+                            *c = Value::from(0);
+                        }
                     }
                 }
                 for (_, val) in m.iter_mut() {

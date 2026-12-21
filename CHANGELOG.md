@@ -8,6 +8,34 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
+  binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
+  **viewer token** (`sk-hub-view-…`, off by default) opens a read-only **Viewer API**
+  (`/view/api/status|stats|usage/breakdown|topology|requests|providers|events`). It works through
+  tunnels and never returns keys, base URLs, prompts, responses or upstream error text. It is
+  rate-limited per token and compared in constant time.
+- `9aihub share` prints a view-only link with the token in the URL fragment. `--rotate`,
+  `--revoke`, `--host <name>`, and `--tunnel cloudflare|tailscale` (starts `cloudflared` and prints
+  the trycloudflare link, or prints the exact `tailscale serve` command; never downloads either).
+  View hosts (`view_hosts`, `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist only for `/view/*` and
+  the static UI.
+- Admin API: `GET/POST/DELETE /api/share`.
+- Web UI: a sign-in screen (paste a link or token; the admin token works on localhost only), a view-only mode
+  (Overview, Live, Usage, Provider health; every write control and Chat hidden; "View only" badge),
+  a phone layout (top bar + bottom tabs, stacked KPI cards, compact live flow), and a
+  **Settings → Share dashboard** card (toggle, copy, rotate, revoke, tunnel help).
+- **OpenAI Responses API** (`POST /v1/responses`, ADR-006): a third client format, so Codex CLI
+  works through the hub with any provider, with routing, fallback, usage logging and Squeeze
+  (applied to `function_call_output` / `custom_tool_call_output`). Stateless: `store` is ignored and
+  `previous_response_id`, `conversation`, `background` and `item_reference` get a 400. Supports
+  messages, function calls, Codex freeform (`custom`) and `namespace` tools, `instructions`,
+  `tool_choice`, `max_output_tokens`, `reasoning.effort` and streaming with the documented event
+  sequence and `sequence_number`. Anthropic signed thinking round-trips through the reasoning item's
+  `encrypted_content`. Hosted tools (web search, file search, ...) are dropped and named in the
+  `x-9aihub-warning` header.
+- **Codex CLI is now an auto client**: `9aihub connect codex` writes `[model_providers.9aihub]`
+  (`wire_api = "responses"`, `experimental_bearer_token`), `model_provider` and `model` to
+  `~/.codex/config.toml`; `--map model=...` sets the model; `disconnect` restores everything.
 - **Connect tools v2.** Per-client model mapping: point Claude Code's Opus / Sonnet / Haiku tiers,
   subagents and startup model (`ANTHROPIC_DEFAULT_*_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`,
   `ANTHROPIC_MODEL`), OpenCode's `model` / `small_model`, Qwen Code's model and up to three Factory

@@ -241,6 +241,13 @@ fn validate(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
     if p.name.trim().is_empty() {
         return Err(invalid(file, "name must not be empty"));
     }
+    if p.wire == WireFormat::OpenaiResponses {
+        // Client-side format only (ADR-006); no upstream executor speaks it.
+        return Err(invalid(
+            file,
+            "wire 'openai-responses' is a client format; use openai-chat, anthropic-messages or gemini",
+        ));
+    }
     let trimmed = p.base_url.trim().trim_end_matches('/').to_string();
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
         return Err(invalid(
@@ -520,6 +527,10 @@ output_per_mtok = 4.0
             (
                 "negative cache price",
                 MINIMAL.replace("cache_read_per_mtok = 0.5", "cache_read_per_mtok = -0.5"),
+            ),
+            (
+                "responses wire",
+                MINIMAL.replace(r#"wire = "openai-chat""#, r#"wire = "openai-responses""#),
             ),
             (
                 "dup model",
