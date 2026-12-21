@@ -1,7 +1,7 @@
 //! SQLite usage ledger and account table.
 
 use crate::{Account, DailyPoint, ProviderStat, RequestLog, Result, Stats, Store, StoreError};
-use chrono::{Local, NaiveDate, TimeZone};
+use jiff::{civil::Date, tz::TimeZone, Timestamp, ToSpan};
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::path::Path;
@@ -56,11 +56,16 @@ const MIGRATIONS: &[&str] = &[
     "#,
 ];
 
+/// Today in the system time zone.
+pub(crate) fn local_today() -> Date {
+    jiff::Zoned::now().date()
+}
+
 /// Local calendar date (YYYY-MM-DD) for a unix-ms timestamp.
 pub(crate) fn local_day(ts_ms: i64) -> String {
-    match Local.timestamp_millis_opt(ts_ms).earliest() {
-        Some(dt) => dt.date_naive().format("%Y-%m-%d").to_string(),
-        None => "1970-01-01".into(),
+    match Timestamp::from_millisecond(ts_ms) {
+        Ok(ts) => ts.to_zoned(TimeZone::system()).date().to_string(),
+        Err(_) => "1970-01-01".into(),
     }
 }
 
@@ -266,9 +271,11 @@ impl Store {
         if days == 0 {
             return Ok(Vec::new());
         }
-        let today = Local::now().date_naive();
-        let start = today - chrono::Duration::days(i64::from(days) - 1);
-        let start_s = start.format("%Y-%m-%d").to_string();
+        let today = local_today();
+        let start = today
+            .checked_sub((i64::from(days) - 1).days())
+            .unwrap_or(today);
+        let start_s = start.to_string();
 
         let mut by_day = std::collections::HashMap::<String, DailyPoint>::new();
         {
@@ -296,16 +303,16 @@ impl Store {
         }
 
         let mut out = Vec::with_capacity(days as usize);
-        let mut d: NaiveDate = start;
+        let mut d: Date = start;
         while d <= today {
-            let key = d.format("%Y-%m-%d").to_string();
+            let key = d.to_string();
             out.push(by_day.remove(&key).unwrap_or(DailyPoint {
                 date: key,
                 ..Default::default()
             }));
-            match d.succ_opt() {
-                Some(next) => d = next,
-                None => break,
+            match d.tomorrow() {
+                Ok(next) => d = next,
+                Err(_) => break,
             }
         }
         Ok(out)

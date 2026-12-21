@@ -671,7 +671,7 @@ async fn budgets_are_rebuilt_from_today_only_after_restart() {
         .await;
     assert_eq!(r.status(), 200);
     let db = hub.dir.path().join("9aihub.db");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = jiff::Timestamp::now().as_millisecond();
     // Yesterday's spend must not count after a restart.
     let store = hub_store::Store::open(&db).unwrap();
     store
@@ -768,7 +768,7 @@ async fn running_hub_is_recognised_by_its_health_signature() {
 async fn retention_change_via_api_prunes_old_logs() {
     let hub = hub().await;
     let db = hub.dir.path().join("9aihub.db");
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = jiff::Timestamp::now().as_millisecond();
     let store = hub_store::Store::open(&db).unwrap();
     store
         .insert_request(&spend_row("r_ancient", now - 20 * 86_400_000, "paid", 0.0))

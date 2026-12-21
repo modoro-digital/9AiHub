@@ -29,7 +29,7 @@ fn mode(p: &Path) -> u32 {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
 }
 
 fn log(id: &str, ts_ms: i64, provider: &str, status: u16, cost: f64) -> RequestLog {
@@ -249,10 +249,7 @@ fn store_daily_series_zero_filled() {
     assert!(s.daily_series(0).unwrap().is_empty());
     let series = s.daily_series(7).unwrap();
     assert_eq!(series.len(), 7);
-    let today = chrono::Local::now()
-        .date_naive()
-        .format("%Y-%m-%d")
-        .to_string();
+    let today = jiff::Zoned::now().date().to_string();
     let last = series.last().unwrap();
     assert_eq!(last.date, today);
     assert_eq!(last.requests, 2);

@@ -8,7 +8,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::{Local, TimeZone};
 use hub_connect::{ConnectError, Env, HubEndpoint};
 use hub_ir::{ChatRequest, Message};
 use hub_registry::{AuthKind, Provider};
@@ -91,12 +90,13 @@ pub struct RangeQuery {
 }
 
 fn local_midnight_ms(days_back: i64) -> i64 {
-    let date = Local::now().date_naive() - chrono::Duration::days(days_back);
-    let naive = date.and_hms_opt(0, 0, 0).unwrap_or_default();
-    Local
-        .from_local_datetime(&naive)
-        .earliest()
-        .map(|d| d.timestamp_millis())
+    use jiff::ToSpan;
+    let today = jiff::Zoned::now().date();
+    today
+        .checked_sub(days_back.days())
+        .ok()
+        .and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
+        .map(|z| z.timestamp().as_millisecond())
         .unwrap_or(0)
 }
 
