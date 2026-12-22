@@ -42,6 +42,35 @@ import i_sambanova from "@lobehub/icons-static-svg/icons/sambanova-color.svg?raw
 import i_stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?raw";
 import i_upstage from "@lobehub/icons-static-svg/icons/upstage-color.svg?raw";
 import i_vercel from "@lobehub/icons-static-svg/icons/vercel.svg?raw";
+import i_aimlapi from "@lobehub/icons-static-svg/icons/aimlapi.svg?raw";
+import i_cloudflare from "@lobehub/icons-static-svg/icons/cloudflare-color.svg?raw";
+import i_poe from "@lobehub/icons-static-svg/icons/poe-color.svg?raw";
+import i_wandb from "@lobehub/icons-static-svg/icons/wandb-color.svg?raw";
+import i_arcee from "@lobehub/icons-static-svg/icons/arcee-color.svg?raw";
+import i_volcengine from "@lobehub/icons-static-svg/icons/volcengine-color.svg?raw";
+import i_crusoe from "@lobehub/icons-static-svg/icons/crusoe-color.svg?raw";
+import i_digitalocean from "@lobehub/icons-static-svg/icons/digitalocean.svg?raw";
+import i_gmicloud from "@lobehub/icons-static-svg/icons/gmicloud.svg?raw";
+import i_huawei from "@lobehub/icons-static-svg/icons/huawei-color.svg?raw";
+import i_longcat from "@lobehub/icons-static-svg/icons/longcat-color.svg?raw";
+import i_metaai from "@lobehub/icons-static-svg/icons/metaai-color.svg?raw";
+import i_modelscope from "@lobehub/icons-static-svg/icons/modelscope-color.svg?raw";
+import i_morph from "@lobehub/icons-static-svg/icons/morph-color.svg?raw";
+import i_nova from "@lobehub/icons-static-svg/icons/nova-color.svg?raw";
+import i_bedrock from "@lobehub/icons-static-svg/icons/bedrock-color.svg?raw";
+import i_phala from "@lobehub/icons-static-svg/icons/phala-color.svg?raw";
+import i_qiniu from "@lobehub/icons-static-svg/icons/qiniu-color.svg?raw";
+import i_sensenova from "@lobehub/icons-static-svg/icons/sensenova-color.svg?raw";
+import i_snowflake from "@lobehub/icons-static-svg/icons/snowflake-color.svg?raw";
+import i_hunyuan from "@lobehub/icons-static-svg/icons/hunyuan-color.svg?raw";
+import i_xiaomimimo from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?raw";
+import i_llmgateway from "@lobehub/icons-static-svg/icons/llmgateway.svg?raw";
+import i_poolside from "@lobehub/icons-static-svg/icons/poolside-color.svg?raw";
+import i_venice from "@lobehub/icons-static-svg/icons/venice-color.svg?raw";
+import i_friendli from "@lobehub/icons-static-svg/icons/friendli.svg?raw";
+import i_parasail from "@lobehub/icons-static-svg/icons/parasail.svg?raw";
+import i_xinference from "@lobehub/icons-static-svg/icons/xinference-color.svg?raw";
+import i_internlm from "@lobehub/icons-static-svg/icons/internlm-color.svg?raw";
 import i_claudecode from "@lobehub/icons-static-svg/icons/claudecode-color.svg?raw";
 import i_codex from "@lobehub/icons-static-svg/icons/codex-color.svg?raw";
 import i_geminicli from "@lobehub/icons-static-svg/icons/geminicli-color.svg?raw";
@@ -119,6 +148,43 @@ const BY_ID: Record<string, string> = {
   stepfun: i_stepfun,
   upstage: i_upstage,
   vercel: i_vercel,
+  aimlapi: i_aimlapi,
+  "cloudflare-workers-ai": i_cloudflare,
+  cloudflare: i_cloudflare,
+  poe: i_poe,
+  wandb: i_wandb,
+  arcee: i_arcee,
+  volcengine: i_volcengine,
+  byteplus: i_volcengine,
+  crusoe: i_crusoe,
+  digitalocean: i_digitalocean,
+  gmicloud: i_gmicloud,
+  "huawei-maas": i_huawei,
+  longcat: i_longcat,
+  meta: i_metaai,
+  modelscope: i_modelscope,
+  morph: i_morph,
+  "amazon-nova": i_nova,
+  bedrock: i_bedrock,
+  phala: i_phala,
+  qiniu: i_qiniu,
+  sensenova: i_sensenova,
+  "snowflake-cortex": i_snowflake,
+  "tencent-tokenhub": i_hunyuan,
+  xiaomi: i_xiaomimimo,
+  llmgateway: i_llmgateway,
+  poolside: i_poolside,
+  venice: i_venice,
+  friendli: i_friendli,
+  parasail: i_parasail,
+  xinference: i_xinference,
+  lmdeploy: i_internlm,
+  "ollama-cloud": i_ollama,
+  "moonshot-cn": i_moonshot,
+  "dashscope-cn": i_alibabacloud,
+  "siliconflow-cn": i_siliconcloud,
+  kilo: i_kilocode,
+  opencode: i_opencode,
   "claude-code": i_claudecode,
   codex: i_codex,
   "gemini-cli": i_geminicli,
