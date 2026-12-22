@@ -296,6 +296,30 @@ nothing on the public host name is anonymous:
 
 Details: [docs/remote-access.md](docs/remote-access.md).
 
+### Run it for your team (VPS / Docker)
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Run one hub for the whole company: the admin adds the provider API keys the company pays for, and
+each employee gets an account and their own hub key with token, USD, rate and model limits.
+**Server mode** treats every request as public: owner sign-in (+ 2FA) for the dashboard, hub keys
+for `/v1`, no admin token over HTTP, and no CLI Bridge (subscriptions are personal). Provider keys
+are encrypted at rest with a key you keep outside the data volume.
+
+```sh
+git clone https://github.com/modoro-digital/9AiHub.git && cd 9AiHub/deploy
+cp .env.example .env                                  # HUB_DOMAIN=hub.example.com
+mkdir -p secrets && openssl rand -hex 32 > secrets/9aihub_secrets_key
+sudo chown 10001:10001 secrets/9aihub_secrets_key && sudo chmod 400 secrets/9aihub_secrets_key
+docker compose up -d                                  # 9AIHub + Caddy (automatic HTTPS)
+docker compose exec 9aihub 9aihub user add admin --owner
+```
+
+Then sign in at `https://hub.example.com`. Without Docker: `9aihub serve --server --public-url
+https://hub.example.com` behind any TLS reverse proxy, with the systemd unit in
+[`deploy/9aihub.service`](deploy/9aihub.service). Backups, upgrades, key rotation and firewall:
+[docs/server-mode.md](docs/server-mode.md).
+
 ## Supported tools
 
 | Client | Setup | How |

@@ -10,6 +10,9 @@ Nothing on that host name is anonymous:
 Public access is **off by default**. The design is described in
 [ADR-008](../.10x/adrs/008-remote-access-accounts-and-keys.md).
 
+Running the hub on a server for a whole team instead? See [server-mode.md](server-mode.md): the
+same accounts and hub keys behind your own reverse proxy, with no tunnel.
+
 ## Before you start
 
 1. **Install `cloudflared` yourself.** 9AIHub runs it but never bundles or downloads it.

@@ -570,6 +570,13 @@ fn list_clients(paths: &Paths) -> Result<()> {
 
 async fn status(paths: &Paths) -> Result<()> {
     let cfg = load_config(paths)?;
+    if server_mode(&cfg) {
+        println!(
+            "This hub runs in server mode: see usage on the dashboard (signed in as the owner), \
+             `9aihub key list` for per-key usage, and `9aihub healthcheck` for liveness."
+        );
+        return Ok(());
+    }
     if !server_running(&cfg).await {
         println!(
             "9AIHub is not running at {}. Start it with `9aihub serve`.",

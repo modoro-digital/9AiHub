@@ -506,8 +506,13 @@ async fn require_api(
             if token.is_some() {
                 return api_error(
                     StatusCode::FORBIDDEN,
-                    "the admin token works only on this computer (loopback, no proxies or \
-                     tunnels). Sign in with the owner account instead",
+                    if server_mode {
+                        "server mode: the admin API takes only owner sign-ins (no admin token). \
+                         Sign in with the owner account"
+                    } else {
+                        "the admin token works only on this computer (loopback, no proxies or \
+                         tunnels). Sign in with the owner account instead"
+                    },
                 );
             }
             return api_error(StatusCode::UNAUTHORIZED, "sign in required");

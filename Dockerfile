@@ -34,7 +34,7 @@ RUN grep -q "Apply theme before first paint" /usr/local/bin/9aihub
 # ---- 3. Runtime ---------------------------------------------------------------
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates libdbus-1-3 tini \
+ && apt-get install -y --no-install-recommends ca-certificates libdbus-1-3 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 9aihub \
  && useradd --system --uid 10001 --gid 9aihub --home-dir /data --shell /usr/sbin/nologin 9aihub \
@@ -57,7 +57,9 @@ VOLUME ["/data"]
 EXPOSE 31391
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD ["9aihub", "healthcheck"]
-ENTRYPOINT ["/usr/bin/tini", "--", "9aihub"]
+# The hub handles SIGTERM itself and spawns no children in server mode, so it
+# can run as PID 1 (compose adds `init: true` anyway).
+ENTRYPOINT ["9aihub"]
 CMD ["serve"]
 
 LABEL org.opencontainers.image.title="9AIHub" \

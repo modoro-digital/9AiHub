@@ -17,6 +17,7 @@ services:
     # Or build from this checkout: `docker compose build` with
     # build: { context: .., dockerfile: Dockerfile }
     restart: unless-stopped
+    init: true
     environment:
       NINEAIHUB_PUBLIC_URL: https://${HUB_DOMAIN:?set HUB_DOMAIN in deploy/.env}
       # Only Caddy (fixed address below) may report the client IP.
