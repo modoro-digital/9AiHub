@@ -11,7 +11,14 @@ wire = "openai-chat"
 base_url = "https://api.cohere.ai/compatibility"
 auth = { kind = "bearer" }
 docs = "https://docs.cohere.com/docs/compatibility-api"
+signup_url = "https://dashboard.cohere.com"
 tier = "free"
+
+[free_tier]
+available = true
+notes = "Command A+ is free on trial and production keys until rate limits; trial keys are not for production"
+docs_url = "https://docs.cohere.com/docs/command-a-plus"
+models = ["command-a-plus-05-2026"]
 
 [[models]]
 id = "command-a-plus-05-2026"

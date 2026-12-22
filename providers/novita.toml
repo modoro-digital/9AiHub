@@ -1,0 +1,47 @@
+# verified: 2026-12-21 https://novita.ai/models/model-detail/deepseek-deepseek-v4.1-flash
+# verified: 2026-12-21 https://novita.ai/models/model-detail/qwen-qwen4-35b-a3b
+# verified: 2026-12-21 https://novita.ai/models/model-detail/zai-org-glm-5.1
+# verified: 2026-12-21 https://blogs.novita.ai/ling-3-0-flash-on-novita-ai/ (base URL + /v1/chat/completions)
+# Prices in USD per 1M tokens. OpenAI-compatible endpoint: https://api.novita.ai/openai/v1/chat/completions.
+# Novita also offers an Anthropic-compatible endpoint at https://api.novita.ai/anthropic.
+# Open catalog: any Novita model id can be routed.
+id = "novita"
+name = "Novita AI"
+wire = "openai-chat"
+base_url = "https://api.novita.ai/openai"
+auth = { kind = "bearer" }
+docs = "https://novita.ai/docs"
+signup_url = "https://novita.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "deepseek/deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash (Novita)"
+context = 1000000
+max_output = 393216
+input_per_mtok = 0.30
+output_per_mtok = 1.20
+cache_read_per_mtok = 0.006
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "qwen/qwen4-35b-a3b"
+name = "Qwen4 35B A3B (Novita)"
+context = 1000000
+max_output = 128000
+input_per_mtok = 0.057
+output_per_mtok = 0.339
+cache_read_per_mtok = 0.02
+cache_write_per_mtok = 0.071
+caps = ["tools", "vision", "streaming", "prompt_cache"]
+
+[[models]]
+id = "zai-org/glm-5.1"
+name = "GLM-5.1 (Novita)"
+context = 205000
+max_output = 131000
+input_per_mtok = 1.38
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.26
+caps = ["tools", "streaming", "thinking", "prompt_cache"]

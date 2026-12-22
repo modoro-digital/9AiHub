@@ -1,23 +1,32 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Role } from "./types";
-import { currentRole, signOut, UNAUTHORIZED_EVENT } from "./connection";
+import { restoreSession, signOut, UNAUTHORIZED_EVENT } from "./connection";
 import { LoginScreen } from "@/components/LoginScreen";
 
 const RoleContext = createContext<Role>("admin");
 
-/** `"viewer"` on a shared read-only link, `"admin"` otherwise. */
+/** `"admin"` (owner / desktop), `"viewer"` (local read-only link) or `"user"` (basic account). */
 export const useRole = () => useContext(RoleContext);
 export const useIsViewer = () => useContext(RoleContext) === "viewer";
 
 /**
- * Decides who the UI acts as. Browser sessions without a token (or whose
- * link was revoked) get the sign-in screen; the desktop app is always admin.
+ * Decides who the UI acts as. A browser without a token or account session
+ * (or whose session ended) gets the sign-in screen; nothing else renders
+ * until then (ADR-008). The desktop app is always admin.
  */
 export function SessionGate({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const [role, setRole] = useState<Role | null>(currentRole);
+  const [role, setRole] = useState<Role | null | undefined>(undefined);
   const [reason, setReason] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void restoreSession().then((r) => alive && setRole(r));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const on = (e: Event) => {
@@ -30,6 +39,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, on);
   }, [qc]);
 
+  // Checking for an existing session: render nothing rather than flash a page.
+  if (role === undefined) return null;
   if (!role) {
     return (
       <LoginScreen

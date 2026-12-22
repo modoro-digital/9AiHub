@@ -44,6 +44,14 @@ pub struct AppState {
     pub(crate) view_limiter: crate::viewer::RateLimiter,
     /// CLI Bridge run slots (ADR-009).
     pub(crate) bridges: crate::bridge::Bridges,
+    /// Per-IP sign-in throttle (ADR-008).
+    pub(crate) login_limiter: crate::viewer::RateLimiter,
+    /// Pending TOTP challenges and enrolments.
+    pub(crate) login: crate::accounts::LoginState,
+    /// Per-key limit counters for hub-issued keys.
+    pub(crate) key_limiter: crate::keys::KeyLimiter,
+    /// Supervised `cloudflared` for public access.
+    pub(crate) public: crate::public::PublicRuntime,
 }
 
 impl AppState {
@@ -91,6 +99,13 @@ impl AppState {
             provider_files: parking_lot::Mutex::new(()),
             view_limiter: crate::viewer::RateLimiter::default(),
             bridges: crate::bridge::Bridges::default(),
+            login_limiter: crate::viewer::RateLimiter::new(
+                crate::accounts::LOGIN_BURST,
+                crate::accounts::LOGIN_PER_SEC,
+            ),
+            login: crate::accounts::LoginState::default(),
+            key_limiter: crate::keys::KeyLimiter::default(),
+            public: crate::public::PublicRuntime::default(),
         })
     }
 
@@ -217,7 +232,27 @@ impl AppState {
         }
     }
 
+    /// Point Cloudflare API calls at `base` (tests use a mock server).
+    pub fn set_cloudflare_api_base(&self, base: Option<String>) {
+        *self.public.api_base.write() = base;
+    }
+
+    /// Use `path` as the `cloudflared` binary instead of looking it up on PATH.
+    pub fn set_cloudflared_binary(&self, path: Option<std::path::PathBuf>) {
+        *self.public.binary.write() = path;
+    }
+
+    /// Current state of the supervised `cloudflared`.
+    pub fn tunnel_status(&self) -> crate::public::TunnelStatus {
+        self.public.status()
+    }
+
     pub fn prune_logs(&self) {
+        let now = util::now_ms();
+        let _ = self.store.prune_sessions(now, crate::auth::SESSION_IDLE_MS);
+        // Audit entries are kept for a year, key usage for ~13 months.
+        let _ = self.store.prune_audit(now - 366 * 86_400_000);
+        let _ = self.store.prune_key_usage(now - 400 * 86_400_000);
         let days = i64::from(self.config.read().retention_days.max(1));
         let cutoff = util::now_ms() - days * 86_400_000;
         match self.store.prune_older_than(cutoff) {

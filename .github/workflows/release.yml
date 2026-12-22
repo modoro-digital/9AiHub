@@ -69,7 +69,12 @@ jobs:
           test -f dist/index.html
 
       - name: Build
-        run: cargo build --release --locked -p nineaihub --features embed-ui --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          # Older tags (v0.1.0) predate the embed-ui feature; build them without it.
+          FEATURES=""
+          if grep -q '^embed-ui' crates/hub-server/Cargo.toml; then FEATURES="--features embed-ui"; fi
+          cargo build --release --locked -p nineaihub $FEATURES --target ${{ matrix.target }}
 
       # Fail the release if the dashboard did not make it into the binary
       # (cross-compiled macOS x64 binaries cannot run on the arm64 runner).
@@ -127,8 +132,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macos-arm64, os: macos-latest,   target: aarch64-apple-darwin,     args: "--target aarch64-apple-darwin" }
-          - { name: macos-x64,   os: macos-latest,   target: x86_64-apple-darwin,      args: "--target x86_64-apple-darwin" }
+          # GitHub's arm64 macOS runners are often out of capacity (jobs cancelled
+          # after 15 min in queue), so both macOS bundles build on Intel runners.
+          - { name: macos-arm64, os: macos-15-intel, target: aarch64-apple-darwin,     args: "--target aarch64-apple-darwin" }
+          - { name: macos-x64,   os: macos-15-intel, target: x86_64-apple-darwin,      args: "--target x86_64-apple-darwin" }
           - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc,   args: "" }
           - { name: linux-x64,   os: ubuntu-22.04,   target: x86_64-unknown-linux-gnu, args: "" }
     steps:
@@ -180,6 +187,7 @@ jobs:
           # macOS ships bash 3.2 (no globstar), so use find instead of **.
           find apps/desktop/src-tauri/target -path '*/release/bundle/*' -type f \
             \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            ! -name 'linuxdeploy*' \
             -exec cp {} bundles/ \;
           ls -la bundles
 
@@ -208,11 +216,24 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # If a release for this tag was already published (e.g. from the GitHub UI),
+      # attach the files to it and keep it published; otherwise create a draft.
+      - name: Existing release?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null 2>&1; then
+            echo "draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" >> "$GITHUB_OUTPUT"
+          else
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: 9AIHub ${{ env.TAG }}
-          draft: true
+          draft: ${{ steps.existing.outputs.draft }}
           prerelease: ${{ contains(env.TAG, '-') }}
           generate_release_notes: true
           fail_on_unmatched_files: true

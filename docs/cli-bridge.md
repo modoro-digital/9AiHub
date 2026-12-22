@@ -32,7 +32,8 @@ Design and alternatives: [ADR-009](../.10x/adrs/009-cli-bridge.md).
 - It is **off by default**. Nothing runs until you enable a bridge.
 - It is **local only**. Requests that come through the public host, a tunnel, any proxy header
   (`Forwarded`, `X-Forwarded-For`) or a non-loopback peer skip every bridge (the route reason says
-  why). Hub-issued per-user keys will be refused too once remote accounts land.
+  why). Only the owner's local proxy key reaches a bridge: hub-issued keys (`sk-hub-u-…`) and
+  signed-in remote accounts never do.
 
 ## Turn it on
 

@@ -17,6 +17,13 @@ use std::time::{Duration, Instant};
 /// Prefix that selects a profile, e.g. `hub/balanced`.
 pub const PROFILE_PREFIX: &str = "hub/";
 
+/// Id of the built-in free-tier profile (`hub/free`). Requests routed through it are
+/// costed at $0 for models listed in a provider's `[free_tier]`
+/// (see `hub_registry::Registry::cost_on_tier`).
+pub const FREE_PROFILE: &str = "free";
+/// Id of the built-in profile that tries CLI bridges first (ADR-009).
+pub const SUBSCRIPTION_PROFILE: &str = "subscription";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tier {
     pub name: String,
@@ -35,8 +42,8 @@ pub struct Profile {
     pub tiers: Vec<Tier>,
 }
 
-/// Built-in profiles: `best`, `balanced`, `cheap`, and `subscription` (CLI bridges
-/// first, ADR-009; the other three never include bridges).
+/// Built-in profiles: `best`, `balanced`, `subscription` (CLI bridges first, ADR-009;
+/// no other profile includes bridges), `cheap`, `free`.
 ///
 /// Every target is a `provider/model` pair listed in the built-in registry
 /// (enforced by tests). Model ids were verified on 2026-12-21; see `/providers`.
@@ -67,6 +74,23 @@ pub fn default_profiles() -> Vec<Profile> {
         "openrouter/anthropic/claude-sonnet-5.5",
         "openrouter/openai/gpt-6.2-sol",
         "openrouter/google/gemini-helium",
+    ];
+    // `hub/free`: only models listed in a provider's `[free_tier]` (enforced by tests),
+    // strongest free coding models first, then local models.
+    let free_targets = [
+        "nvidia/moonshotai/kimi-k3",
+        "nvidia/deepseek-ai/deepseek-v4-pro",
+        "openrouter/z-ai/glm-5.3:free",
+        "nvidia/z-ai/glm-5.3",
+        "gemini/gemini-3.8-flash",
+        "cerebras/qwen-3.8-27b",
+        "groq/qwen/qwen3.8-27b",
+        "cohere/command-a-plus-05-2026",
+        "cerebras/gpt-oss-120b",
+        "groq/openai/gpt-oss-120b",
+        "sambanova/gpt-oss-120b",
+        "requesty/google/gemma-4-31b-it",
+        "gemini/gemini-3.5-flash-lite",
     ];
     vec![
         Profile {
@@ -105,7 +129,7 @@ pub fn default_profiles() -> Vec<Profile> {
             ],
         },
         Profile {
-            id: "subscription".into(),
+            id: SUBSCRIPTION_PROFILE.into(),
             description: "Your subscriptions via their official CLIs first (CLI Bridge, opt-in, \
                           text-only, local requests only), then the balanced tiers."
                 .into(),
@@ -142,6 +166,14 @@ pub fn default_profiles() -> Vec<Profile> {
                 ),
                 tier("local", &local_targets),
             ],
+        },
+        Profile {
+            id: FREE_PROFILE.into(),
+            description: "Official free tiers only (Gemini, Groq, Cerebras, NVIDIA, OpenRouter \
+                          :free, Cohere, SambaNova, Requesty), strongest coding models first, \
+                          then local models. Usage is costed at $0."
+                .into(),
+            tiers: vec![tier("free", &free_targets), tier("local", &local_targets)],
         },
     ]
 }
@@ -708,8 +740,8 @@ impl Router {
                     continue;
                 }
                 if provider.is_bridge() && !req.local {
-                    // ADR-009: subscriptions are personal; never through tunnels/remote peers.
-                    // TODO(remote-accounts): also refuse bridges for hub-issued user keys.
+                    // ADR-009: subscriptions are personal; never through tunnels, remote peers
+                    // or hub-issued keys (`local` is set only for the owner's local proxy key).
                     skip(
                         format!("{target}: subscription bridges are local-only"),
                         &mut skipped_since_last,
@@ -1211,11 +1243,14 @@ mod tests {
             headers: BTreeMap::new(),
             docs: None,
             key_url: None,
+            signup_url: None,
+            path: None,
             tier: "paid".into(),
             open_catalog: open,
             models,
             kind: hub_registry::ProviderKind::Http,
             bridge: None,
+            free_tier: None,
         }
     }
 
@@ -1954,7 +1989,10 @@ mod tests {
         let reg = Registry::builtin();
         let profiles = default_profiles();
         let names: Vec<&str> = profiles.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(names, vec!["best", "balanced", "subscription", "cheap"]);
+        assert_eq!(
+            names,
+            vec!["best", "balanced", "subscription", "cheap", "free"]
+        );
         for p in &profiles {
             assert!(!p.tiers.is_empty());
             for t in &p.tiers {
@@ -1978,6 +2016,64 @@ mod tests {
         let tiers: Vec<&str> = balanced.tiers.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(tiers, vec!["primary", "cheap", "local"]);
         assert_eq!(RouterConfig::default().default_profile, "balanced");
+    }
+
+    #[test]
+    fn free_profile_uses_only_free_tier_models() {
+        let reg = Registry::builtin();
+        let free = default_profiles()
+            .into_iter()
+            .find(|p| p.id == FREE_PROFILE)
+            .expect("hub/free");
+        let tiers: Vec<&str> = free.tiers.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(tiers, vec!["free", "local"]);
+        for t in &free.tiers {
+            for target in &t.targets {
+                let (prov, model) = target.split_once('/').expect("provider/model");
+                let p = reg.get(prov).expect("provider");
+                if t.name == "local" {
+                    assert_eq!(p.tier, "local", "{target}");
+                    continue;
+                }
+                assert!(
+                    p.is_free_tier_model(model),
+                    "{target} is not listed in {prov}'s [free_tier]"
+                );
+            }
+        }
+        // Strongest free coding model first.
+        assert_eq!(free.tiers[0].targets[0], "nvidia/moonshotai/kimi-k3");
+    }
+
+    #[test]
+    fn hub_free_plans_free_targets_in_order() {
+        let r = Router::new(Arc::new(Registry::builtin()), RouterConfig::default());
+        r.set_accounts(vec![
+            acct("gm", "gemini", "Gemini free"),
+            acct("gq", "groq", "Groq free"),
+            acct("an", "anthropic", "Paid"),
+            acct("ol", "ollama", "Local"),
+        ]);
+        let now = Instant::now();
+        let p = r.plan(&req("hub/free"), now).expect("plan");
+        assert_eq!(
+            ids(&p),
+            vec![
+                "gm:gemini/gemini-3.8-flash",
+                "gq:groq/qwen/qwen3.8-27b",
+                "gq:groq/openai/gpt-oss-120b",
+                "gm:gemini/gemini-3.5-flash-lite",
+                "ol:ollama/qwen3-coder",
+                "ol:ollama/qwen3.5",
+            ]
+        );
+        assert!(p.iter().all(|a| a.profile.as_deref() == Some(FREE_PROFILE)));
+        // A paid-only setup has nothing to offer hub/free.
+        r.set_accounts(vec![acct("an", "anthropic", "Paid")]);
+        assert!(matches!(
+            r.plan(&req("hub/free"), now),
+            Err(RouteError::NoAccounts(_))
+        ));
     }
 
     #[test]

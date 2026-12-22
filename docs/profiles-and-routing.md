@@ -99,6 +99,8 @@ flight that wrote more output than its estimate.
 
 All targets are verified against the built-in registry by a unit test.
 
+Four profiles ship: `hub/best`, `hub/balanced` (default), `hub/cheap` and `hub/free`.
+
 ### `hub/best`
 
 | Tier | Targets (in order) |
@@ -133,7 +135,40 @@ Bridges that are disabled, busy, or not allowed for the request are skipped with
 | `cheap` | `deepseek/deepseek-flash`, `openrouter/deepseek/deepseek-v4.1-flash-1214`, `anthropic/claude-haiku-5-5`, `openai/gpt-6-luna`, `openrouter/anthropic/claude-haiku-5.5`, `openrouter/openai/gpt-6-luna`, `gemini/gemini-3.5-flash-lite`, `deepseek/deepseek-v4-pro` |
 | `local` | `ollama/qwen3-coder`, `ollama/qwen3.5` |
 
+### `hub/free`
+
+Only models listed in a provider's `[free_tier]` block (a unit test enforces this), strongest free
+coding models first, then local models.
+
+| Tier | Targets (in order) |
+|---|---|
+| `free` | `nvidia/moonshotai/kimi-k3`, `nvidia/deepseek-ai/deepseek-v4-pro`, `openrouter/z-ai/glm-5.3:free`, `nvidia/z-ai/glm-5.3`, `gemini/gemini-3.8-flash`, `cerebras/qwen-3.8-27b`, `groq/qwen/qwen3.8-27b`, `cohere/command-a-plus-05-2026`, `cerebras/gpt-oss-120b`, `groq/openai/gpt-oss-120b`, `sambanova/gpt-oss-120b`, `requesty/google/gemma-4-31b-it`, `gemini/gemini-3.5-flash-lite` |
+| `local` | `ollama/qwen3-coder`, `ollama/qwen3.5` |
+
+At most 8 attempts are planned per request (`MAX_ATTEMPTS`), so only the first eight targets you
+have keys for are tried. Free tiers are tightly rate limited; a 429 puts that key and model in a
+cooldown and the next target is tried.
+
+**Cost.** A request routed through `hub/free` to a model in the provider's `free_tier.models` is
+recorded at $0 (`Registry::cost_on_tier`). Models whose listed price is already 0 (OpenRouter
+`:free`, NVIDIA, Cohere, Requesty's free models) cost $0 however they are reached. Gemini, Groq and
+Cerebras bill the same model ids on paid keys, so calling them directly or through another profile
+keeps the listed price. If you put a paid key for one of those providers in `hub/free`, its usage is
+under-reported.
+
+**Existing configs.** `config.toml` stores the full profile list, so configs written by 0.1.0 do
+not have `hub/free`. On the first load after upgrading it is appended once and recorded in
+`profiles_added`; if you delete it later it stays deleted.
+
 ## Recipes
+
+**Use free tiers for background calls:**
+
+```toml
+[router.model_map]
+"claude-haiku-*" = "hub/free"
+```
+
 
 **Send Claude Code's Haiku background calls to the cheap profile:**
 

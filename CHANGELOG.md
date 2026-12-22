@@ -8,6 +8,46 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Remote access on your own domain** (ADR-008, [docs/remote-access.md](docs/remote-access.md)).
+  - **Setup.** *Settings › Public access* (or `9aihub public setup`) takes a Cloudflare API token
+    (Tunnel:Edit + DNS:Edit + Zone:Read on one zone), lists your zones, and creates a named tunnel and a
+    proxied CNAME for the subdomain you choose. The hub then runs your installed `cloudflared` with the
+    tunnel token in `TUNNEL_TOKEN`. If any step fails, the earlier steps are rolled back.
+  - **Quick tunnels.** A `trycloudflare.com` quick tunnel needs no domain (`9aihub public setup --quick`,
+    and `9aihub share --tunnel cloudflare`).
+  - **Controls.** A **Public** badge shows while the hub is reachable. Stop takes one click, and
+    `stop --teardown` deletes the tunnel and DNS record. The token can be removed. Off by default.
+- **Accounts.** The owner signs in with an argon2id password and optional TOTP 2FA, and gets the full
+  dashboard remotely. Basic accounts see their own keys' usage and can chat through their keys.
+  - Cookie sessions: `__Host-`, `Secure; HttpOnly; SameSite=Strict`, 12 h idle / 7 d max.
+  - CSRF token plus an Origin check.
+  - Per-IP sign-in rate limit, and an account lockout with backoff.
+  - `/auth/login|login/totp|session|logout`, `/api/users*`, `/api/me*`, and
+    `9aihub user add|list|disable|enable|delete|reset-password` (owner recovery on the hub's computer).
+- **Hub-issued API keys** (`sk-hub-u-…`).
+  - **Limits:** daily and monthly tokens, daily and monthly USD, requests per minute, model globs and
+    an expiry.
+  - **Enforcement:** checked before routing, and a token reservation keeps concurrent requests from
+    overshooting. Over a limit: `429`/`403` in the client's wire format (OpenAI, Anthropic, Responses),
+    naming the limit and the reset time.
+  - **Storage:** SHA-256 only and shown once. Revocation is immediate.
+  - **Tracking:** request logs record `key_id`. `GET /api/requests?key_id=`, `GET /api/usage/keys`,
+    and `/v1/models` filtered per key.
+  - **API and CLI:** `/api/keys*` and `9aihub key create|list|revoke`.
+- **Audit log** (`GET /api/audit`, *Audit log* page): sign-ins, failed sign-ins, key, user and
+  config changes, and public access on/off, with actor and client IP (`CF-Connecting-IP` is trusted
+  only from loopback). Kept for 366 days.
+- Web UI:
+  - Username/password sign-in with a TOTP step.
+  - **Keys** page: create form with limits, a show-once dialog, usage bars, a per-key request list,
+    and revoke.
+  - **Users** and **Audit log** pages, and a **Public access** card.
+  - Usage › *By key*.
+  - **My usage** for basic accounts, and password/2FA under *My account*.
+  - Chat picks one of the account's hub keys when signed in.
+  - Mock mode covers all of it (`?login`, `?as=user`, `?as=owner`).
+- Store schema v3: `users`, `sessions`, `api_keys`, `key_usage_hourly` (trigger-maintained rollup),
+  `audit_log`, and `requests.key_id`.
 - **CLI Bridge (experimental, opt-in, ADR-009).** New provider kind `cli-bridge` with built-ins
   `claude-cli`, `codex-cli` and `gemini-cli`, all disabled until enabled. The hub runs your
   installed official CLI (`claude -p`, `codex exec`, `gemini`) headless as a subprocess, in an
@@ -17,16 +57,61 @@ configuration.
   Auth failures map to `credential` with a "run `claude login` in a terminal" hint, usage limits to
   `rate_limit`, so routing falls back. Per-bridge concurrency cap (default 2), timeout (300 s) and
   process-group kill on timeout or client disconnect. Requests with client tools skip bridges by
-  default (`[bridges.<id>].tools`). Local requests only: proxied or remote requests never reach a
-  bridge. Cost is $0 and logged as `billing = "subscription"`.
+  default (`[bridges.<id>].tools`). Local requests only: only the owner's local proxy key, from a
+  loopback peer with no forwarding headers and not on a public host name, reaches a bridge; hub
+  keys (`sk-hub-u-…`) and remote users never do. Cost is $0 and logged as
+  `billing = "subscription"`.
 - Built-in profile `hub/subscription` (bridges first, then the balanced tiers). Existing profiles
-  and the default profile are unchanged.
+  and the default profile are unchanged; existing configs get the profile appended once
+  (`profiles_added`), like `hub/free`.
 - `9aihub bridge list|enable <id>|disable <id>|test <id>`; admin API `GET /api/bridges`,
   `PATCH /api/bridges/{id}`, `POST /api/bridges/{id}/test`; config `[bridges.<id>]` and
   `NINEAIHUB_BRIDGE_PATH`.
 - Desktop: **Providers → Subscriptions (experimental)** with per-CLI detection and version, enable
   toggle, test button and a terms note; Live shows a "Subscription" badge instead of a price.
-- Request log: new `billing` column (store migration v3).
+- Request log: new `billing` column (store schema v4).
+- **40 built-in providers** (was 22). New: DeepInfra, Novita AI, Hugging Face Inference Providers,
+  Vercel AI Gateway, Requesty, Inception (Mercury), AI21 (Jamba), Upstage (Solar), Scaleway
+  Generative APIs, OVHcloud AI Endpoints, Baseten Model APIs, Featherless, SambaNova Cloud, StepFun,
+  and the local servers LM Studio, vLLM, llama.cpp server and Jan. Each file cites its sources.
+- **Free tiers are first-class.** Provider files take an optional `[free_tier]` block
+  (`available`, `notes`, `docs_url`, `models`) and `signup_url`. Marked: Gemini, Groq, Cerebras,
+  OpenRouter (`z-ai/glm-5.3:free`), NVIDIA NIM, Cohere, SambaNova and Requesty (free models), plus
+  Vercel AI Gateway, Scaleway and AI21 (free credit). `/api/providers` returns both fields.
+- **`hub/free` profile**: only free-tier models, strongest free coding models first (Kimi K3,
+  DeepSeek V4 Pro and GLM-5.3 on NVIDIA, GLM-5.3 `:free` on OpenRouter, Gemini 3.8 Flash, Qwen 3.8
+  27B on Cerebras/Groq, …), then local models. Requests routed through it are costed at $0 for
+  free-tier models. Configs saved by 0.1.0 get the profile appended once (`profiles_added`).
+- Optional per-provider **`path`** override for endpoints that are not `{base}/v1/chat/completions`
+  (used by DeepInfra's `/v1/openai/chat/completions`).
+- Desktop: **Free tier** filter on the Providers page with limits, free models, sign-up and docs
+  links and a `hub/free` callout; "Free tier" badge on provider cards and in the drawer; new logos.
+- "Code for free" section in the README.
+- README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
+  Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
+  links and a FAQ section. The English README stays the source of truth.
+
+### Changed
+- **View-only links work on this computer and the LAN only** (ADR-008). Through a tunnel, a proxy
+  or the public host name, `/view/*` answers `403`; remote users sign in with an account instead.
+  `9aihub share --tunnel cloudflare` now starts quick public access, and `--tunnel tailscale` no
+  longer prints a viewer link.
+- Requests that carry forwarding headers (or arrive on a public host name) count as public:
+  - `/health` answers `401` there.
+  - The owner's local proxy key gets `401` on `/v1/*` unless *Accept the owner's proxy key* is on.
+  - Extra host names (`view_hosts`, `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist only while
+    public access is on.
+
+### Fixed
+- **Concurrent requests could overshoot a tier's daily budget.** Each attempt now reserves its
+  estimated cost (input tokens plus an output allowance capped by `max_tokens`) before dispatch,
+  the tier counts `spent + reserved` against its cap, and the reservation is settled to the actual
+  cost on completion or released on failure. Overshoot is now bounded by about one request. This is
+  separate from the per-key token reservation of hub keys: the two count different limits.
+
+## [0.2.0] - 2026-12-22
+
+### Added
 - **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
   binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
   **viewer token** (`sk-hub-view-…`, off by default) opens a read-only **Viewer API**
@@ -79,12 +164,6 @@ configuration.
 - Documentation: getting started, configuration, profiles and routing, Squeeze, clients, desktop,
   architecture, adding a provider.
 
-### Fixed
-- **Concurrent requests could overshoot a tier's daily budget.** Each attempt now reserves its
-  estimated cost (input tokens plus an output allowance capped by `max_tokens`) before dispatch,
-  the tier counts `spent + reserved` against its cap, and the reservation is settled to the actual
-  cost on completion or released on failure. Overshoot is now bounded by about one request.
-
 ## [0.1.0] - Unreleased
 
 First public release.
@@ -117,5 +196,6 @@ First public release.
 - **Desktop app** (Tauri 2): tray, overview, live requests, providers, profiles, connect, settings,
   command palette.
 
-[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/modoro-digital/9AiHub/releases/tag/v0.1.0

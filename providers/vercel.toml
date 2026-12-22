@@ -1,0 +1,39 @@
+# verified: 2026-12-21 https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions
+# verified: 2026-12-21 https://vercel.com/docs/ai-gateway/pricing
+# verified: 2026-12-21 https://vercel.com/ai-gateway/models
+# Vercel AI Gateway, OpenAI-compatible Chat Completions API. No markup: AI Gateway charges the
+# provider's list price. Open catalog: any `vendor/model` id from the model list can be routed
+# (unlisted ids are costed at $0). Free monthly credits cover only a subset of models (the
+# "Free Tier" filter on the model list) and stop once you buy credits.
+id = "vercel"
+name = "Vercel AI Gateway"
+wire = "openai-chat"
+base_url = "https://ai-gateway.vercel.sh"
+auth = { kind = "bearer" }
+docs = "https://vercel.com/docs/ai-gateway"
+signup_url = "https://vercel.com/signup"
+tier = "paid"
+open_catalog = true
+
+[free_tier]
+available = true
+notes = "Monthly free credits on a subset of models, rate limited per model; ends when you buy credits"
+docs_url = "https://vercel.com/docs/ai-gateway/pricing"
+
+[[models]]
+id = "google/gemini-helium"
+name = "Gemini Helium (Vercel)"
+context = 1048576
+max_output = 65536
+input_per_mtok = 1.50
+output_per_mtok = 7.50
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "mistral/mistral-5-flash"
+name = "Mistral 5 Flash (Vercel)"
+context = 1000000
+max_output = 256000
+input_per_mtok = 0.21
+output_per_mtok = 0.60
+caps = ["tools", "vision", "streaming"]

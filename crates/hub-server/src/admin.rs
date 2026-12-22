@@ -89,6 +89,9 @@ pub async fn status(State(st): St) -> Response {
 #[derive(Deserialize)]
 pub struct LimitQuery {
     limit: Option<usize>,
+    /// Only requests made with this hub-issued key (ADR-008).
+    #[serde(default)]
+    pub(crate) key_id: Option<String>,
 }
 
 impl LimitQuery {
@@ -101,7 +104,13 @@ impl LimitQuery {
 pub async fn requests(State(st): St, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit();
     let store = st.store.clone();
-    match tokio::task::spawn_blocking(move || store.recent_requests(limit)).await {
+    let key = q.key_id.filter(|k| !k.is_empty());
+    match tokio::task::spawn_blocking(move || match key {
+        Some(k) => store.recent_requests_for_keys(&[k], limit),
+        None => store.recent_requests(limit),
+    })
+    .await
+    {
         Ok(Ok(rows)) => Json(rows).into_response(),
         Ok(Err(e)) => store_err(e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -125,7 +134,12 @@ struct ProviderView<'a> {
     base_url: &'a str,
     tier: &'a str,
     key_url: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signup_url: Option<&'a str>,
     docs: Option<&'a str>,
+    /// Official free tier (`[free_tier]`), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free_tier: Option<&'a hub_registry::FreeTier>,
     auth_kind: &'static str,
     open_catalog: bool,
     /// Created from the app (`POST /api/custom-providers`); deletable.
@@ -192,7 +206,9 @@ pub(crate) fn provider_list(st: &AppState, viewer: bool) -> Response {
             base_url: if viewer { "" } else { &p.base_url },
             tier: &p.tier,
             key_url: p.key_url.as_deref(),
+            signup_url: p.signup_url.as_deref(),
             docs: p.docs.as_deref(),
+            free_tier: p.free_tier.as_ref(),
             auth_kind: auth_kind(&p.auth),
             open_catalog: p.open_catalog,
             custom: crate::custom::is_custom_id(&p.id),
@@ -555,7 +571,7 @@ pub async fn test_account(
         Ok(p) => p,
         Err(e) => return result(false, 0, Some(e.to_string())),
     };
-    let url = upstream::url(provider.wire, &base, &model, false);
+    let url = upstream::endpoint(provider, &base, &model, false);
     let client = st.client_for(&url);
     let started = Instant::now();
     let sent = upstream::build(
@@ -940,6 +956,11 @@ struct ModelEntry {
 }
 
 pub async fn models(State(st): St) -> Response {
+    model_list(&st, |_| true)
+}
+
+/// `ModelEntry` list (as `/api/models`) restricted to ids `keep` accepts.
+pub(crate) fn model_list(st: &AppState, keep: impl Fn(&str) -> bool) -> Response {
     let cfg = st.router_config();
     let accounts = st.accounts();
     let registry = st.registry();
@@ -991,6 +1012,7 @@ pub async fn models(State(st): St) -> Response {
             });
         }
     }
+    out.retain(|m| keep(&m.id));
     Json(out).into_response()
 }
 

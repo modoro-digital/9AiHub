@@ -14,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/modoro-digital/9AiHub"
@@ -59,6 +59,17 @@ jiff = "0.2"
 tempfile = "3"
 pretty_assertions = "1"
 wiremock = "0.6"
+argon2 = "0.5"
+sha2 = "0.10"
+sha1 = "0.10"
+hmac = "0.12"
+
+# argon2id is deliberately slow; unoptimised debug builds make every test login
+# take seconds. Optimise just the hashing crates in dev/test builds.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

@@ -112,6 +112,7 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 | `admin_token` | string | generated | `sk-hub-admin-` + 32 alphanumerics. `/api/*` only (loopback, no proxies). Must differ from `api_key`. |
 | `viewer_token` | string | absent | Read-only dashboard token (`sk-hub-view-` + 32 alphanumerics) for `/view/api/*`. Absent = sharing off. Managed by `9aihub share` ([remote-dashboard.md](remote-dashboard.md)). |
 | `view_hosts` | string[] | `[]` | Tunnel / proxy host names accepted for `/view/*` and the static dashboard only. |
+| `profiles_added` | string[] | `["free"]` | Built-in profiles added after 0.1.0 that were already appended to `router.profiles` once (managed by 9AIHub; a deleted profile is not re-added). |
 | `retention_days` | integer | `30` | Request-log retention. |
 
 ### `[router]`

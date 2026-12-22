@@ -32,10 +32,16 @@ Especially interesting:
 - The read-only viewer (`/view/api/*`, `sk-hub-view-…`): anything that leaks keys, base URLs,
   prompts, responses or upstream error text, lets a viewer token write or reach `/api/*` / `/v1/*`,
   or lets a view host (tunnel host name) reach anything beyond `/view/*` and the static UI
+- Public access (ADR-008): anything reachable on the public host name without an account session
+  or a hub key; bypassing CSRF, the sign-in rate limit, the lockout or TOTP; a basic account
+  reaching anything beyond `/api/me*` or another account's keys; a hub key exceeding its
+  token limits or model allowlist; recovering a hub key, password or Cloudflare token from the API,
+  logs or database; forging the client IP in the audit log
 
 Out of scope: issues that need an attacker who already runs code as your user, exposing 9AIHub to
-the internet yourself (for example a Cursor tunnel) without the `sk-hub` key, and vulnerabilities in
-upstream providers.
+the internet yourself (for example a Cursor tunnel) without the `sk-hub` key, spend-cap overshoot
+by requests that were already in flight (documented), and vulnerabilities in upstream providers and
+Cloudflare.
 
 ## Design notes
 
@@ -56,3 +62,23 @@ upstream providers.
     rate-limited.
   - Clickjacking and referrer leaks: dashboard responses send `X-Frame-Options: DENY` and
     `Referrer-Policy: no-referrer`.
+- Public access, accounts and hub keys (ADR-008, [docs/remote-access.md](docs/remote-access.md)):
+  - Off by default. Turning it on needs an owner account. The public host name passes the Host
+    allowlist only while public access is on.
+  - Nothing is anonymous on it:
+    - `/api/*` needs an owner session; basic accounts reach `/api/me*` only.
+    - `/v1/*` needs a hub key. The owner's proxy key works there only by opt-in.
+    - The admin token and the viewer token are refused.
+    - `/health` answers `401`.
+  - Passwords use argon2id. TOTP follows RFC 6238 with replay protection. Sign-in has a per-IP rate
+    limit and a per-account lockout with exponential backoff. Unknown users are checked against a
+    dummy hash.
+  - Sessions use `__Host-` cookies (`Secure; HttpOnly; SameSite=Strict`), stored as SHA-256 on the
+    hub. They expire after 12 h idle or 7 days. Unsafe requests also need `X-CSRF-Token`, and a
+    present `Origin` must match `Host`.
+  - Hub keys are stored as SHA-256 only and shown once. Revocation applies to the next request.
+    Token limits reserve an estimate before forwarding, so concurrent requests can't overshoot much.
+  - The Cloudflare API token and the tunnel token live in the secret store. The tunnel token is
+    passed to `cloudflared` in `TUNNEL_TOKEN`, not on the command line. 9AIHub never downloads
+    `cloudflared`.
+  - The audit log trusts `CF-Connecting-IP` only from a loopback peer.

@@ -1,0 +1,38 @@
+# verified: 2026-12-21 https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/
+# verified: 2026-12-21 https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-capabilities
+# verified: 2026-12-21 https://docs.docker.com/ai/docker-agent/providers/ovhcloud.md (base URL)
+# OVHcloud AI Endpoints (EU), OpenAI-compatible. Prices in USD per 1M tokens from the catalog.
+# Model ids are case-sensitive. With a key: 400 RPM per project and model; anonymous calls
+# (2 RPM per IP) are not used by 9AIHub.
+id = "ovhcloud"
+name = "OVHcloud AI Endpoints"
+wire = "openai-chat"
+base_url = "https://oai.endpoints.kepler.ai.cloud.ovh.net"
+auth = { kind = "bearer" }
+docs = "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-capabilities"
+signup_url = "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/"
+tier = "cheap"
+
+[[models]]
+id = "gpt-oss-120b"
+name = "GPT-OSS 120B (OVHcloud)"
+context = 131072
+input_per_mtok = 0.09
+output_per_mtok = 0.47
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen3.8-27B"
+name = "Qwen3.8 27B (OVHcloud)"
+context = 262144
+input_per_mtok = 0.47
+output_per_mtok = 3.19
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "DeepSeek-V4.1-Flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (OVHcloud)"
+context = 1000000
+input_per_mtok = 0.31
+output_per_mtok = 1.25
+caps = ["tools", "streaming"]

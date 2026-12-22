@@ -1,0 +1,48 @@
+# verified: 2026-12-21 https://www.scaleway.com/en/docs/generative-apis/quickstart/
+# verified: 2026-12-21 https://www.scaleway.com/en/pricing/model-as-a-service/
+# verified: 2026-12-21 https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/
+# Scaleway Generative APIs (serverless, EU), OpenAI-compatible at https://api.scaleway.ai/v1.
+# Auth: a Scaleway IAM secret key as the bearer token. NOTE: Scaleway prices in EUR (before
+# tax); the EUR figures are stored as-is, so costs read about 5-10% low in USD.
+id = "scaleway"
+name = "Scaleway Generative APIs"
+wire = "openai-chat"
+base_url = "https://api.scaleway.ai"
+auth = { kind = "bearer" }
+docs = "https://www.scaleway.com/en/docs/generative-apis/"
+signup_url = "https://www.scaleway.com/en/generative-apis/"
+tier = "cheap"
+
+[free_tier]
+available = true
+notes = "First 1,000,000 tokens free, then pay-as-you-go"
+docs_url = "https://www.scaleway.com/en/pricing/model-as-a-service/"
+
+[[models]]
+id = "gpt-oss-120b"
+name = "GPT-OSS 120B (Scaleway)"
+context = 128000
+max_output = 32000
+input_per_mtok = 0.15
+output_per_mtok = 0.60
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "qwen3.8-27b"
+name = "Qwen3.8 27B (Scaleway)"
+context = 256000
+max_output = 32000
+input_per_mtok = 0.60
+output_per_mtok = 3.30
+cache_read_per_mtok = 0.12
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "deepseek-v4-flash-0731"
+name = "DeepSeek V4 Flash 0731 (Scaleway)"
+context = 256000
+max_output = 32000
+input_per_mtok = 0.40
+output_per_mtok = 0.80
+cache_read_per_mtok = 0.08
+caps = ["tools", "streaming", "prompt_cache"]

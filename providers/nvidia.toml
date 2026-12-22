@@ -2,6 +2,7 @@
 # verified: 2026-12-21 https://docs.api.nvidia.com/nim/reference/moonshotai-kimi-k3
 # verified: 2026-12-21 https://docs.api.nvidia.com/nim/reference/z-ai-glm-5-3
 # verified: 2026-12-21 https://docs.api.nvidia.com/nim/reference/deepseek-ai-deepseek-v4-pro
+# verified: 2026-12-21 https://www.requesty.ai/blog/free-llm-apis (40 RPM default; third-party summary)
 # NVIDIA API Catalog (build.nvidia.com) hosted NIM endpoints. This is a trial service under the
 # NVIDIA API Trial Terms of Service with no per-token price, so prices are 0 and the tier is
 # `free`; expect strict rate limits. Open catalog: any `publisher/model` id from the catalog can
@@ -12,8 +13,15 @@ wire = "openai-chat"
 base_url = "https://integrate.api.nvidia.com"
 auth = { kind = "bearer" }
 docs = "https://docs.api.nvidia.com/nim/reference/llm-apis"
+signup_url = "https://build.nvidia.com"
 tier = "free"
 open_catalog = true
+
+[free_tier]
+available = true
+notes = "API Catalog trial: no per-token charge, about 40 RPM; for prototyping under the trial terms"
+docs_url = "https://docs.api.nvidia.com/nim/reference/llm-apis"
+models = ["moonshotai/kimi-k3", "z-ai/glm-5.3", "deepseek-ai/deepseek-v4-pro"]
 
 [[models]]
 id = "moonshotai/kimi-k3"

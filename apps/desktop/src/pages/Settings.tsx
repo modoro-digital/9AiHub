@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, Card, ErrorState, Input, PageHeader, Skeleton, Switch } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlay";
 import { ShareSection } from "@/components/settings/ShareSection";
+import { PublicAccessSection } from "@/components/settings/PublicAccessSection";
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -46,7 +47,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Router behaviour, data retention and appearance."
+        description="Router behaviour, data retention, public access and appearance."
         actions={
           <>
             {dirty && (
@@ -94,6 +95,8 @@ export function SettingsPage() {
             </>
           )
         )}
+
+        <PublicAccessSection />
 
         <ShareSection />
 

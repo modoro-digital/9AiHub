@@ -374,7 +374,7 @@ export function LiveFlow({ className }: { className?: string }) {
         className="absolute grid place-items-center rounded-[18px] border border-transparent"
         style={{ left: hx - HUB, top: hy - HUB, width: HUB * 2, height: HUB * 2 }}
       >
-        <Logo className="size-full rounded-[18px] shadow-[0_8px_28px_-8px_rgb(109_85_240/0.75)]" />
+        <Logo large className="size-full rounded-[18px] shadow-[0_8px_28px_-8px_rgb(109_85_240/0.75)]" />
       </div>
       <div className="pointer-events-none absolute text-center" style={{ left: hx - 80, top: hy + HUB + 8, width: 160 }}>
         <p className="text-[12px] font-semibold tracking-[-0.01em] text-fg">9AIHub</p>

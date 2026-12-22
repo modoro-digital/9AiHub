@@ -6,10 +6,15 @@
 //! [`BreakdownRow`], [`RouteStat`], [`Dimension`]).
 #![forbid(unsafe_code)]
 
+mod accounts;
 pub mod analytics;
 mod fsutil;
 mod secrets;
 mod store;
+pub use accounts::{
+    lockout_ms, ApiKey, AuditEntry, KeyLimits, KeyUsage, LoginFailure, Session, User, UserRole,
+    LOCKOUT_AFTER, LOCKOUT_BASE_MS, LOCKOUT_MAX_MS,
+};
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 #[cfg(test)]
@@ -125,7 +130,67 @@ pub struct Config {
     /// A bridge missing here is disabled.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bridges: BTreeMap<String, BridgeSettings>,
+    /// Public access through Cloudflare (ADR-008). Off by default.
+    #[serde(default)]
+    pub public: PublicConfig,
+    /// Built-in profiles introduced after this config was written that have already been
+    /// added to `router.profiles` once (see [`PROFILES_ADDED_LATER`]). A profile the user
+    /// deletes afterwards stays deleted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles_added: Vec<String>,
 }
+
+/// How the hub is exposed publicly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum PublicMode {
+    /// Named Cloudflare Tunnel on the owner's domain.
+    #[default]
+    Named,
+    /// `cloudflared tunnel --url` (random `*.trycloudflare.com` host).
+    Quick,
+}
+
+/// Public access settings (ADR-008). Cloudflare tokens live in the secret
+/// store, never here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PublicConfig {
+    /// Master switch: the public hostname passes the Host allowlist and
+    /// `cloudflared` runs only while this is true.
+    pub enabled: bool,
+    pub mode: PublicMode,
+    /// Public hostname, e.g. `hub.example.com` (named mode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tunnel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dns_record_id: Option<String>,
+    /// Accept the owner's local proxy key on the public hostname (off by default).
+    pub allow_owner_key: bool,
+}
+
+impl PublicConfig {
+    /// Every host name that is public (named hostname + quick tunnel hosts).
+    pub fn hosts<'a>(&'a self, view_hosts: &'a [String]) -> impl Iterator<Item = &'a str> {
+        self.hostname
+            .as_deref()
+            .into_iter()
+            .chain(view_hosts.iter().map(String::as_str))
+    }
+}
+
+/// Built-in profiles added after 0.1.0. Configs saved earlier persist their profile list,
+/// so these are appended once on load.
+pub const PROFILES_ADDED_LATER: &[&str] =
+    &[hub_router::FREE_PROFILE, hub_router::SUBSCRIPTION_PROFILE];
 
 impl Default for Config {
     fn default() -> Self {
@@ -140,6 +205,8 @@ impl Default for Config {
             viewer_token: None,
             view_hosts: Vec::new(),
             bridges: BTreeMap::new(),
+            public: PublicConfig::default(),
+            profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -158,6 +225,8 @@ struct ConfigFile {
     viewer_token: Option<String>,
     view_hosts: Option<Vec<String>>,
     bridges: Option<BTreeMap<String, BridgeSettings>>,
+    public: Option<PublicConfig>,
+    profiles_added: Option<Vec<String>>,
 }
 
 impl ConfigFile {
@@ -176,6 +245,8 @@ impl ConfigFile {
                 .filter(|t| !t.is_empty()),
             view_hosts: self.view_hosts.unwrap_or_default(),
             bridges: self.bridges.unwrap_or_default(),
+            public: self.public.unwrap_or_default(),
+            profiles_added: self.profiles_added.unwrap_or_default(),
         }
     }
 }
@@ -215,10 +286,40 @@ impl Config {
             cfg.viewer_token = None;
             changed = true;
         }
+        if cfg.add_new_builtin_profiles() {
+            changed = true;
+        }
         if changed {
             cfg.save(path)?;
         }
         Ok(cfg)
+    }
+
+    /// Append built-in profiles from [`PROFILES_ADDED_LATER`] that this config has never
+    /// seen (e.g. `hub/free` for configs saved by 0.1.0). Returns `true` when it changed.
+    pub fn add_new_builtin_profiles(&mut self) -> bool {
+        let mut changed = false;
+        for id in PROFILES_ADDED_LATER {
+            if self.profiles_added.iter().any(|s| s == id) {
+                continue;
+            }
+            let present = self
+                .router
+                .profiles
+                .iter()
+                .any(|p| p.id.eq_ignore_ascii_case(id));
+            if !present {
+                if let Some(p) = hub_router::default_profiles()
+                    .into_iter()
+                    .find(|p| p.id == *id)
+                {
+                    self.router.profiles.push(p);
+                }
+            }
+            self.profiles_added.push(id.to_string());
+            changed = true;
+        }
+        changed
     }
 
     /// Parse TOML text into a config (missing fields take defaults).
@@ -298,8 +399,22 @@ pub fn normalize_host(host: &str) -> String {
 /// Prefix of [`Config::viewer_token`].
 pub const VIEWER_TOKEN_PREFIX: &str = "sk-hub-view-";
 
+/// Prefix of hub-issued `/v1` keys (ADR-008).
+pub const HUB_KEY_PREFIX: &str = "sk-hub-u-";
+
 /// Prefix of [`Config::admin_token`].
 pub const ADMIN_TOKEN_PREFIX: &str = "sk-hub-admin-";
+
+/// `n` random alphanumerics from the OS-seeded CSPRNG.
+pub fn random_token(n: usize) -> String {
+    use rand::distributions::Alphanumeric;
+    use rand::Rng;
+    rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(n)
+        .map(char::from)
+        .collect()
+}
 
 fn random_suffix() -> String {
     use rand::distributions::Alphanumeric;
@@ -366,6 +481,9 @@ pub struct RequestLog {
     /// (ADR-009, cost reported as 0); `None` for metered API usage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub billing: Option<String>,
+    /// Hub-issued API key (`api_keys.id`) that made the request (ADR-008).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
 }
 
 /// [`RequestLog::billing`] value of CLI-bridge requests.

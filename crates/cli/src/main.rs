@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod bridge;
+mod remote;
 mod share;
 
 use std::io::{BufRead, IsTerminal, Write};
@@ -53,10 +54,24 @@ enum Cmd {
     Clients,
     /// Show the running server's status and today's usage
     Status,
-    /// Print the proxy API key and the admin token (masked unless --show)
+    /// Print the proxy API key and the admin token (masked unless --show),
+    /// or manage hub-issued /v1 keys: `key create|list|revoke`
+    #[command(args_conflicts_with_subcommands = true)]
     Key {
         #[arg(long)]
         show: bool,
+        #[command(subcommand)]
+        cmd: Option<remote::KeyCmd>,
+    },
+    /// Dashboard accounts: add, list, disable, enable, delete, reset-password
+    User {
+        #[command(subcommand)]
+        cmd: remote::UserCmd,
+    },
+    /// Public access through Cloudflare: setup, status, stop
+    Public {
+        #[command(subcommand)]
+        cmd: remote::PublicCmd,
     },
     /// Add a provider API key. Reads the key from stdin: `echo $KEY | 9aihub add-key anthropic`
     AddKey {
@@ -145,7 +160,10 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Disconnect { client } => disconnect(&client),
         Cmd::Clients => list_clients(&paths),
         Cmd::Status => status(&paths).await,
-        Cmd::Key { show } => key(&paths, show),
+        Cmd::Key { cmd: Some(c), .. } => remote::key(&paths, c),
+        Cmd::Key { show, cmd: None } => key(&paths, show),
+        Cmd::User { cmd } => remote::user(&paths, cmd),
+        Cmd::Public { cmd } => remote::public(&paths, cmd).await,
         Cmd::AddKey {
             provider,
             label,
@@ -899,6 +917,67 @@ mod tests {
         let c =
             Cli::try_parse_from(["9aihub", "add-key", "openai", "--label", "work"]).expect("parse");
         assert!(matches!(c.cmd, Some(Cmd::AddKey { .. })));
+        // ADR-008 commands; `key --show` keeps working.
+        let c = Cli::try_parse_from(["9aihub", "key", "--show"]).expect("parse");
+        assert!(matches!(
+            c.cmd,
+            Some(Cmd::Key {
+                show: true,
+                cmd: None
+            })
+        ));
+        let c = Cli::try_parse_from([
+            "9aihub",
+            "key",
+            "create",
+            "--user",
+            "bob",
+            "--daily-tokens",
+            "1000000",
+            "--monthly-tokens",
+            "20000000",
+            "--rpm",
+            "30",
+            "--models",
+            "hub/*,openai/*",
+            "--expires",
+            "30d",
+        ])
+        .expect("parse");
+        match c.cmd {
+            Some(Cmd::Key {
+                cmd: Some(remote::KeyCmd::Create(a)),
+                ..
+            }) => {
+                assert_eq!(a.models, vec!["hub/*", "openai/*"]);
+                assert_eq!(a.daily_tokens, Some(1_000_000));
+            }
+            _ => panic!("key create"),
+        }
+        for args in [
+            vec!["9aihub", "key", "list"],
+            vec!["9aihub", "key", "revoke", "key_1"],
+            vec!["9aihub", "user", "add", "bob"],
+            vec!["9aihub", "user", "add", "boss", "--owner"],
+            vec!["9aihub", "user", "list"],
+            vec!["9aihub", "user", "disable", "bob"],
+            vec!["9aihub", "user", "delete", "bob"],
+            vec!["9aihub", "user", "reset-password", "owner", "--reset-totp"],
+            vec![
+                "9aihub",
+                "public",
+                "setup",
+                "--zone",
+                "example.com",
+                "--subdomain",
+                "hub",
+            ],
+            vec!["9aihub", "public", "setup", "--quick"],
+            vec!["9aihub", "public", "status"],
+            vec!["9aihub", "public", "stop", "--teardown"],
+        ] {
+            Cli::try_parse_from(&args).unwrap_or_else(|e| panic!("{args:?}: {e}"));
+        }
     }
 
     #[test]

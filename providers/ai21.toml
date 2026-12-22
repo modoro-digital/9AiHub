@@ -1,0 +1,40 @@
+# verified: 2026-12-21 https://docs.ai21.com/reference/jamba-1-6-api-ref
+# verified: 2026-12-21 https://docs.ai21.com/docs/jamba-foundation-models
+# verified: 2026-12-21 https://www.ai21.com/pricing
+# verified: 2026-12-21 https://docs.ai21.com/docs/usage-cost
+# AI21 Studio chat completions (POST https://api.ai21.com/studio/v1/chat/completions). Prices in
+# USD per 1M tokens. max_tokens is capped at 4096, and streaming must be off when tools are
+# sent. jamba-large points to jamba-large-1.7-2025-07, jamba-mini to jamba-mini-2-2026-01.
+id = "ai21"
+name = "AI21 Labs (Jamba)"
+wire = "openai-chat"
+base_url = "https://api.ai21.com/studio"
+auth = { kind = "bearer" }
+docs = "https://docs.ai21.com"
+signup_url = "https://www.ai21.com"
+tier = "paid"
+
+[free_tier]
+available = true
+notes = "$10 trial credit for new accounts, valid for 3 months"
+docs_url = "https://docs.ai21.com/docs/usage-cost"
+
+[[models]]
+id = "jamba-large"
+name = "Jamba Large"
+context = 256000
+max_output = 4096
+input_per_mtok = 2.0
+output_per_mtok = 8.0
+caps = ["tools", "streaming"]
+aliases = ["jamba-large-1.7-2025-07"]
+
+[[models]]
+id = "jamba-mini"
+name = "Jamba Mini"
+context = 256000
+max_output = 4096
+input_per_mtok = 0.20
+output_per_mtok = 0.40
+caps = ["tools", "streaming"]
+aliases = ["jamba-mini-2-2026-01"]

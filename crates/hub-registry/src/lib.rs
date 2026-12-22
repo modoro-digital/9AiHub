@@ -67,6 +67,29 @@ pub struct ModelInfo {
     pub aliases: Vec<String>,
 }
 
+/// An official free tier (`[free_tier]` in a provider file).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FreeTier {
+    /// Whether the provider currently offers a free tier. Default `true`.
+    #[serde(default = "default_true")]
+    pub available: bool,
+    /// One line on the limits, e.g. "30 RPM, 14,400 req/day".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// Official page that documents the free tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs_url: Option<String>,
+    /// Listed model ids usable at no cost on the free tier. Only these are used by the
+    /// `hub/free` profile and costed at $0 there. Empty = a trial credit or free quota
+    /// that is not tied to specific models.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
 impl ModelInfo {
     pub fn has(&self, cap: Capability) -> bool {
         self.caps.contains(&cap)
@@ -124,6 +147,14 @@ pub struct Provider {
     /// URL where users create API keys (shown in the UI).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_url: Option<String>,
+    /// URL where users create an account (shown in the UI's free-tier section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signup_url: Option<String>,
+    /// Endpoint path appended to `base_url` instead of the wire's default
+    /// (`/v1/chat/completions`, `/v1/messages`). Must start with `/`. Not allowed for
+    /// the `gemini` wire, whose path depends on the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// "subscription" | "paid" | "cheap" | "free" | "local" — default tier hint for profiles.
     #[serde(default = "default_tier")]
     pub tier: String,
@@ -132,6 +163,9 @@ pub struct Provider {
     pub open_catalog: bool,
     #[serde(default)]
     pub models: Vec<ModelInfo>,
+    /// Official free tier, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_tier: Option<FreeTier>,
     /// Present only for `kind = "cli-bridge"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridge: Option<BridgeDef>,
@@ -163,6 +197,22 @@ impl Provider {
                     .find(|m| m.aliases.iter().any(|a| a.eq_ignore_ascii_case(id)))
             })
     }
+
+    /// Whether `model` (id or alias) is listed in this provider's available free tier.
+    pub fn is_free_tier_model(&self, model: &str) -> bool {
+        let Some(ft) = self.free_tier.as_ref().filter(|f| f.available) else {
+            return false;
+        };
+        let Some(m) = self.model(model) else {
+            return false;
+        };
+        ft.models.iter().any(|f| f.eq_ignore_ascii_case(&m.id))
+    }
+
+    /// Whether the provider offers an official free tier.
+    pub fn has_free_tier(&self) -> bool {
+        self.free_tier.as_ref().is_some_and(|f| f.available)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -173,9 +223,14 @@ pub struct Registry {
 /// Built-in provider files, embedded at compile time. Keep in sync with `/providers`
 /// (a test asserts this list matches the directory contents).
 pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
+    ("ai21.toml", include_str!("../../../providers/ai21.toml")),
     (
         "anthropic.toml",
         include_str!("../../../providers/anthropic.toml"),
+    ),
+    (
+        "baseten.toml",
+        include_str!("../../../providers/baseten.toml"),
     ),
     (
         "cerebras.toml",
@@ -202,8 +257,16 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/dashscope.toml"),
     ),
     (
+        "deepinfra.toml",
+        include_str!("../../../providers/deepinfra.toml"),
+    ),
+    (
         "deepseek.toml",
         include_str!("../../../providers/deepseek.toml"),
+    ),
+    (
+        "featherless.toml",
+        include_str!("../../../providers/featherless.toml"),
     ),
     (
         "fireworks.toml",
@@ -219,8 +282,25 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     ),
     ("groq.toml", include_str!("../../../providers/groq.toml")),
     (
+        "huggingface.toml",
+        include_str!("../../../providers/huggingface.toml"),
+    ),
+    (
         "hyperbolic.toml",
         include_str!("../../../providers/hyperbolic.toml"),
+    ),
+    (
+        "inception.toml",
+        include_str!("../../../providers/inception.toml"),
+    ),
+    ("jan.toml", include_str!("../../../providers/jan.toml")),
+    (
+        "llamacpp.toml",
+        include_str!("../../../providers/llamacpp.toml"),
+    ),
+    (
+        "lmstudio.toml",
+        include_str!("../../../providers/lmstudio.toml"),
     ),
     (
         "minimax.toml",
@@ -239,6 +319,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/nebius.toml"),
     ),
     (
+        "novita.toml",
+        include_str!("../../../providers/novita.toml"),
+    ),
+    (
         "nvidia.toml",
         include_str!("../../../providers/nvidia.toml"),
     ),
@@ -255,13 +339,42 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/openrouter.toml"),
     ),
     (
+        "ovhcloud.toml",
+        include_str!("../../../providers/ovhcloud.toml"),
+    ),
+    (
+        "requesty.toml",
+        include_str!("../../../providers/requesty.toml"),
+    ),
+    (
+        "sambanova.toml",
+        include_str!("../../../providers/sambanova.toml"),
+    ),
+    (
+        "scaleway.toml",
+        include_str!("../../../providers/scaleway.toml"),
+    ),
+    (
         "siliconflow.toml",
         include_str!("../../../providers/siliconflow.toml"),
+    ),
+    (
+        "stepfun.toml",
+        include_str!("../../../providers/stepfun.toml"),
     ),
     (
         "together.toml",
         include_str!("../../../providers/together.toml"),
     ),
+    (
+        "upstage.toml",
+        include_str!("../../../providers/upstage.toml"),
+    ),
+    (
+        "vercel.toml",
+        include_str!("../../../providers/vercel.toml"),
+    ),
+    ("vllm.toml", include_str!("../../../providers/vllm.toml")),
     ("xai.toml", include_str!("../../../providers/xai.toml")),
     ("zai.toml", include_str!("../../../providers/zai.toml")),
 ];
@@ -289,6 +402,104 @@ fn check_price(file: &str, model: &str, field: &str, v: f64) -> Result<(), Regis
             format!("model '{model}': {field} must be a finite number >= 0"),
         ))
     }
+}
+
+fn valid_http_url(u: &str) -> bool {
+    let rest = u
+        .strip_prefix("https://")
+        .or_else(|| u.strip_prefix("http://"));
+    match rest {
+        Some(r) => {
+            let host = r.split(['/', '?', '#']).next().unwrap_or("");
+            !host.is_empty() && !u.chars().any(char::is_whitespace)
+        }
+        None => false,
+    }
+}
+
+fn check_url(file: &str, field: &str, v: &Option<String>) -> Result<(), RegistryError> {
+    match v {
+        Some(u) if !valid_http_url(u.trim()) => Err(invalid(
+            file,
+            format!("{field} '{u}' must be an http:// or https:// URL with a host"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn validate_path(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
+    let Some(path) = p.path.as_mut() else {
+        return Ok(());
+    };
+    let trimmed = path.trim().to_string();
+    if p.wire == WireFormat::Gemini {
+        return Err(invalid(
+            file,
+            "path is not supported for wire 'gemini' (its path depends on the model)",
+        ));
+    }
+    if !trimmed.starts_with('/')
+        || trimmed.len() < 2
+        || trimmed.contains("://")
+        || trimmed.contains("//")
+        || trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c == '?' || c == '#')
+    {
+        return Err(invalid(
+            file,
+            format!(
+                "path '{path}' must start with '/' and contain no scheme, query, fragment or spaces"
+            ),
+        ));
+    }
+    *path = trimmed;
+    Ok(())
+}
+
+fn validate_free_tier(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
+    let Some(ft) = &p.free_tier else {
+        return Ok(());
+    };
+    if let Some(n) = &ft.notes {
+        if n.trim().is_empty() || n.contains('\n') || n.contains('\r') {
+            return Err(invalid(
+                file,
+                "free_tier.notes must be a single non-empty line",
+            ));
+        }
+    }
+    check_url(file, "free_tier.docs_url", &ft.docs_url)?;
+    if !ft.available && !ft.models.is_empty() {
+        return Err(invalid(
+            file,
+            "free_tier.models must be empty when free_tier.available = false",
+        ));
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for id in &ft.models {
+        let Some(m) = p.model(id) else {
+            return Err(invalid(
+                file,
+                format!("free_tier.models: '{id}' is not a listed model"),
+            ));
+        };
+        let key = m.id.to_ascii_lowercase();
+        if seen.contains(&key) {
+            return Err(invalid(file, format!("free_tier.models: duplicate '{id}'")));
+        }
+        seen.push(key);
+    }
+    // Store canonical model ids so lookups by id or alias both match.
+    let canonical: Vec<String> = ft
+        .models
+        .iter()
+        .filter_map(|id| p.model(id).map(|m| m.id.clone()))
+        .collect();
+    if let Some(ft) = p.free_tier.as_mut() {
+        ft.models = canonical;
+    }
+    Ok(())
 }
 
 fn validate(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
@@ -377,7 +588,7 @@ fn validate_bridge(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
     validate_models(file, p)
 }
 
-fn validate_models(file: &str, p: &Provider) -> Result<(), RegistryError> {
+fn validate_models(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
     let mut seen: Vec<String> = Vec::new();
     for m in &p.models {
         if m.id.trim().is_empty() {
@@ -408,6 +619,9 @@ fn validate_models(file: &str, p: &Provider) -> Result<(), RegistryError> {
             seen.push(key);
         }
     }
+    check_url(file, "signup_url", &p.signup_url)?;
+    validate_path(file, p)?;
+    validate_free_tier(file, p)?;
     Ok(())
 }
 
@@ -496,6 +710,31 @@ impl Registry {
             + usage.output_tokens as f64 * m.output_per_mtok;
         total / 1e6
     }
+
+    /// Whether `model` is in `provider`'s free tier (see [`Provider::is_free_tier_model`]).
+    pub fn is_free_tier_model(&self, provider: &str, model: &str) -> bool {
+        self.get(provider)
+            .is_some_and(|p| p.is_free_tier_model(model))
+    }
+
+    /// Like [`Registry::cost`], but a free-tier model used on the free tier costs $0.
+    ///
+    /// `on_free_tier` is the caller's statement that the key in use is a free-tier key
+    /// (the server passes `true` for requests routed through the `hub/free` profile).
+    /// The same model id is often billed on a paid key (Gemini, Groq, Cerebras), so a
+    /// free-tier model reached any other way keeps its listed price.
+    pub fn cost_on_tier(
+        &self,
+        provider: &str,
+        model: &str,
+        usage: &Usage,
+        on_free_tier: bool,
+    ) -> f64 {
+        if on_free_tier && self.is_free_tier_model(provider, model) {
+            return 0.0;
+        }
+        self.cost(provider, model, usage)
+    }
 }
 
 #[cfg(test)]
@@ -555,7 +794,10 @@ output_per_mtok = 4.0
         for (file, src) in BUILTIN_PROVIDER_FILES {
             let p = Registry::parse_provider(file, src).unwrap_or_else(|e| panic!("{file}: {e}"));
             assert_eq!(format!("{}.toml", p.id), *file);
-            assert!(!p.models.is_empty(), "{file} has no models");
+            // Local servers (LM Studio, vLLM, ...) may list no models: ids depend on what
+            // the user loads, so they rely on the open catalog.
+            let local_open = p.tier == "local" && p.open_catalog;
+            assert!(local_open || !p.models.is_empty(), "{file} has no models");
             assert!(
                 src.starts_with("# verified: "),
                 "{file} must start with a `# verified:` comment"
@@ -764,6 +1006,209 @@ context = 1000
             .collect();
         assert_eq!(found, vec!["acme", "beta"]);
         assert!(reg.find_model("missing").is_empty());
+    }
+
+    #[test]
+    fn builtin_ids_unique_and_urls_valid() {
+        let reg = Registry::builtin();
+        assert!(
+            BUILTIN_PROVIDER_FILES.len() >= 40,
+            "expected 40+ built-in providers"
+        );
+        let mut ids: Vec<&str> = Vec::new();
+        for p in reg.providers() {
+            assert!(!ids.contains(&p.id.as_str()), "duplicate id {}", p.id);
+            ids.push(&p.id);
+            assert!(
+                p.is_bridge() || valid_http_url(&p.base_url),
+                "{}: base_url",
+                p.id
+            );
+            for (field, u) in [
+                ("docs", &p.docs),
+                ("key_url", &p.key_url),
+                ("signup_url", &p.signup_url),
+            ] {
+                if let Some(u) = u {
+                    assert!(u.starts_with("https://"), "{}: {field} {u}", p.id);
+                    assert!(valid_http_url(u), "{}: {field} {u}", p.id);
+                }
+            }
+            if p.tier == "local" {
+                assert_eq!(p.auth, AuthKind::None, "{}", p.id);
+                assert!(
+                    p.base_url.starts_with("http://127.0.0.1:"),
+                    "{}: local servers bind to loopback",
+                    p.id
+                );
+                assert!(p.free_tier.is_none(), "{}: local is already free", p.id);
+            } else if !p.is_bridge() {
+                assert!(p.base_url.starts_with("https://"), "{}", p.id);
+            }
+        }
+        assert_eq!(ids.len(), BUILTIN_PROVIDER_FILES.len());
+    }
+
+    #[test]
+    fn builtin_free_tiers_and_paths() {
+        let reg = Registry::builtin();
+        for p in reg.providers() {
+            if let Some(ft) = &p.free_tier {
+                assert!(ft.available, "{}", p.id);
+                let notes = ft.notes.as_deref().unwrap_or("");
+                assert!(!notes.is_empty() && notes.len() <= 140, "{}: notes", p.id);
+                let docs = ft.docs_url.as_deref().unwrap_or("");
+                assert!(docs.starts_with("https://"), "{}: docs_url", p.id);
+                assert!(
+                    p.signup_url.is_some(),
+                    "{}: free tier needs signup_url",
+                    p.id
+                );
+                for m in &ft.models {
+                    assert!(p.is_free_tier_model(m), "{}: {m}", p.id);
+                }
+            }
+            if let Some(path) = &p.path {
+                assert!(path.starts_with('/'), "{}", p.id);
+                assert_ne!(p.wire, WireFormat::Gemini, "{}", p.id);
+            }
+        }
+        let with_models: Vec<&str> = reg
+            .providers()
+            .filter(|p| p.free_tier.as_ref().is_some_and(|f| !f.models.is_empty()))
+            .map(|p| p.id.as_str())
+            .collect();
+        for id in [
+            "cerebras",
+            "cohere",
+            "gemini",
+            "groq",
+            "nvidia",
+            "openrouter",
+            "requesty",
+            "sambanova",
+        ] {
+            assert!(with_models.contains(&id), "{id} should list free models");
+        }
+        assert!(reg.is_free_tier_model("openrouter", "z-ai/glm-5.3:free"));
+        assert!(!reg.is_free_tier_model("openrouter", "anthropic/claude-opus-5.5"));
+        assert!(!reg.is_free_tier_model("anthropic", "claude-opus-5-5"));
+        let di = reg.get("deepinfra").expect("deepinfra");
+        assert_eq!(di.path.as_deref(), Some("/chat/completions"));
+        assert_eq!(di.base_url, "https://api.deepinfra.com/v1/openai");
+    }
+
+    #[test]
+    fn path_and_free_tier_parse_and_validate() {
+        let src = MINIMAL.replace(
+            "auth = { kind = \"bearer\" }",
+            "auth = { kind = \"bearer\" }\npath = \" /chat/completions \"\nsignup_url = \"https://acme.test/join\"\n\n[free_tier]\nnotes = \"10 RPM\"\ndocs_url = \"https://acme.test/free\"\nmodels = [\"Acme-Large-2026\"]",
+        );
+        let p = Registry::parse_provider("acme.toml", &src).expect("parse");
+        assert_eq!(p.path.as_deref(), Some("/chat/completions"));
+        assert_eq!(p.signup_url.as_deref(), Some("https://acme.test/join"));
+        let ft = p.free_tier.as_ref().expect("free tier");
+        assert!(ft.available, "available defaults to true");
+        assert!(p.has_free_tier());
+        // Aliases resolve to the listed model.
+        assert!(p.is_free_tier_model("acme-large"));
+        assert!(p.is_free_tier_model("ACME-LARGE-2026"));
+        assert!(!p.is_free_tier_model("acme-small"));
+        assert!(!p.is_free_tier_model("unknown"));
+        // Existing files without the new fields still parse unchanged.
+        let plain = acme();
+        assert!(plain.path.is_none() && plain.free_tier.is_none() && plain.signup_url.is_none());
+        assert!(!plain.has_free_tier());
+
+        let with = |extra: &str| {
+            MINIMAL.replace(
+                "auth = { kind = \"bearer\" }",
+                &format!("auth = {{ kind = \"bearer\" }}\n{extra}"),
+            )
+        };
+        let bad: Vec<(&str, String)> = vec![
+            ("relative path", with("path = \"chat/completions\"")),
+            ("slash only", with("path = \"/\"")),
+            ("path with query", with("path = \"/chat?x=1\"")),
+            ("path with scheme", with("path = \"/https://x/y\"")),
+            ("path with space", with("path = \"/chat completions\"")),
+            (
+                "gemini path",
+                with("path = \"/x\"").replace("openai-chat", "gemini"),
+            ),
+            ("bad signup", with("signup_url = \"acme.test\"")),
+            (
+                "unknown free model",
+                with("[free_tier]\nnotes = \"x\"\nmodels = [\"nope\"]"),
+            ),
+            (
+                "dup free model",
+                with("[free_tier]\nmodels = [\"acme-large\", \"Acme-Large-2026\"]"),
+            ),
+            ("multi-line notes", with("[free_tier]\nnotes = \"a\\nb\"")),
+            ("blank notes", with("[free_tier]\nnotes = \"  \"")),
+            ("bad docs_url", with("[free_tier]\ndocs_url = \"ftp://x\"")),
+            (
+                "unavailable with models",
+                with("[free_tier]\navailable = false\nmodels = [\"acme-large\"]"),
+            ),
+        ];
+        for (name, src) in bad {
+            let r = Registry::parse_provider("acme.toml", &src);
+            assert!(
+                matches!(r, Err(RegistryError::Invalid { .. })),
+                "{name}: {r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn free_tier_models_cost_zero_on_free_tier() {
+        let mut reg = Registry::default();
+        let src = MINIMAL.replace(
+            "auth = { kind = \"bearer\" }",
+            "auth = { kind = \"bearer\" }\n\n[free_tier]\nnotes = \"x\"\nmodels = [\"acme-large\"]",
+        );
+        reg.insert(Registry::parse_provider("acme.toml", &src).expect("parse"));
+        let u = Usage {
+            input_tokens: 1_000_000,
+            output_tokens: 1_000_000,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+        };
+        // On the free tier a listed free model costs nothing...
+        assert_eq!(reg.cost_on_tier("acme", "acme-large", &u, true), 0.0);
+        assert_eq!(reg.cost_on_tier("acme", "acme-large-2026", &u, true), 0.0);
+        // ...a paid key is still billed at list price...
+        assert!((reg.cost_on_tier("acme", "acme-large", &u, false) - 10.0).abs() < 1e-9);
+        // ...and a model outside the free tier is billed either way.
+        assert!((reg.cost_on_tier("acme", "acme-small", &u, true) - 5.0).abs() < 1e-9);
+
+        // Built-ins: free-only models are $0 whatever the route; key-level free tiers
+        // are $0 only on the free tier.
+        let reg = Registry::builtin();
+        for (prov, model) in [
+            ("openrouter", "z-ai/glm-5.3:free"),
+            ("nvidia", "moonshotai/kimi-k3"),
+            ("cohere", "command-a-plus-05-2026"),
+            ("requesty", "google/gemma-4-31b-it"),
+            ("sambanova", "gpt-oss-120b"),
+        ] {
+            assert_eq!(reg.cost(prov, model, &u), 0.0, "{prov}/{model}");
+            assert_eq!(reg.cost_on_tier(prov, model, &u, true), 0.0);
+        }
+        assert!(reg.cost("gemini", "gemini-3.8-flash", &u) > 0.0);
+        assert_eq!(
+            reg.cost_on_tier("gemini", "gemini-3.8-flash", &u, true),
+            0.0
+        );
+        assert_eq!(
+            reg.cost_on_tier("groq", "openai/gpt-oss-120b", &u, true),
+            0.0
+        );
+        assert!(reg.cost_on_tier("groq", "openai/gpt-oss-120b", &u, false) > 0.0);
+        // Not a free-tier model: billed even when routed through hub/free.
+        assert!(reg.cost_on_tier("gemini", "gemini-4-carbon", &u, true) > 0.0);
     }
 
     #[test]

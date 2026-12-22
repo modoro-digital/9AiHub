@@ -29,7 +29,9 @@ use hub_translate::{
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::auth::Principal;
 use crate::auth::RequestOrigin;
+use crate::keys::{Calendar, Reservation};
 use crate::state::AppState;
 use crate::upstream::{self, Target};
 use crate::util;
@@ -51,6 +53,7 @@ fn origin_local(origin: Option<Extension<RequestOrigin>>) -> bool {
 
 pub async fn anthropic_messages(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -58,6 +61,7 @@ pub async fn anthropic_messages(
     handle(
         st,
         WireFormat::AnthropicMessages,
+        principal,
         origin_local(origin),
         headers,
         body,
@@ -67,6 +71,7 @@ pub async fn anthropic_messages(
 
 pub async fn openai_chat(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -74,6 +79,7 @@ pub async fn openai_chat(
     handle(
         st,
         WireFormat::OpenaiChat,
+        principal,
         origin_local(origin),
         headers,
         body,
@@ -84,6 +90,7 @@ pub async fn openai_chat(
 /// `POST /v1/responses` (OpenAI Responses API, stateless; used by Codex CLI).
 pub async fn openai_responses(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     origin: Option<Extension<RequestOrigin>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -91,6 +98,7 @@ pub async fn openai_responses(
     handle(
         st,
         WireFormat::OpenaiResponses,
+        principal,
         origin_local(origin),
         headers,
         body,
@@ -208,6 +216,10 @@ struct Ctx {
     /// Budget reservation of the committed attempt; settled in [`Ctx::complete`],
     /// released if the context is dropped first.
     reservation: Option<BudgetReservation>,
+    /// Hub-key reservation to settle when the request ends (ADR-008). Independent of
+    /// the tier-budget reservation above: one counts per-key limits, the other a
+    /// profile tier's daily budget.
+    key_reservation: Option<Reservation>,
     done: bool,
 }
 
@@ -269,6 +281,14 @@ impl Ctx {
         self.log.error = error.map(|e| util::truncate(&util::redact(&e), 2000));
         self.log.route_reason = util::redact(&self.log.route_reason);
         self.log.latency_ms = self.started.elapsed().as_millis() as u64;
+        if let Some(r) = self.key_reservation.take() {
+            self.st.key_limiter.settle(
+                &r,
+                self.log.input_tokens + self.log.output_tokens,
+                self.log.cost_usd,
+                &Calendar::now(),
+            );
+        }
         self.st.record(std::mem::take(&mut self.log));
     }
 
@@ -307,7 +327,8 @@ impl Ctx {
             ..usage
         };
         let registry = st.registry();
-        let cost = registry.cost(&a.provider, &a.model, &cost_usage);
+        let on_free_tier = a.profile.as_deref() == Some(hub_router::FREE_PROFILE);
+        let cost = registry.cost_on_tier(&a.provider, &a.model, &cost_usage, on_free_tier);
         let latency = self.started.elapsed().as_millis() as u64;
         let now = Instant::now();
         match &error {
@@ -341,6 +362,12 @@ impl Ctx {
             .and_then(|p| p.model(&a.model))
             .map(|m| m.input_per_mtok)
             .unwrap_or(0.0);
+        // Squeeze savings on a free-tier request save no money either.
+        let input_price = if cost == 0.0 && on_free_tier {
+            0.0
+        } else {
+            input_price
+        };
         self.log.input_tokens = usage.input_tokens;
         self.log.output_tokens = usage.output_tokens;
         self.log.cache_read_tokens = usage.cache_read_tokens;
@@ -412,11 +439,16 @@ fn class_label(c: ErrorClass) -> &'static str {
 async fn handle(
     st: Arc<AppState>,
     fmt: WireFormat,
+    principal: Option<Extension<Principal>>,
     local: bool,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     let started = Instant::now();
+    let hub_key = match principal {
+        Some(Extension(Principal::HubKey { key, .. })) => Some(key),
+        _ => None,
+    };
     let client = headers
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
@@ -430,11 +462,13 @@ async fn handle(
             ts_ms: util::now_ms(),
             client_format: fmt.as_str().to_string(),
             client,
+            key_id: hub_key.as_ref().map(|k| k.id.clone()),
             ..Default::default()
         },
         squeeze_saved: 0,
         responses: None,
         reservation: None,
+        key_reservation: None,
         done: false,
     };
 
@@ -495,6 +529,25 @@ async fn handle(
             filters = ?sq.filters,
             "squeeze"
         );
+    }
+
+    // Hub-issued key limits: checked (and an estimate reserved) before any
+    // routing or upstream call.
+    if let Some(key) = &hub_key {
+        match st.key_limiter.check_and_reserve(
+            &st,
+            key,
+            &req.model,
+            crate::keys::estimate(&req),
+            Instant::now(),
+            &Calendar::now(),
+        ) {
+            Ok(r) => ctx.key_reservation = Some(r),
+            Err(e) => {
+                let retry = e.retry_after_s.map(Duration::from_secs);
+                return ctx.fail_with(e.status, &e.message, retry);
+            }
+        }
     }
 
     let route_req = RouteRequest {
@@ -676,7 +729,7 @@ async fn run_attempts(
             account: &account,
             secret: secret.as_deref(),
         };
-        let url = upstream::url(provider.wire, &target.base_url(), &a.model, req.stream);
+        let url = upstream::endpoint(provider, &target.base_url(), &a.model, req.stream);
         let client = st.client_for(&url);
         let mut rb = upstream::build(
             client,
@@ -1367,7 +1420,18 @@ async fn pump_bridge(
 }
 
 /// `GET /v1/models` (OpenAI list format).
-pub async fn list_models(State(st): State<Arc<AppState>>) -> Response {
+pub async fn list_models(
+    State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
+) -> Response {
+    let key = match principal {
+        Some(Extension(Principal::HubKey { key, .. })) => Some(key),
+        _ => None,
+    };
+    let allowed = |id: &str| {
+        key.as_ref()
+            .is_none_or(|k| crate::keys::model_allowed(&k.limits, id))
+    };
     let cfg = st.router_config();
     let mut data: Vec<Value> = cfg
         .profiles
@@ -1396,5 +1460,6 @@ pub async fn list_models(State(st): State<Arc<AppState>>) -> Response {
             }));
         }
     }
+    data.retain(|m| m["id"].as_str().is_some_and(allowed));
     Json(json!({ "object": "list", "data": data })).into_response()
 }

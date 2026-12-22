@@ -1,20 +1,36 @@
 <div align="center">
 
-# 9AIHub
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/logo-b-lockup-dark-bg.png">
+  <img alt="9AIHub" src="docs/images/brand/logo-b-lockup-light-bg.png" width="360">
+</picture>
 
-**One local endpoint for every AI coding tool.**
+**The AI router you can actually run at work.**
+
+**Built in Rust 🦀.** One local endpoint for Claude Code, Codex, Cline, OpenCode and more.
+
+A single ~15 MB native binary, memory-safe, about 26 MB of RAM at idle. No Node, no Docker.<br>
 Smart fallback, multi-account keys, explainable routing, and fewer tokens spent on noisy tool output.
 
 [![CI](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml/badge.svg)](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/modoro-digital/9AiHub?include_prereleases&sort=semver)](https://github.com/modoro-digital/9AiHub/releases)
+[![Downloads](https://img.shields.io/github/downloads/modoro-digital/9AiHub/total)](https://github.com/modoro-digital/9AiHub/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)](https://github.com/modoro-digital/9AiHub/releases)
+[![GitHub stars](https://img.shields.io/github/stars/modoro-digital/9AiHub?style=social)](https://github.com/modoro-digital/9AiHub/stargazers)
+
+[Quick start](#quick-start) · [Features](#features) · [Supported tools](#supported-tools) · [Providers](#providers) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+
+🇬🇧 **English** · [🇨🇳 简体中文](docs/i18n/README.zh-CN.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇧🇷 Português (Brasil)](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
 
 ![9AIHub desktop app: overview](docs/images/overview.png)
 
 </div>
 
-> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 22 providers
-> and 14 coding tools. It is early software: expect rough edges and possible config changes before 1.0.
+> **Status: v0.2.** Router, CLI and desktop app work end to end with API keys from 22 providers
+> (40 on `main`, shipping in the next release) and 13 coding tools. It is early software: expect rough
+> edges and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
 ---
@@ -44,7 +60,7 @@ is setup in one command, routing you can explain, and costs you can see.
   Claude Code ─┐                    ┌───────────────── 9aihub (127.0.0.1:31391) ─────────────────┐
   OpenCode    ─┤  OpenAI Chat or    │                                                             │
   Cline       ─┼─ Anthropic ───────▶│  decode ─▶ Squeeze ─▶ Router ─▶ translate ─▶ upstream call   │
-  Cursor      ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
+  Qwen Code   ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
   Codex CLI   ─┘  or Responses      │                          │                                  │
                                     │        ledger: tokens · cost · savings · route reason      │
                                     └──────────────────────────┼──────────────────────────────────┘
@@ -81,9 +97,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 The desktop builds are not code-signed yet, so your OS will warn the first time you open them.
 Verify the SHA-256 sum from the release page first if you want to be sure the file is ours.
 
-- **macOS:** open the `.dmg` and drag 9AIHub to Applications. The first time, right-click the app
-  and choose **Open**, then **Open** again. If macOS says the app "is damaged", run
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
+- **macOS:** open the `.dmg` and drag 9AIHub to Applications, then open it once. macOS blocks it.
+  Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
+  (On macOS 15 Sequoia and later, right-click → Open no longer works for unsigned apps.)
+  If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` and run it, or install the `.deb`.
 
@@ -114,6 +131,9 @@ Full walkthrough: [docs/getting-started.md](docs/getting-started.md).
 | `9aihub clients` | List supported clients: detected, connected, auto or manual |
 | `9aihub status` | Show whether the router is running, its address, and today's numbers |
 | `9aihub key [--show]` | Print your local `sk-hub-…` client key (masked unless `--show`) |
+| `9aihub key create\|list\|revoke` | Hub-issued keys (`sk-hub-u-…`) with token, spend, rate and model limits |
+| `9aihub user add\|list\|disable\|enable\|delete\|reset-password` | Accounts for the web dashboard (owner + basic accounts) |
+| `9aihub public setup\|status\|stop` | Public access on your own domain through a Cloudflare Tunnel (off by default) |
 | `9aihub add-key <provider> [--label L] [--base-url URL]` | Add a provider account; the key is read from stdin (or prompted for) |
 | `9aihub providers` | List providers and your configured accounts |
 | `9aihub doctor [--network]` | Check config, port, database, secrets and client setup; `--network` also sends a tiny test request per account |
@@ -147,6 +167,44 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 |---|---|
 | cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro (direct and via OpenRouter) |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
+
+**`hub/free`** *(on `main`, next release)*: official free tiers only, strongest free coding models first, then local. Costed at $0.
+
+| Tier | Targets |
+|---|---|
+| free | NVIDIA Kimi K3, NVIDIA DeepSeek V4 Pro, OpenRouter GLM-5.3 `:free`, NVIDIA GLM-5.3, Gemini 3.8 Flash, Cerebras / Groq Qwen 3.8 27B, Cohere Command A+, GPT-OSS 120B (Cerebras, Groq, SambaNova), Requesty Gemma 4 31B, Gemini 3.5 Flash-Lite |
+| local | Ollama `qwen3-coder`, `qwen3.5` |
+
+### Code for free
+
+> **Coming in the next release.** `hub/free` and the free-tier providers below are on `main` but not
+> in the v0.2.0 download yet. Build from source to try them today.
+
+`hub/free` routes only to models listed in a provider's official free tier, so you can run a coding
+agent without a card. Get one or more of these keys (all free, no subscription tokens involved):
+
+| Key | Where | What you get |
+|---|---|---|
+| NVIDIA API Catalog | [build.nvidia.com](https://build.nvidia.com) | Kimi K3, DeepSeek V4 Pro, GLM-5.3 on a trial with no per-token charge (~40 RPM) |
+| Google AI Studio | [aistudio.google.com](https://aistudio.google.com) | Gemini 3.8 Flash and 3.5 Flash-Lite on a key without billing (small daily caps) |
+| Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai) | Qwen 3.8 27B and GPT-OSS 120B, about 1M tokens/day |
+| Groq | [console.groq.com](https://console.groq.com) | GPT-OSS and Qwen 3.8 27B, 100 requests/day per model |
+| OpenRouter | [openrouter.ai](https://openrouter.ai) | `:free` models such as GLM-5.3, 50 requests/day (1,000 after a $10 top-up) |
+| Cohere | [dashboard.cohere.com](https://dashboard.cohere.com) | Command A+, free until rate limits |
+| SambaNova, Requesty | [cloud.sambanova.ai](https://cloud.sambanova.ai), [app.requesty.ai](https://app.requesty.ai) | GPT-OSS 120B / Gemma 4 31B, small daily caps |
+
+```bash
+9aihub add-key nvidia        # paste the key when prompted; repeat for each provider
+9aihub add-key gemini
+9aihub connect claude-code --map opus=hub/free --map sonnet=hub/free --map haiku=hub/free
+```
+
+The desktop app's **Providers → Free tier** filter lists every free tier with its limits and a
+sign-up link. Requests routed through `hub/free` are recorded at $0 for free-tier models; the same
+model reached any other way (for example `gemini/gemini-3.8-flash` directly) keeps its paid price,
+because Gemini, Groq and Cerebras bill the same model ids on paid keys. Free tiers change often and
+are rate limited: add several providers so `hub/free` can fall back, and keep local models as the
+last tier.
 
 Profiles are plain config: edit them, add your own, set a per-tier daily budget.
 Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md).
@@ -213,12 +271,32 @@ Details: [docs/desktop.md](docs/desktop.md).
 ### Web dashboard and read-only sharing
 
 `9aihub serve` also serves the dashboard at `http://127.0.0.1:31391/`. `9aihub share` prints a
-**view-only link** for your phone or another computer: live flow, usage and provider health, but no
-keys, prompts or settings. Add `--tunnel cloudflare` or `--tunnel tailscale` to reach it from another
-network (using tools you have installed; nothing is bundled). Revoke it any time with
-`9aihub share --revoke`. Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
+**view-only link** for another device on your network: live flow, usage and provider health, but no
+keys, prompts or settings. Revoke it any time with `9aihub share --revoke`.
+Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
 
-## Supported clients
+### Remote access, accounts and hub keys
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Use the hub from anywhere at your own domain (`https://hub.example.com`). In **Settings › Public
+access**, paste a Cloudflare API token, pick a zone and a subdomain, and the hub sets up a
+Cloudflare Tunnel and its DNS record. It runs your installed `cloudflared`; nothing is bundled.
+No domain? Use a quick `trycloudflare.com` tunnel instead. Public access is off by default, and
+nothing on the public host name is anonymous:
+
+- **Accounts.** The owner gets the full dashboard after signing in (argon2id password plus optional
+  TOTP 2FA). Basic accounts you create see their own keys' usage and can chat through their keys.
+- **Hub keys** (`sk-hub-u-…`). Give each person or tool its own key, with daily and monthly token
+  caps, USD caps, requests per minute, model globs and an expiry. Over a limit, a request gets `429`
+  or `403` in the client's own error format, naming the limit and when it resets. Keys are stored as
+  hashes, shown once, and revoked instantly. The Keys page shows a usage bar for each limit.
+- **Audit log** of sign-ins, failed sign-ins, and key, user and configuration changes, with the
+  client's IP.
+
+Details: [docs/remote-access.md](docs/remote-access.md).
+
+## Supported tools
 
 | Client | Setup | How |
 |---|---|---|
@@ -231,7 +309,7 @@ network (using tools you have installed; nothing is bundled). Revoke it any time
 | **Zed** | Manual | `language_models.openai_compatible` in Zed's settings; key in the Agent Panel. |
 | **Crush**, **Goose**, **Aider** | Manual | Custom completions provider (`crushrc`), OpenAI provider with `OPENAI_HOST` (`goose configure`), or `openai-api-base` + `openai/<model>` (aider). |
 | **Codex CLI** | Auto + model mapping | Adds a `[model_providers.9aihub]` provider with `wire_api = "responses"` plus `model_provider` and `model` to `~/.codex/config.toml`. Codex talks to 9AIHub's OpenAI **Responses API** (`/v1/responses`), which routes to any provider. |
-| **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
+| **Cursor** | Not supported | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
 
 `connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
 a file it can't parse, and records exactly what it changed so `disconnect` restores only that.
@@ -241,34 +319,55 @@ Any other tool that speaks OpenAI Chat Completions, the OpenAI Responses API (st
 Messages works too: point it at
 `http://127.0.0.1:31391/v1` (OpenAI) or `http://127.0.0.1:31391` (Anthropic) with your `sk-hub-…` key.
 
+<a id="providers"></a>
+
 ## Supported providers
 
-Generated from [`providers/*.toml`](providers/). Prices and model lists were verified on 2026-12-21.
+Generated from [`providers/*.toml`](providers/) on `main`: 40 providers, of which 22 ship in v0.2.0 and
+the rest in the next release. Prices and model lists were verified on 2026-12-21.
 
-| Provider | Id | Default tier | Wire format | Models listed | Notes |
-|---|---|---|---|---|---|
-| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | International (Singapore) region; keys are region-bound |
-| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
-| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Paid-tier context limits |
-| Chutes | `chutes` | paid | `openai-chat` | 4 | Open catalog |
-| Cohere | `cohere` | free | `openai-chat` | 1 | OpenAI Compatibility API; Command A+ free until rate limits |
-| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
-| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | Open catalog: any `accounts/<owner>/models/<model>` path |
-| Google Gemini | `gemini` | paid | `gemini` | 6 | |
-| Groq | `groq` | cheap | `openai-chat` | 3 | |
-| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | Open catalog; tool calling documented for GLM models only |
-| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
-| Mistral AI | `mistral` | paid | `openai-chat` | 4 | |
-| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | Anthropic-compatible endpoint |
-| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | Open catalog |
-| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Open catalog; free trial endpoints, no per-token price |
-| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Open catalog: any pulled model tag; no key |
-| OpenAI | `openai` | paid | `openai-chat` | 4 | |
-| OpenRouter | `openrouter` | paid | `openai-chat` | 11 | Open catalog: any `vendor/model` slug |
-| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | Open catalog (international site) |
-| Together AI | `together` | paid | `openai-chat` | 6 | Open catalog |
-| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | Prices double for prompts ≥200K tokens |
-| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | Anthropic-compatible endpoint |
+| Provider | Id | Default tier | Wire format | Models listed | Free tier | Notes |
+|---|---|---|---|---|---|---|
+| AI21 Labs (Jamba) | `ai21` | paid | `openai-chat` | 2 | Trial credit | Max 4,096 output tokens; no streaming with tools |
+| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | | International (Singapore) region; keys are region-bound |
+| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | | |
+| Baseten Model APIs | `baseten` | cheap | `openai-chat` | 1 | | Open catalog |
+| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | Paid-tier context limits |
+| Chutes | `chutes` | paid | `openai-chat` | 4 | | Open catalog |
+| Cohere | `cohere` | free | `openai-chat` | 1 | Yes (`hub/free`) | OpenAI Compatibility API; Command A+ free until rate limits |
+| DeepInfra | `deepinfra` | cheap | `openai-chat` | 3 | | Open catalog; `path` override (`/v1/openai/chat/completions`) |
+| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | | |
+| Featherless | `featherless` | paid | `openai-chat` | 1 | | Open catalog; tool calling not documented |
+| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | | Open catalog: any `accounts/<owner>/models/<model>` path |
+| Google Gemini | `gemini` | paid | `gemini` | 6 | Yes (`hub/free`) | |
+| Groq | `groq` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | |
+| Hugging Face Inference Providers | `huggingface` | paid | `openai-chat` | 1 | | Open catalog; HF token; listed model pins a provider (`:novita`) |
+| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | | Open catalog; tool calling documented for GLM models only |
+| Inception (Mercury) | `inception` | cheap | `openai-chat` | 2 | | Mercury diffusion models; launch discount on Mercury 3 |
+| Jan (local) | `jan` | local | `openai-chat` | 0 | Local | Open catalog; port 1337; optional key |
+| llama.cpp server (local) | `llamacpp` | local | `openai-chat` | 0 | Local | Open catalog; default port 9931 (older builds: 8080) |
+| LM Studio (local) | `lmstudio` | local | `openai-chat` | 0 | Local | Open catalog; no key; port 1234 |
+| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
+| Mistral AI | `mistral` | paid | `openai-chat` | 4 | | |
+| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | | Anthropic-compatible endpoint |
+| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | | Open catalog |
+| Novita AI | `novita` | cheap | `openai-chat` | 3 | | Open catalog |
+| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Yes (`hub/free`) | Open catalog; free trial endpoints, no per-token price |
+| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Local | Open catalog: any pulled model tag; no key |
+| OpenAI | `openai` | paid | `openai-chat` | 4 | | |
+| OpenRouter | `openrouter` | paid | `openai-chat` | 12 | Yes (`hub/free`) | Open catalog: any `vendor/model` slug |
+| OVHcloud AI Endpoints | `ovhcloud` | cheap | `openai-chat` | 3 | | EU; case-sensitive model ids |
+| Requesty | `requesty` | paid | `openai-chat` | 2 | Yes (`hub/free`) | Open catalog; 5% top-up fee not included |
+| SambaNova Cloud | `sambanova` | free | `openai-chat` | 4 | Yes (`hub/free`) | Preview models; prices unpublished in docs (costed at $0) |
+| Scaleway Generative APIs | `scaleway` | cheap | `openai-chat` | 3 | Trial credit | EU; prices are EUR stored as-is |
+| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | | Open catalog (international site) |
+| StepFun | `stepfun` | cheap | `openai-chat` | 1 | | International platform |
+| Together AI | `together` | paid | `openai-chat` | 6 | | Open catalog |
+| Upstage (Solar) | `upstage` | cheap | `openai-chat` | 2 | | Prices exclude VAT |
+| Vercel AI Gateway | `vercel` | paid | `openai-chat` | 2 | Trial credit | Open catalog; provider list prices, no markup |
+| vLLM (local) | `vllm` | local | `openai-chat` | 0 | Local | Open catalog; key only if started with `--api-key` |
+| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | | Prices double for prompts ≥200K tokens |
+| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
 
 Adding a provider that speaks an existing wire format is a TOML file plus one line of Rust in the
 built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
@@ -345,7 +444,12 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
   not your prompts or completions. Upstream error text is capped at 300 characters and anything that
   looks like a key is redacted.
 - **Read-only sharing is opt-in.** The viewer token (`sk-hub-view-…`) only reads redacted
-  metadata on `/view/api/*`, is rate-limited and is revoked with `9aihub share --revoke`.
+  metadata on `/view/api/*`, works on this computer and the LAN only, is rate-limited and is revoked
+  with `9aihub share --revoke`.
+- **Public access is opt-in and never anonymous.** On the public host name, the dashboard needs an
+  account (sessions in `Secure; HttpOnly; SameSite=Strict` cookies, CSRF tokens, a sign-in rate limit
+  and lockout) and `/v1/*` needs a hub key. The admin token is refused there, and the owner's
+  proxy key is accepted only if you opt in.
 - **Chat stays on your machine.** The desktop Chat screen keeps conversations in the app's local
   IndexedDB only. They are sent to the provider you chat with and are never written to the hub's
   logs or shared through the viewer link. Delete a conversation and it is gone.
@@ -367,6 +471,8 @@ Passing your subscription token through a proxy would put your account at risk, 
 
 ### CLI Bridge (experimental, opt-in)
 
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
 The *CLI Bridge* runs **your own installed, unmodified official CLI** (Claude Code `claude -p`,
 `codex exec`, Gemini CLI), which signs in through the vendor's own flow. 9AIHub only starts the CLI
 as a subprocess, in an empty temporary folder with the CLI's own tools off or restricted. It never
@@ -386,10 +492,67 @@ use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 
 ## Roadmap
 
-**v0.2**
+**Next**
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
 Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.
+
+## FAQ
+
+### Is 9AIHub free and open source?
+
+Yes. The code is MIT-licensed and lives on GitHub. 9AIHub itself costs nothing: you pay providers
+directly for what you use with your own API keys, or you use free tiers (Cohere, NVIDIA NIM) and
+local models through Ollama.
+
+### Does it send my prompts anywhere besides the provider I choose?
+
+No. There is no 9AIHub server in the middle. The router runs on your machine, binds to `127.0.0.1`
+and sends each request straight to the provider your profile picks. There is no telemetry, and the
+ledger stores metadata only, never prompts or completions. A prompt sent to a cloud provider does
+leave your machine, because that provider has to read it. Route to Ollama if you want it to stay local.
+See [Privacy & security](#privacy--security).
+
+### Which tools work?
+
+Claude Code, Codex CLI, OpenCode, Qwen Code and Factory Droid connect automatically. Cline, Roo
+Code, Kilo Code, Continue, Zed, Crush, Goose and Aider take a few manual steps that 9AIHub prints
+for you. Anything else that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic
+Messages works too. Cursor does not, because it calls custom endpoints from its own servers.
+See [Supported tools](#supported-tools).
+
+### Can I use my Claude or ChatGPT subscription?
+
+Not through its tokens. 9AIHub works with official API keys and never reads, stores or proxies
+subscription OAuth tokens. The experimental, opt-in [CLI Bridge](#cli-bridge-experimental-opt-in)
+drives your own installed official CLI instead (on `main`, coming in the next release). Otherwise use
+API keys, free tiers or local models. See
+[Subscriptions & Terms of Service](#subscriptions--terms-of-service).
+
+### Why Rust?
+
+A router sits in front of every request you make all day, so it should be small, predictable and
+safe. Rust gives us one ~15 MB native binary that idles at about 26 MB of RAM, needs no Node or
+Docker runtime, and forbids `unsafe` code in every crate. The same core runs inside the desktop app.
+
+### How is this different from calling providers directly?
+
+You get one endpoint and one local key for every tool instead of a config per tool and provider.
+On top of that: fallback across tiers, providers and keys before the first byte is streamed, Squeeze
+to trim noisy tool output, a savings ledger with cost per request, daily budgets per tier, and a
+route reason for every request.
+
+### Can I run it fully local?
+
+Yes. Ollama is a built-in provider that needs no key, and the `hub/balanced` and `hub/cheap`
+profiles already end with a `local` tier. Make a profile that targets only Ollama and no request
+leaves your machine.
+
+### Are the desktop builds signed?
+
+Not yet. Your OS will warn you the first time you open them; follow
+[Opening the unsigned desktop app](#opening-the-unsigned-desktop-app), check the SHA-256 sum, or use
+the CLI and the browser dashboard instead.
 
 ## Contributing
 
@@ -398,8 +561,8 @@ Start with [docs/adding-a-provider.md](docs/adding-a-provider.md) and [CONTRIBUT
 
 Docs: [Getting started](docs/getting-started.md) · [Configuration](docs/configuration.md) ·
 [Profiles & routing](docs/profiles-and-routing.md) · [Squeeze](docs/squeeze.md) ·
-[Clients](docs/clients.md) · [Desktop app](docs/desktop.md) · [Architecture](docs/architecture.md) ·
-[Admin API](docs/admin-api.md)
+[Clients](docs/clients.md) · [Desktop app](docs/desktop.md) · [Remote dashboard](docs/remote-dashboard.md) ·
+[Architecture](docs/architecture.md) · [Admin API](docs/admin-api.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -876,16 +876,25 @@ async fn admin_api_rejects_forwarded_requests() {
         let v: Value = r.json().await.unwrap();
         assert!(v["error"].as_str().unwrap().contains("loopback"));
     }
-    // Proxy routes still work through a tunnel (proxy key only).
+    // Through a tunnel the owner's local proxy key is refused (ADR-008)
+    // unless the owner explicitly allows it.
+    let tunnelled = || {
+        hub.http
+            .get(hub.url("/v1/models"))
+            .bearer_auth(&hub.key)
+            .header("x-forwarded-for", "203.0.113.7")
+            .send()
+    };
+    assert_eq!(tunnelled().await.unwrap().status(), 401);
     let r = hub
-        .http
-        .get(hub.url("/v1/models"))
-        .bearer_auth(&hub.key)
-        .header("x-forwarded-for", "203.0.113.7")
-        .send()
-        .await
-        .unwrap();
+        .send_json(
+            reqwest::Method::PATCH,
+            "/api/public",
+            serde_json::json!({"allow_owner_key": true}),
+        )
+        .await;
     assert_eq!(r.status(), 200);
+    assert_eq!(tunnelled().await.unwrap().status(), 200);
     hub.handle.shutdown().await;
 }
 

@@ -366,7 +366,12 @@ async fn concurrency_cap_falls_through_when_busy() {
 async fn bridges_are_local_only() {
     let bin = tempfile::tempdir().unwrap();
     let cli = fixture_cli(bin.path(), "claude", "claude/success.jsonl");
-    let hub = hub_with(&bridge_cfg("claude-cli", &cli, "")).await;
+    // Accept the owner's key on proxied requests too, so the router (not auth) decides.
+    let cfg = format!(
+        "{}\n[public]\nallow_owner_key = true\n",
+        bridge_cfg("claude-cli", &cli, "")
+    );
+    let hub = hub_with(&cfg).await;
     let mock = api_mock("from api").await;
     bridge_then_api(&hub, "claude-cli", &mock).await;
     // Same peer, but through a reverse proxy / tunnel.
@@ -375,6 +380,28 @@ async fn bridges_are_local_only() {
         .post(hub.url("/v1/messages"))
         .header("x-api-key", &hub.key)
         .header("x-forwarded-for", "203.0.113.9")
+        .json(&msg(false))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(text_of(&r.json().await.unwrap()), "from api");
+    let logs = hub.logs(1).await;
+    assert!(logs[0]["route_reason"]
+        .as_str()
+        .unwrap()
+        .contains("subscription bridges are local-only"));
+    // Same peer, no proxy headers, but a hub-issued key: never a subscription.
+    let r = hub.post("/api/keys", json!({"name": "friend"})).await;
+    assert_eq!(r.status(), 201);
+    let token = r.json::<Value>().await.unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = hub
+        .http
+        .post(hub.url("/v1/messages"))
+        .header("x-api-key", &token)
         .json(&msg(false))
         .send()
         .await

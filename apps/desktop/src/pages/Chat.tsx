@@ -13,6 +13,7 @@ import { Composer, imageFiles, imageToDataUrl } from "@/components/chat/Composer
 import { ConversationList } from "@/components/chat/ConversationList";
 import { AssistantMessage, UserMessage } from "@/components/chat/Message";
 import { ModelPicker } from "@/components/chat/ModelPicker";
+import { ChatKeyPicker } from "@/components/chat/KeyPicker";
 import { SettingsPanel } from "@/components/chat/SettingsPanel";
 import { getLastModel, setLastModel, useConversations } from "@/components/chat/store";
 import { ChatError, streamChat, type WireMessage } from "@/components/chat/stream";
@@ -23,7 +24,7 @@ const SETTINGS_KEY = "9aihub.chat.settingsOpen";
 
 const PROMPTS = [
   { title: "Write a rate limiter", body: "Write a token-bucket rate limiter in Rust with no dependencies." },
-  { title: "Explain the profiles", body: "Explain the difference between hub/best, hub/balanced and hub/cheap." },
+  { title: "Explain the profiles", body: "Explain the difference between hub/best, hub/balanced, hub/cheap and hub/free." },
   { title: "Review a diff", body: "Review this diff for bugs and edge cases:\n\n" },
   { title: "Draft a commit message", body: "Write a conventional commit message for these changes:\n\n" },
 ];
@@ -370,6 +371,7 @@ export function ChatPage() {
             </span>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <ChatKeyPicker className="mr-1" />
             <Button
               size="icon-sm"
               variant="ghost"
