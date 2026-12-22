@@ -1,0 +1,23 @@
+# Automatic HTTPS for 9AIHub (Let's Encrypt). HUB_DOMAIN and ACME_EMAIL come
+# from deploy/.env. Caddy replaces any client-sent X-Forwarded-For with the
+# real client address and keeps the Host header, which the hub checks.
+{
+	email {$ACME_EMAIL}
+}
+
+{$HUB_DOMAIN} {
+	reverse_proxy 9aihub:31391 {
+		# Stream SSE responses (chat completions) without buffering.
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

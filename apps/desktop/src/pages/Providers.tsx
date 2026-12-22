@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleCheck, FlaskConical, Gift, Plus, Search, SearchX, Server, X } from "lucide-react";
 import { onAction, takePending } from "@/lib/actions";
-import { useNow, useProviders } from "@/lib/queries";
+import { useNow, useProviders, useServerMode } from "@/lib/queries";
 import { currentRole } from "@/lib/connection";
 import type { CustomWire, ProviderView } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ const GRID = "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-col
 
 export function ProvidersPage() {
   const providers = useProviders();
+  const serverMode = useServerMode();
   const runner = useTestRunner();
   const fetchedAt = providers.dataUpdatedAt;
   const list = useMemo(() => providers.data ?? [], [providers.data]);
@@ -284,7 +285,7 @@ export function ProvidersPage() {
             </Section>
           )}
 
-          {filter === "all" && !searching && currentRole() === "admin" && (
+          {filter === "all" && !searching && currentRole() === "admin" && !serverMode && (
             <Section
               title="Subscriptions (experimental)"
               description="Use the plans you already pay for through each vendor’s official CLI. Local requests only, $0 per request."

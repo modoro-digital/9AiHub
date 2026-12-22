@@ -8,6 +8,26 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Server mode for company hubs on a VPS** (ADR-010, [docs/server-mode.md](docs/server-mode.md)).
+  - `9aihub serve --server --public-url https://hub.example.com`, `[server]` in `config.toml`, or
+    `NINEAIHUB_SERVER=1` + `NINEAIHUB_PUBLIC_URL` (containers). Every request is public: the dashboard
+    needs the owner's sign-in (+ 2FA), `/v1` takes hub keys, the static admin token is refused even from
+    loopback, the owner's proxy key stays off unless enabled, and the CLI Bridge, Cloudflare tunnels,
+    view-only links and *Connect tools* are off. The public URL's host passes the Host allowlist and
+    session cookies are always `__Host-…; Secure`.
+  - **Trusted proxies** (`--trusted-proxy`, `NINEAIHUB_TRUSTED_PROXIES`, IPs or CIDRs; loopback always):
+    the client IP for the audit log and sign-in throttling comes from `X-Forwarded-For` only through them.
+  - **Encrypted secrets at rest.** With `NINEAIHUB_SECRETS_KEY` or `NINEAIHUB_SECRETS_KEY_FILE` (32 bytes,
+    hex or base64), `secrets.json` is encrypted with XChaCha20-Poly1305 per entry; a plaintext file is
+    migrated on start. A wrong or missing key is refused without touching the file. Required in server mode.
+  - **Packaging:** multi-stage `Dockerfile` (dashboard embedded, non-root, `/data` volume,
+    `9aihub healthcheck`), `deploy/docker-compose.yml` with Caddy for automatic HTTPS,
+    `deploy/9aihub.service` (systemd, sandboxed), and a release job that pushes a multi-arch
+    (amd64/arm64) image to `ghcr.io/modoro-digital/9aihub`.
+  - First-run bootstrap from the shell only (`docker compose exec 9aihub 9aihub user add admin --owner`);
+    there is no web setup page.
+  - The dashboard shows a **Server** badge and hides CLI Bridge, public-access, sharing and *Connect tools*.
+  - `9aihub healthcheck`; `9aihub serve` reads `NINEAIHUB_HOST` and `NINEAIHUB_PORT`.
 - **118 API and local providers** (78 new). All are official API-key or local-server endpoints that speak the
   OpenAI, Anthropic or Gemini wire formats; no web scraping, MITM or subscription-token reuse.
   - **Local servers (18):** Docker Model Runner, SGLang, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI,

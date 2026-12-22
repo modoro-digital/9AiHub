@@ -60,6 +60,12 @@ fn command_of(p: &Provider, s: &BridgeSettings) -> String {
 }
 
 pub async fn run(paths: &Paths, cmd: BridgeCmd) -> Result<()> {
+    if crate::server_mode(&load_config(paths)?) {
+        anyhow::bail!(
+            "the CLI Bridge is personal and local-only; it is off in server mode \
+             (consumer subscriptions must not be shared)"
+        );
+    }
     match cmd {
         BridgeCmd::List => list(paths).await,
         BridgeCmd::Enable { id } => set_enabled(paths, &id, true).await,

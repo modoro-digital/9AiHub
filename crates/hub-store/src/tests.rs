@@ -23,6 +23,7 @@ fn config() -> Config {
         view_hosts: Vec::new(),
         bridges: Default::default(),
         public: PublicConfig::default(),
+        server: ServerConfig::default(),
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
     }
 }

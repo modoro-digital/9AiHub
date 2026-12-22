@@ -56,7 +56,9 @@ export function KeysPage() {
     (a, k) => ({ t: a.t + k.usage.today.input_tokens + k.usage.today.output_tokens, c: a.c + k.usage.today.cost_usd }),
     { t: 0, c: 0 },
   );
-  const baseUrl = pub.data?.enabled && pub.data.hostname ? `https://${pub.data.hostname}` : (status.data?.base_url ?? window.location.origin);
+  const baseUrl =
+    status.data?.public_url ??
+    (pub.data?.enabled && pub.data.hostname ? `https://${pub.data.hostname}` : (status.data?.base_url ?? window.location.origin));
 
   return (
     <>
