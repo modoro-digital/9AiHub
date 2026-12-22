@@ -8,6 +8,23 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **40 built-in providers** (was 22). New: DeepInfra, Novita AI, Hugging Face Inference Providers,
+  Vercel AI Gateway, Requesty, Inception (Mercury), AI21 (Jamba), Upstage (Solar), Scaleway
+  Generative APIs, OVHcloud AI Endpoints, Baseten Model APIs, Featherless, SambaNova Cloud, StepFun,
+  and the local servers LM Studio, vLLM, llama.cpp server and Jan. Each file cites its sources.
+- **Free tiers are first-class.** Provider files take an optional `[free_tier]` block
+  (`available`, `notes`, `docs_url`, `models`) and `signup_url`. Marked: Gemini, Groq, Cerebras,
+  OpenRouter (`z-ai/glm-5.3:free`), NVIDIA NIM, Cohere, SambaNova and Requesty (free models), plus
+  Vercel AI Gateway, Scaleway and AI21 (free credit). `/api/providers` returns both fields.
+- **`hub/free` profile**: only free-tier models, strongest free coding models first (Kimi K3,
+  DeepSeek V4 Pro and GLM-5.3 on NVIDIA, GLM-5.3 `:free` on OpenRouter, Gemini 3.8 Flash, Qwen 3.8
+  27B on Cerebras/Groq, …), then local models. Requests routed through it are costed at $0 for
+  free-tier models. Configs saved by 0.1.0 get the profile appended once (`profiles_added`).
+- Optional per-provider **`path`** override for endpoints that are not `{base}/v1/chat/completions`
+  (used by DeepInfra's `/v1/openai/chat/completions`).
+- Desktop: **Free tier** filter on the Providers page with limits, free models, sign-up and docs
+  links and a `hub/free` callout; "Free tier" badge on provider cards and in the drawer; new logos.
+- "Code for free" section in the README.
 - README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
   Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
   links and a FAQ section. The English README stays the source of truth.

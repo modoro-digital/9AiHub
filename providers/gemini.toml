@@ -4,6 +4,10 @@
 # verified: 2026-12-21 https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/
 # verified: 2026-12-21 https://thenewstack.io/google-gemini-helium-model/ (Helium replaces Hydrogen, same price)
 # verified: 2026-12-21 https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.8
+# verified: 2026-12-21 https://ai.google.dev/gemini-api/docs/rate-limits (free tier exists; limits live in AI Studio)
+# verified: 2026-12-21 https://discuss.ai.google.dev/t/gemini-3-8-flash-free-tier-20-rpd-is-too-limited-for-practical-evaluation/180609
+# Free tier: the same model ids are free on a key whose project has no billing. 9AIHub costs
+# them at $0 only when routed through hub/free.
 # Prices in USD per 1M tokens, paid tier. gemini-3.8-flash is at its introductory
 # rate until 2026-12-31 (standard rate from 2027-01-01: $1.50 / $7.50).
 id = "gemini"
@@ -13,7 +17,14 @@ base_url = "https://generativelanguage.googleapis.com"
 auth = { kind = "header", header = "x-goog-api-key" }
 docs = "https://ai.google.dev/gemini-api/docs"
 key_url = "https://aistudio.google.com/apikey"
+signup_url = "https://aistudio.google.com"
 tier = "paid"
+
+[free_tier]
+available = true
+notes = "AI Studio keys without billing; per-model daily caps shown in AI Studio (about 20 req/day on 3.8 Flash)"
+docs_url = "https://ai.google.dev/gemini-api/docs/rate-limits"
+models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
 [[models]]
 id = "gemini-4-carbon"

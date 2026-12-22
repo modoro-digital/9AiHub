@@ -1,0 +1,14 @@
+# verified: 2026-12-21 https://raw.githubusercontent.com/janhq/jan/main/README.md
+# verified: 2026-12-21 https://docs.jan.ai/desktop/api-server
+# Jan desktop's local OpenAI-compatible API server (localhost:1337). Start it in Jan under
+# Settings > Local API Server. Open catalog: route a loaded model as `jan/<model id>`. Jan can
+# require an API key for its server; add it to the account if you set one.
+id = "jan"
+name = "Jan (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:1337"
+auth = { kind = "none" }
+docs = "https://docs.jan.ai/desktop/api-server"
+signup_url = "https://www.jan.ai/download"
+tier = "local"
+open_catalog = true

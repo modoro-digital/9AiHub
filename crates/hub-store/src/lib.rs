@@ -119,7 +119,16 @@ pub struct Config {
     /// accept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_hosts: Vec<String>,
+    /// Built-in profiles introduced after this config was written that have already been
+    /// added to `router.profiles` once (see [`PROFILES_ADDED_LATER`]). A profile the user
+    /// deletes afterwards stays deleted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles_added: Vec<String>,
 }
+
+/// Built-in profiles added after 0.1.0. Configs saved earlier persist their profile list,
+/// so these are appended once on load.
+pub const PROFILES_ADDED_LATER: &[&str] = &[hub_router::FREE_PROFILE];
 
 impl Default for Config {
     fn default() -> Self {
@@ -133,6 +142,7 @@ impl Default for Config {
             retention_days: 30,
             viewer_token: None,
             view_hosts: Vec::new(),
+            profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -150,6 +160,7 @@ struct ConfigFile {
     retention_days: Option<u32>,
     viewer_token: Option<String>,
     view_hosts: Option<Vec<String>>,
+    profiles_added: Option<Vec<String>>,
 }
 
 impl ConfigFile {
@@ -167,6 +178,7 @@ impl ConfigFile {
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty()),
             view_hosts: self.view_hosts.unwrap_or_default(),
+            profiles_added: self.profiles_added.unwrap_or_default(),
         }
     }
 }
@@ -206,10 +218,40 @@ impl Config {
             cfg.viewer_token = None;
             changed = true;
         }
+        if cfg.add_new_builtin_profiles() {
+            changed = true;
+        }
         if changed {
             cfg.save(path)?;
         }
         Ok(cfg)
+    }
+
+    /// Append built-in profiles from [`PROFILES_ADDED_LATER`] that this config has never
+    /// seen (e.g. `hub/free` for configs saved by 0.1.0). Returns `true` when it changed.
+    pub fn add_new_builtin_profiles(&mut self) -> bool {
+        let mut changed = false;
+        for id in PROFILES_ADDED_LATER {
+            if self.profiles_added.iter().any(|s| s == id) {
+                continue;
+            }
+            let present = self
+                .router
+                .profiles
+                .iter()
+                .any(|p| p.id.eq_ignore_ascii_case(id));
+            if !present {
+                if let Some(p) = hub_router::default_profiles()
+                    .into_iter()
+                    .find(|p| p.id == *id)
+                {
+                    self.router.profiles.push(p);
+                }
+            }
+            self.profiles_added.push(id.to_string());
+            changed = true;
+        }
+        changed
     }
 
     /// Parse TOML text into a config (missing fields take defaults).

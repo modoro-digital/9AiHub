@@ -1,0 +1,28 @@
+# verified: 2026-12-21 https://huggingface.co/docs/inference-providers/index
+# verified: 2026-12-21 https://huggingface.co/docs/inference-providers/pricing
+# verified: 2026-12-21 https://novita.ai/models/model-detail/deepseek-deepseek-v4.1-flash (price of the :novita route)
+# Hugging Face Inference Providers router. Auth is a fine-grained HF token with the
+# "Make calls to Inference Providers" permission. HF bills the serving provider's price with no
+# markup, so a listed model pins the provider with a `:<provider>` suffix and carries that
+# provider's price. Open catalog: any `org/model[:fastest|:cheapest|:<provider>]` id can be
+# routed (unlisted ids are costed at $0). PRO/Team accounts get $2/month of included credits;
+# free accounts get none, so no free tier is declared.
+id = "huggingface"
+name = "Hugging Face Inference Providers"
+wire = "openai-chat"
+base_url = "https://router.huggingface.co"
+auth = { kind = "bearer" }
+docs = "https://huggingface.co/docs/inference-providers"
+key_url = "https://huggingface.co/settings/tokens/new?ownUserPermissions=inference.serverless.write&tokenType=fineGrained"
+signup_url = "https://huggingface.co/join"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4.1-Flash:novita"
+name = "DeepSeek V4.1 Flash (HF via Novita)"
+context = 1000000
+input_per_mtok = 0.30
+output_per_mtok = 1.20
+cache_read_per_mtok = 0.006
+caps = ["tools", "streaming", "thinking"]

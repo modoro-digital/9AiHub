@@ -1,0 +1,13 @@
+# verified: 2026-12-21 https://raw.githubusercontent.com/vllm-project/vllm/main/docs/getting_started/quickstart.md
+# verified: 2026-12-21 https://raw.githubusercontent.com/vllm-project/vllm/main/docs/serving/online_serving/openai_compatible_server.md
+# Local `vllm serve` OpenAI-compatible server (default http://localhost:8000/v1). Open catalog:
+# route the served model as `vllm/<model name>`. If the server was started with --api-key,
+# add that key to the account; otherwise leave it empty.
+id = "vllm"
+name = "vLLM (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8000"
+auth = { kind = "none" }
+docs = "https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/"
+tier = "local"
+open_catalog = true

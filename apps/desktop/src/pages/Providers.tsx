@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, CircleCheck, FlaskConical, Plus, Search, SearchX, Server, ShieldCheck, Terminal, X } from "lucide-react";
+import { ArrowUpRight, CircleCheck, FlaskConical, Gift, Plus, Search, SearchX, Server, ShieldCheck, Terminal, X } from "lucide-react";
 import { onAction, takePending } from "@/lib/actions";
 import { useNow, useProviders } from "@/lib/queries";
 import type { CustomWire, ProviderView } from "@/lib/types";
@@ -11,6 +11,7 @@ import { ProviderDrawer } from "@/components/providers/ProviderDrawer";
 import { AddCompatibleDialog } from "@/components/providers/AddCompatibleDialog";
 import { AddKeyDialog } from "@/components/providers/AddKeyDialog";
 import { cardStatus, matches, TIER_LABEL } from "@/components/providers/status";
+import { FreeProfileCallout, FreeTierCard, freeModels, hasFreeTier, sortFree } from "@/components/providers/FreeTier";
 import { TestRunnerProvider, useTestRunner, type SectionRun } from "@/components/providers/testRunner";
 
 const TIER_GROUPS = ["paid", "cheap", "free", "local", "subscription"] as const;
@@ -27,6 +28,10 @@ export function ProvidersPage() {
   const now = useNow(anyCooling ? 1000 : 30_000);
 
   const [query, setQuery] = useState("");
+  // `#/providers?filter=free` opens the free-tier view (used by docs links).
+  const [filter, setFilter] = useState<"all" | "free">(() =>
+    new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("filter") === "free" ? "free" : "all",
+  );
   const searchRef = useRef<HTMLInputElement>(null);
   const [drawer, setDrawer] = useState<{ id: string; add: boolean } | null>(null);
   const [addKey, setAddKey] = useState<{ open: boolean; provider: string | null }>({ open: false, provider: null });
@@ -53,7 +58,10 @@ export function ProvidersPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const visible = list.filter((p) => matches(p, query));
+  const visible = list.filter((p) => matches(p, query) && (filter === "all" || hasFreeTier(p)));
+  const freeCount = list.filter(hasFreeTier).length;
+  const freeList = sortFree(visible.filter(hasFreeTier));
+  const freeUsable = list.filter((p) => freeModels(p).length > 0).length;
   const custom = visible.filter((p) => p.custom);
   const yours = visible.filter((p) => !p.custom && p.accounts.length > 0);
   const catalog = visible.filter((p) => !p.custom && p.accounts.length === 0);
@@ -110,6 +118,30 @@ export function ProvidersPage() {
         }
         actions={
           <>
+            <div role="tablist" aria-label="Filter providers" className="flex h-8.5 items-center rounded-lg border border-line bg-surface p-0.5">
+              {(
+                [
+                  ["all", "All", list.length],
+                  ["free", "Free tier", freeCount],
+                ] as const
+              ).map(([key, label, n]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={cn(
+                    "flex h-full items-center gap-1.5 rounded-md px-2.5 text-[12.5px] transition-colors",
+                    filter === key ? "bg-surface-2 font-medium text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg",
+                  )}
+                >
+                  {key === "free" && <Gift className="size-3.5 text-good" aria-hidden />}
+                  {label}
+                  <span className="text-[11px] text-faint tabular">{n}</span>
+                </button>
+              ))}
+            </div>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" aria-hidden />
               <input
@@ -156,14 +188,14 @@ export function ProvidersPage() {
         </Card>
       ) : (
         <div className="space-y-9">
-          {searching && visible.length === 0 && (
+          {(searching || filter === "free") && visible.length === 0 && (
             <Card>
               <EmptyState
                 icon={<SearchX />}
-                title={`Nothing matches “${query.trim()}”`}
+                title={filter === "free" && !searching ? "No free tiers listed" : `Nothing matches “${query.trim()}”`}
                 description="Try a provider name or a model id. You can also add any OpenAI- or Anthropic-compatible server as a custom endpoint."
                 action={
-                  <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+                  <Button size="sm" variant="outline" onClick={() => { setQuery(""); setFilter("all"); }}>
                     Clear search
                   </Button>
                 }
@@ -171,7 +203,22 @@ export function ProvidersPage() {
             </Card>
           )}
 
-          {yours.length > 0 && (
+          {filter === "free" && freeList.length > 0 && (
+            <Section
+              title="Free tiers"
+              count={freeList.length}
+              description="Official free tiers and trial credits. Keys are free to create; limits are set by each provider and change often."
+            >
+              <FreeProfileCallout usable={freeUsable} />
+              <div className={GRID}>
+                {freeList.map((p) => (
+                  <FreeTierCard key={p.id} provider={p} onConnect={() => open(p)} />
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {filter === "all" && yours.length > 0 && (
             <Section
               title="Your providers"
               count={yours.length}
@@ -184,7 +231,7 @@ export function ProvidersPage() {
             </Section>
           )}
 
-          {(byTier.length > 0 || otherTier.length > 0) && (
+          {filter === "all" && (byTier.length > 0 || otherTier.length > 0) && (
             <Section
               title={yours.length ? "API key providers" : "Pick a provider to get started"}
               count={catalog.length}
@@ -205,7 +252,7 @@ export function ProvidersPage() {
             </Section>
           )}
 
-          {(!searching || custom.length > 0) && (
+          {filter === "all" && (!searching || custom.length > 0) && (
             <Section
               title="Custom endpoints"
               count={custom.length}
@@ -236,7 +283,7 @@ export function ProvidersPage() {
             </Section>
           )}
 
-          {!searching && (
+          {filter === "all" && !searching && (
             <Section title="Subscriptions" description="Use the plans you already pay for, the way their vendors allow.">
               <CliBridgeCard />
             </Section>
@@ -271,7 +318,7 @@ export function ProvidersPage() {
 const TIER_HINT: Record<string, string> = {
   paid: "Frontier labs, pay per token",
   cheap: "Open-weight models and fast inference clouds",
-  free: "Free tiers",
+  free: "Free or trial APIs",
   local: "Runs on your machine, no key",
   subscription: "",
 };

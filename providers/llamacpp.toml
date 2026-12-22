@@ -1,0 +1,13 @@
+# verified: 2026-12-21 https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README.md
+# Local llama.cpp `llama-server` (POST /v1/chat/completions). The current default port is 9931
+# (older builds and the Docker examples use 8080: set the account's base URL if yours differs).
+# Open catalog: route the loaded model as `llamacpp/<model>`. Add a key only if the server was
+# started with --api-key.
+id = "llamacpp"
+name = "llama.cpp server (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:9931"
+auth = { kind = "none" }
+docs = "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md"
+tier = "local"
+open_catalog = true

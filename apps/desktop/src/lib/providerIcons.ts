@@ -31,6 +31,17 @@ import i_cohere from "@lobehub/icons-static-svg/icons/cohere-color.svg?raw";
 import i_chutes from "@lobehub/icons-static-svg/icons/chutes.svg?raw";
 import i_lmstudio from "@lobehub/icons-static-svg/icons/lmstudio.svg?raw";
 import i_vllm from "@lobehub/icons-static-svg/icons/vllm-color.svg?raw";
+import i_ai21 from "@lobehub/icons-static-svg/icons/ai21.svg?raw";
+import i_baseten from "@lobehub/icons-static-svg/icons/baseten.svg?raw";
+import i_deepinfra from "@lobehub/icons-static-svg/icons/deepinfra-color.svg?raw";
+import i_featherless from "@lobehub/icons-static-svg/icons/featherless-color.svg?raw";
+import i_huggingface from "@lobehub/icons-static-svg/icons/huggingface-color.svg?raw";
+import i_inception from "@lobehub/icons-static-svg/icons/inception.svg?raw";
+import i_novita from "@lobehub/icons-static-svg/icons/novita-color.svg?raw";
+import i_sambanova from "@lobehub/icons-static-svg/icons/sambanova-color.svg?raw";
+import i_stepfun from "@lobehub/icons-static-svg/icons/stepfun-color.svg?raw";
+import i_upstage from "@lobehub/icons-static-svg/icons/upstage-color.svg?raw";
+import i_vercel from "@lobehub/icons-static-svg/icons/vercel.svg?raw";
 import i_claudecode from "@lobehub/icons-static-svg/icons/claudecode-color.svg?raw";
 import i_codex from "@lobehub/icons-static-svg/icons/codex-color.svg?raw";
 import i_geminicli from "@lobehub/icons-static-svg/icons/geminicli-color.svg?raw";
@@ -95,6 +106,19 @@ const BY_ID: Record<string, string> = {
   lmstudio: i_lmstudio,
   "lm-studio": i_lmstudio,
   vllm: i_vllm,
+  ai21: i_ai21,
+  baseten: i_baseten,
+  deepinfra: i_deepinfra,
+  featherless: i_featherless,
+  huggingface: i_huggingface,
+  "hugging-face": i_huggingface,
+  hf: i_huggingface,
+  inception: i_inception,
+  novita: i_novita,
+  sambanova: i_sambanova,
+  stepfun: i_stepfun,
+  upstage: i_upstage,
+  vercel: i_vercel,
   "claude-code": i_claudecode,
   codex: i_codex,
   "gemini-cli": i_geminicli,

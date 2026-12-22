@@ -1,0 +1,23 @@
+# verified: 2026-12-21 https://platform.stepfun.ai/docs/en/guides/pricing/details
+# verified: 2026-12-21 https://platform.stepfun.ai/docs/en/guides/models/step-3.7-flash-quickstart
+# verified: 2026-12-21 https://platform.stepfun.ai/docs/en/guides/models/step-3.7-flash
+# StepFun international platform, OpenAI-compatible (https://api.stepfun.ai/v1). Prices in USD
+# per 1M tokens; input = cache miss, cache_read = cache hit. Individual accounts must complete
+# identity verification. Only models with a published context window are listed.
+id = "stepfun"
+name = "StepFun"
+wire = "openai-chat"
+base_url = "https://api.stepfun.ai"
+auth = { kind = "bearer" }
+docs = "https://platform.stepfun.ai/docs/en"
+signup_url = "https://platform.stepfun.ai"
+tier = "cheap"
+
+[[models]]
+id = "step-3.7-flash"
+name = "Step 3.7 Flash"
+context = 256000
+input_per_mtok = 0.20
+output_per_mtok = 1.15
+cache_read_per_mtok = 0.04
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

@@ -1,0 +1,38 @@
+# verified: 2026-12-21 https://docs.requesty.ai/quickstart
+# verified: 2026-12-21 https://www.requesty.ai/blog/free-llm-apis
+# verified: 2026-12-21 https://docs.sambanova.ai/docs/en/models/sambacloud-models (Gemma 4 31B: 128k context)
+# Requesty router, OpenAI-compatible. Prices are the provider's list price (see openai.toml);
+# Requesty adds a 5% service fee when you top up credits, which is not included here.
+# Free models work on a new account with a zero balance and no card, subject to a daily request
+# limit (429 when reached); each free model id has an expiry date. Open catalog: any
+# `provider/model` id or bare model name can be routed.
+id = "requesty"
+name = "Requesty"
+wire = "openai-chat"
+base_url = "https://router.requesty.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.requesty.ai"
+signup_url = "https://app.requesty.ai"
+tier = "paid"
+open_catalog = true
+
+[free_tier]
+available = true
+notes = "Free models need no card or balance; daily request limit per account, each free model expires"
+docs_url = "https://docs.requesty.ai/quickstart"
+models = ["google/gemma-4-31b-it"]
+
+[[models]]
+id = "google/gemma-4-31b-it"
+name = "Gemma 4 31B (Requesty, free)"
+context = 128000
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "openai/gpt-6-luna"
+name = "GPT-6 Luna (Requesty)"
+context = 1050000
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+cache_read_per_mtok = 0.01
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

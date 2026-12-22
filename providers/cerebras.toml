@@ -3,6 +3,7 @@
 # verified: 2026-12-21 https://inference-docs.cerebras.ai/models/qwen-3.8-27b
 # verified: 2026-12-21 https://inference-docs.cerebras.ai/models/inkling-2-small
 # verified: 2026-12-21 https://inference-docs.cerebras.ai/quickstart
+# verified: 2026-12-21 https://inference-docs.cerebras.ai/support/rate-limits (free trial limits)
 # Prices in USD per 1M tokens, Developer (pay-per-token) tier. Context and max output are the
 # paid-tier limits; the free tier is smaller (64k-65k context). inkling-2-small is a limited preview.
 id = "cerebras"
@@ -12,7 +13,14 @@ base_url = "https://api.cerebras.ai"
 auth = { kind = "bearer" }
 docs = "https://inference-docs.cerebras.ai"
 key_url = "https://cloud.cerebras.ai"
+signup_url = "https://cloud.cerebras.ai"
 tier = "cheap"
+
+[free_tier]
+available = true
+notes = "Free trial: 1M tokens/day on GPT-OSS 120B and Inkling 2 Small; Qwen 3.8 27B at 300 RPM; smaller context"
+docs_url = "https://inference-docs.cerebras.ai/support/rate-limits"
+models = ["gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small"]
 
 [[models]]
 id = "gpt-oss-120b"
