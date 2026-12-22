@@ -107,9 +107,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 Las builds de escritorio todavía no tienen firma de código, así que tu sistema operativo avisará la primera vez que las abras.
 Si quieres asegurarte de que el archivo es nuestro, verifica antes la suma SHA-256 de la página de release.
 
-- **macOS:** abre el `.dmg` y arrastra 9AIHub a Applications. La primera vez, haz clic derecho sobre la app
-  y elige **Open**, y luego **Open** otra vez. Si macOS dice que la app "is damaged", ejecuta
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` una vez.
+- **macOS:** abre el `.dmg`, arrastra 9AIHub a Aplicaciones y ábrelo una vez; macOS lo bloqueará.
+  Ve a **Ajustes del Sistema → Privacidad y seguridad**, desplázate y pulsa **Abrir igualmente**; luego confirma.
+  (Desde macOS 15 Sequoia, clic derecho → Abrir ya no funciona con apps sin firmar.)
+  Si macOS dice que la app "está dañada", ejecuta `xattr -dr com.apple.quarantine /Applications/9AIHub.app` una vez.
 - **Windows:** SmartScreen muestra "Windows protected your PC". Haz clic en **More info** y luego en **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` y ejecútalo, o instala el `.deb`.
 

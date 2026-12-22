@@ -107,9 +107,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 Bản desktop chưa được ký mã (code-signed), nên hệ điều hành sẽ cảnh báo trong lần mở đầu tiên.
 Nếu muốn chắc chắn file là của chúng tôi, hãy đối chiếu checksum SHA-256 trên trang release trước.
 
-- **macOS:** mở file `.dmg` và kéo 9AIHub vào Applications. Lần đầu, chuột phải vào ứng dụng
-  và chọn **Open**, rồi **Open** thêm lần nữa. Nếu macOS báo ứng dụng "is damaged", chạy
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` một lần.
+- **macOS:** mở file `.dmg`, kéo 9AIHub vào Applications rồi mở thử một lần, macOS sẽ chặn.
+  Vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway** rồi xác nhận.
+  (Từ macOS 15 Sequoia, cách chuột phải → Open không còn dùng được cho ứng dụng chưa ký số.)
+  Nếu macOS báo ứng dụng "is damaged", chạy `xattr -dr com.apple.quarantine /Applications/9AIHub.app` một lần.
 - **Windows:** SmartScreen hiện "Windows protected your PC". Bấm **More info**, rồi **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` rồi chạy, hoặc cài gói `.deb`.
 

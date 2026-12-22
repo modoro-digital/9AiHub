@@ -107,9 +107,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 デスクトップ版はまだコード署名されていないため、初回起動時に OS から警告が出ます。
 ファイルが本物か確かめたい場合は、先にリリースページの SHA-256 チェックサムを照合してください。
 
-- **macOS:** `.dmg` を開き、9AIHub を Applications にドラッグします。初回はアプリを右クリックして
-  **Open** を選び、もう一度 **Open** を押します。「is damaged」と表示された場合は
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` を一度実行してください。
+- **macOS:** `.dmg` を開いて 9AIHub を Applications にドラッグし、一度起動します（macOS にブロックされます）。
+  **システム設定 → プライバシーとセキュリティ** を下にスクロールし、**このまま開く** をクリックして確認してください。
+  （macOS 15 Sequoia 以降、未署名アプリは右クリック → 開く では起動できません。）
+  「壊れている」と表示された場合は `xattr -dr com.apple.quarantine /Applications/9AIHub.app` を一度実行してください。
 - **Windows:** SmartScreen に「Windows protected your PC」と表示されます。**More info**、続けて **Run anyway** をクリックします。
 - **Linux:** `chmod +x 9AIHub_*.AppImage` してから実行するか、`.deb` をインストールします。
 

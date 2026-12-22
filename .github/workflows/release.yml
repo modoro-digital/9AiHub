@@ -187,6 +187,7 @@ jobs:
           # macOS ships bash 3.2 (no globstar), so use find instead of **.
           find apps/desktop/src-tauri/target -path '*/release/bundle/*' -type f \
             \( -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            ! -name 'linuxdeploy*' \
             -exec cp {} bundles/ \;
           ls -la bundles
 
