@@ -1,6 +1,9 @@
 <div align="center">
 
-# 9AIHub
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/logo-b-lockup-dark-bg.png">
+  <img alt="9AIHub" src="docs/images/brand/logo-b-lockup-light-bg.png" width="360">
+</picture>
 
 **One local endpoint for every AI coding tool. Built in Rust 🦀**
 
