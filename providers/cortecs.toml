@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/cortecs.md
+# Cortecs EU sovereign LLM router, OpenAI-compatible at https://api.cortecs.ai/v1.
+# Prices may be EUR shown as-is.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "cortecs"
+name = "Cortecs"
+wire = "openai-chat"
+base_url = "https://api.cortecs.ai"
+auth = { kind = "bearer" }
+docs = "https://cortecs.ai"
+signup_url = "https://cortecs.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "kimi-k3"
+name = "Kimi K3 (Cortecs)"
+context = 1048576
+input_per_mtok = 2.883
+output_per_mtok = 14.412
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "claude-opus4-8"
+name = "Claude Opus 4.8 (Cortecs)"
+context = 1000000
+input_per_mtok = 5.464
+output_per_mtok = 27.323
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gpt-6.1-sol"
+name = "GPT-6.1 Sol (Cortecs)"
+context = 1050000
+input_per_mtok = 2.385
+output_per_mtok = 11.922
+caps = ["tools", "vision", "streaming", "thinking"]

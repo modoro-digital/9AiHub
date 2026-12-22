@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://ericlbuehler.github.io/mistral.rs/guides/serve/openai-compatible-apis/
+# `mistralrs serve` OpenAI-compatible server, default port 1234 (the same default as LM Studio:
+# run only one, or change a port). It also serves Anthropic /v1/messages. Open catalog.
+id = "mistralrs"
+name = "mistral.rs (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:1234"
+auth = { kind = "none" }
+docs = "https://ericlbuehler.github.io/mistral.rs/guides/serve/openai-compatible-apis/"
+tier = "local"
+open_catalog = true

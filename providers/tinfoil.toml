@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/tinfoil.md
+# Tinfoil confidential-computing inference, OpenAI-compatible at https://inference.tinfoil.sh/v1.
+# Tinfoil's SDKs verify the enclave; plain OpenAI-compatible calls (as here) skip that attestation.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "tinfoil"
+name = "Tinfoil"
+wire = "openai-chat"
+base_url = "https://inference.tinfoil.sh"
+auth = { kind = "bearer" }
+docs = "https://docs.tinfoil.sh"
+signup_url = "https://tinfoil.sh"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "glm-5-3"
+name = "GLM-5.3 (Tinfoil)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 6.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4-1-flash"
+name = "DeepSeek V4.1 Flash (Tinfoil)"
+context = 1000000
+input_per_mtok = 0.6
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "gemma4-31b"
+name = "Gemma 4 31B (Tinfoil)"
+context = 262144
+input_per_mtok = 0.4
+output_per_mtok = 1.0
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "gpt-oss-120b"
+name = "GPT-OSS 120B (Tinfoil)"
+context = 131072
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]

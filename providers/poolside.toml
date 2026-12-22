@@ -1,0 +1,30 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/poolside.md
+# poolside's Laguna coding models, OpenAI-compatible at https://inference.poolside.ai/v1. Prices are
+# not listed in the catalog, so costs are recorded as $0. Context windows are from the models.dev
+# catalog (as shown on mastra.ai).
+id = "poolside"
+name = "poolside"
+wire = "openai-chat"
+base_url = "https://inference.poolside.ai"
+auth = { kind = "bearer" }
+docs = "https://platform.poolside.ai"
+signup_url = "https://platform.poolside.ai"
+tier = "paid"
+
+[[models]]
+id = "poolside/laguna-s-2.1"
+name = "Laguna S 2.1"
+context = 1000000
+caps = ["tools", "streaming"]
+
+[[models]]
+id = "poolside/laguna-m.1"
+name = "Laguna M.1"
+context = 262144
+caps = ["tools", "streaming"]
+
+[[models]]
+id = "poolside/laguna-xs-2.1"
+name = "Laguna XS 2.1"
+context = 262144
+caps = ["tools", "streaming"]

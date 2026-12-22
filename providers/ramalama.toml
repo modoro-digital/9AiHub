@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://www.mankier.com/1/ramalama-serve
+# `ramalama serve` runs a llama.cpp or vLLM server in a container. Without --port it picks a free
+# port in 8080-8180, starting at 8080; override the base URL if it picked another one.
+id = "ramalama"
+name = "RamaLama (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8080"
+auth = { kind = "none" }
+docs = "https://github.com/containers/ramalama"
+tier = "local"
+open_catalog = true

@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://lmdeploy.readthedocs.io/en/latest/_sources/llm/api_server.md
+# `lmdeploy serve api_server` OpenAI-compatible server on port 23333 (the port its docs use).
+# Open catalog: route the served model name. Add the key if started with --api-keys.
+id = "lmdeploy"
+name = "LMDeploy (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:23333"
+auth = { kind = "none" }
+docs = "https://lmdeploy.readthedocs.io/en/latest/llm/api_server.html"
+tier = "local"
+open_catalog = true

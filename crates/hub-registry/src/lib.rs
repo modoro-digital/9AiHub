@@ -223,14 +223,43 @@ pub struct Registry {
 /// Built-in provider files, embedded at compile time. Keep in sync with `/providers`
 /// (a test asserts this list matches the directory contents).
 pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
+    (
+        "abacus.toml",
+        include_str!("../../../providers/abacus.toml"),
+    ),
     ("ai21.toml", include_str!("../../../providers/ai21.toml")),
+    (
+        "aimlapi.toml",
+        include_str!("../../../providers/aimlapi.toml"),
+    ),
+    (
+        "amazon-nova.toml",
+        include_str!("../../../providers/amazon-nova.toml"),
+    ),
     (
         "anthropic.toml",
         include_str!("../../../providers/anthropic.toml"),
     ),
+    ("arcee.toml", include_str!("../../../providers/arcee.toml")),
+    (
+        "azure-openai.toml",
+        include_str!("../../../providers/azure-openai.toml"),
+    ),
     (
         "baseten.toml",
         include_str!("../../../providers/baseten.toml"),
+    ),
+    (
+        "bedrock.toml",
+        include_str!("../../../providers/bedrock.toml"),
+    ),
+    (
+        "berget.toml",
+        include_str!("../../../providers/berget.toml"),
+    ),
+    (
+        "byteplus.toml",
+        include_str!("../../../providers/byteplus.toml"),
     ),
     (
         "cerebras.toml",
@@ -245,12 +274,32 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/claude-cli.toml"),
     ),
     (
+        "cloudferro.toml",
+        include_str!("../../../providers/cloudferro.toml"),
+    ),
+    (
+        "cloudflare-workers-ai.toml",
+        include_str!("../../../providers/cloudflare-workers-ai.toml"),
+    ),
+    (
         "codex-cli.toml",
         include_str!("../../../providers/codex-cli.toml"),
     ),
     (
         "cohere.toml",
         include_str!("../../../providers/cohere.toml"),
+    ),
+    (
+        "cortecs.toml",
+        include_str!("../../../providers/cortecs.toml"),
+    ),
+    (
+        "crusoe.toml",
+        include_str!("../../../providers/crusoe.toml"),
+    ),
+    (
+        "dashscope-cn.toml",
+        include_str!("../../../providers/dashscope-cn.toml"),
     ),
     (
         "dashscope.toml",
@@ -265,6 +314,20 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/deepseek.toml"),
     ),
     (
+        "digitalocean.toml",
+        include_str!("../../../providers/digitalocean.toml"),
+    ),
+    (
+        "docker-model-runner.toml",
+        include_str!("../../../providers/docker-model-runner.toml"),
+    ),
+    (
+        "doubleword.toml",
+        include_str!("../../../providers/doubleword.toml"),
+    ),
+    ("evroc.toml", include_str!("../../../providers/evroc.toml")),
+    ("exo.toml", include_str!("../../../providers/exo.toml")),
+    (
         "featherless.toml",
         include_str!("../../../providers/featherless.toml"),
     ),
@@ -273,14 +336,34 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/fireworks.toml"),
     ),
     (
-        "gemini.toml",
-        include_str!("../../../providers/gemini.toml"),
+        "friendli.toml",
+        include_str!("../../../providers/friendli.toml"),
     ),
     (
         "gemini-cli.toml",
         include_str!("../../../providers/gemini-cli.toml"),
     ),
+    (
+        "gemini.toml",
+        include_str!("../../../providers/gemini.toml"),
+    ),
+    (
+        "gmicloud.toml",
+        include_str!("../../../providers/gmicloud.toml"),
+    ),
+    (
+        "gpt4all.toml",
+        include_str!("../../../providers/gpt4all.toml"),
+    ),
     ("groq.toml", include_str!("../../../providers/groq.toml")),
+    (
+        "hetzner.toml",
+        include_str!("../../../providers/hetzner.toml"),
+    ),
+    (
+        "huawei-maas.toml",
+        include_str!("../../../providers/huawei-maas.toml"),
+    ),
     (
         "huggingface.toml",
         include_str!("../../../providers/huggingface.toml"),
@@ -293,14 +376,60 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         "inception.toml",
         include_str!("../../../providers/inception.toml"),
     ),
+    (
+        "infomaniak.toml",
+        include_str!("../../../providers/infomaniak.toml"),
+    ),
     ("jan.toml", include_str!("../../../providers/jan.toml")),
+    ("kilo.toml", include_str!("../../../providers/kilo.toml")),
+    (
+        "koboldcpp.toml",
+        include_str!("../../../providers/koboldcpp.toml"),
+    ),
+    (
+        "lemonade.toml",
+        include_str!("../../../providers/lemonade.toml"),
+    ),
+    (
+        "litellm.toml",
+        include_str!("../../../providers/litellm.toml"),
+    ),
+    (
+        "llama-swap.toml",
+        include_str!("../../../providers/llama-swap.toml"),
+    ),
     (
         "llamacpp.toml",
         include_str!("../../../providers/llamacpp.toml"),
     ),
     (
+        "llamafile.toml",
+        include_str!("../../../providers/llamafile.toml"),
+    ),
+    (
+        "llmgateway.toml",
+        include_str!("../../../providers/llmgateway.toml"),
+    ),
+    (
+        "lmdeploy.toml",
+        include_str!("../../../providers/lmdeploy.toml"),
+    ),
+    (
         "lmstudio.toml",
         include_str!("../../../providers/lmstudio.toml"),
+    ),
+    (
+        "localai.toml",
+        include_str!("../../../providers/localai.toml"),
+    ),
+    (
+        "longcat.toml",
+        include_str!("../../../providers/longcat.toml"),
+    ),
+    ("meta.toml", include_str!("../../../providers/meta.toml")),
+    (
+        "minimax-cn.toml",
+        include_str!("../../../providers/minimax-cn.toml"),
     ),
     (
         "minimax.toml",
@@ -311,8 +440,29 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/mistral.toml"),
     ),
     (
+        "mistralrs.toml",
+        include_str!("../../../providers/mistralrs.toml"),
+    ),
+    (
+        "mlx-lm.toml",
+        include_str!("../../../providers/mlx-lm.toml"),
+    ),
+    (
+        "modelscope.toml",
+        include_str!("../../../providers/modelscope.toml"),
+    ),
+    (
+        "moonshot-cn.toml",
+        include_str!("../../../providers/moonshot-cn.toml"),
+    ),
+    (
         "moonshot.toml",
         include_str!("../../../providers/moonshot.toml"),
+    ),
+    ("morph.toml", include_str!("../../../providers/morph.toml")),
+    (
+        "nearai.toml",
+        include_str!("../../../providers/nearai.toml"),
     ),
     (
         "nebius.toml",
@@ -326,6 +476,11 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         "nvidia.toml",
         include_str!("../../../providers/nvidia.toml"),
     ),
+    ("oci.toml", include_str!("../../../providers/oci.toml")),
+    (
+        "ollama-cloud.toml",
+        include_str!("../../../providers/ollama-cloud.toml"),
+    ),
     (
         "ollama.toml",
         include_str!("../../../providers/ollama.toml"),
@@ -333,6 +488,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "openai.toml",
         include_str!("../../../providers/openai.toml"),
+    ),
+    (
+        "opencode.toml",
+        include_str!("../../../providers/opencode.toml"),
     ),
     (
         "openrouter.toml",
@@ -343,24 +502,112 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/ovhcloud.toml"),
     ),
     (
+        "parasail.toml",
+        include_str!("../../../providers/parasail.toml"),
+    ),
+    ("phala.toml", include_str!("../../../providers/phala.toml")),
+    ("poe.toml", include_str!("../../../providers/poe.toml")),
+    (
+        "poolside.toml",
+        include_str!("../../../providers/poolside.toml"),
+    ),
+    (
+        "prime-intellect.toml",
+        include_str!("../../../providers/prime-intellect.toml"),
+    ),
+    (
+        "qianfan.toml",
+        include_str!("../../../providers/qianfan.toml"),
+    ),
+    ("qiniu.toml", include_str!("../../../providers/qiniu.toml")),
+    (
+        "ramalama.toml",
+        include_str!("../../../providers/ramalama.toml"),
+    ),
+    (
+        "reflection.toml",
+        include_str!("../../../providers/reflection.toml"),
+    ),
+    (
+        "regolo.toml",
+        include_str!("../../../providers/regolo.toml"),
+    ),
+    (
         "requesty.toml",
         include_str!("../../../providers/requesty.toml"),
+    ),
+    (
+        "sakana.toml",
+        include_str!("../../../providers/sakana.toml"),
     ),
     (
         "sambanova.toml",
         include_str!("../../../providers/sambanova.toml"),
     ),
     (
+        "sarvam.toml",
+        include_str!("../../../providers/sarvam.toml"),
+    ),
+    (
         "scaleway.toml",
         include_str!("../../../providers/scaleway.toml"),
+    ),
+    (
+        "sensenova.toml",
+        include_str!("../../../providers/sensenova.toml"),
+    ),
+    (
+        "sglang.toml",
+        include_str!("../../../providers/sglang.toml"),
+    ),
+    (
+        "siliconflow-cn.toml",
+        include_str!("../../../providers/siliconflow-cn.toml"),
     ),
     (
         "siliconflow.toml",
         include_str!("../../../providers/siliconflow.toml"),
     ),
     (
+        "snowflake-cortex.toml",
+        include_str!("../../../providers/snowflake-cortex.toml"),
+    ),
+    (
+        "stackit.toml",
+        include_str!("../../../providers/stackit.toml"),
+    ),
+    (
         "stepfun.toml",
         include_str!("../../../providers/stepfun.toml"),
+    ),
+    (
+        "synthetic.toml",
+        include_str!("../../../providers/synthetic.toml"),
+    ),
+    (
+        "tabbyapi.toml",
+        include_str!("../../../providers/tabbyapi.toml"),
+    ),
+    (
+        "tencent-tokenhub.toml",
+        include_str!("../../../providers/tencent-tokenhub.toml"),
+    ),
+    (
+        "tenstorrent.toml",
+        include_str!("../../../providers/tenstorrent.toml"),
+    ),
+    (
+        "textgen-webui.toml",
+        include_str!("../../../providers/textgen-webui.toml"),
+    ),
+    ("tgi.toml", include_str!("../../../providers/tgi.toml")),
+    (
+        "tinfoil.toml",
+        include_str!("../../../providers/tinfoil.toml"),
+    ),
+    (
+        "tinker.toml",
+        include_str!("../../../providers/tinker.toml"),
     ),
     (
         "together.toml",
@@ -371,12 +618,35 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/upstage.toml"),
     ),
     (
+        "venice.toml",
+        include_str!("../../../providers/venice.toml"),
+    ),
+    (
         "vercel.toml",
         include_str!("../../../providers/vercel.toml"),
     ),
     ("vllm.toml", include_str!("../../../providers/vllm.toml")),
+    (
+        "volcengine.toml",
+        include_str!("../../../providers/volcengine.toml"),
+    ),
+    ("vultr.toml", include_str!("../../../providers/vultr.toml")),
+    ("wandb.toml", include_str!("../../../providers/wandb.toml")),
+    (
+        "writer.toml",
+        include_str!("../../../providers/writer.toml"),
+    ),
     ("xai.toml", include_str!("../../../providers/xai.toml")),
+    (
+        "xiaomi.toml",
+        include_str!("../../../providers/xiaomi.toml"),
+    ),
+    (
+        "xinference.toml",
+        include_str!("../../../providers/xinference.toml"),
+    ),
     ("zai.toml", include_str!("../../../providers/zai.toml")),
+    ("zhipu.toml", include_str!("../../../providers/zhipu.toml")),
 ];
 
 fn invalid(file: &str, message: impl Into<String>) -> RegistryError {
@@ -797,7 +1067,13 @@ output_per_mtok = 4.0
             // Local servers (LM Studio, vLLM, ...) may list no models: ids depend on what
             // the user loads, so they rely on the open catalog.
             let local_open = p.tier == "local" && p.open_catalog;
-            assert!(local_open || !p.models.is_empty(), "{file} has no models");
+            // Deployment-specific endpoints (Azure OpenAI) route by deployment name: the base URL
+            // carries a `YOUR-` placeholder and no model ids can be listed.
+            let per_deployment = p.open_catalog && p.base_url.contains("YOUR-");
+            assert!(
+                local_open || per_deployment || !p.models.is_empty(),
+                "{file} has no models"
+            );
             assert!(
                 src.starts_with("# verified: "),
                 "{file} must start with a `# verified:` comment"
@@ -1012,8 +1288,8 @@ context = 1000
     fn builtin_ids_unique_and_urls_valid() {
         let reg = Registry::builtin();
         assert!(
-            BUILTIN_PROVIDER_FILES.len() >= 40,
-            "expected 40+ built-in providers"
+            BUILTIN_PROVIDER_FILES.len() >= 100,
+            "expected 100+ built-in providers"
         );
         let mut ids: Vec<&str> = Vec::new();
         for p in reg.providers() {

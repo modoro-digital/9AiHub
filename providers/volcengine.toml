@@ -1,0 +1,40 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/volcengine.md
+# ByteDance Volcano Engine Ark (Beijing), OpenAI-compatible at
+# https://ark.cn-beijing.volces.com/api/v3/chat/completions, so `path` is set. Open catalog.
+# Billed in CNY; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "volcengine"
+name = "Volcano Engine Ark (China)"
+wire = "openai-chat"
+base_url = "https://ark.cn-beijing.volces.com/api/v3"
+path = "/chat/completions"
+auth = { kind = "bearer" }
+docs = "https://www.volcengine.com/docs/82379/1330310"
+signup_url = "https://www.volcengine.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "kimi-k3-1-pro-261024"
+name = "Kimi K3.1 Pro (Ark)"
+context = 1000000
+input_per_mtok = 1.94631
+output_per_mtok = 10.18071
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4-1-flash-260910"
+name = "DeepSeek V4.1 Flash (Ark)"
+context = 1000000
+input_per_mtok = 0.14972
+output_per_mtok = 0.59886
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "doubao-seed-2-0-mini-260428"
+name = "Doubao Seed 2.0 Mini (Ark)"
+context = 262144
+input_per_mtok = 0.02969
+output_per_mtok = 0.29687
+caps = ["tools", "vision", "streaming", "thinking"]

@@ -1,0 +1,45 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/vultr.md
+# Vultr Serverless Inference, OpenAI-compatible at https://api.vultrinference.com/v1.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "vultr"
+name = "Vultr Serverless Inference"
+wire = "openai-chat"
+base_url = "https://api.vultrinference.com"
+auth = { kind = "bearer" }
+docs = "https://api.vultrinference.com/"
+signup_url = "https://www.vultr.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "glm-5.3"
+name = "GLM-5.3 (Vultr)"
+context = 1000000
+input_per_mtok = 0.75
+output_per_mtok = 3.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "glm-5.3-flash"
+name = "GLM-5.3 Flash (Vultr)"
+context = 1000000
+input_per_mtok = 0.1
+output_per_mtok = 0.35
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash (Vultr)"
+context = 1000000
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "qwen3.8-27b"
+name = "Qwen 3.8 27B (Vultr)"
+context = 262144
+input_per_mtok = 0.15
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]

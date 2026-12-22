@@ -1,0 +1,28 @@
+# verified: 2026-12-22 https://longcat.chat/platform/docs/
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/longcat.md (price, context)
+# Meituan LongCat API Platform, OpenAI-compatible at https://api.longcat.chat/openai/v1 (an
+# Anthropic-compatible endpoint is at /anthropic). The docs page does not show prices; the price
+# below is from the models.dev catalog. LongCat-2.6-Flash-Preview is listed without a price ($0).
+id = "longcat"
+name = "LongCat (Meituan)"
+wire = "openai-chat"
+base_url = "https://api.longcat.chat/openai"
+auth = { kind = "bearer" }
+docs = "https://longcat.chat/platform/docs/"
+signup_url = "https://longcat.chat"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "LongCat-2.5"
+name = "LongCat 2.5"
+context = 1000000
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "LongCat-2.6-Flash-Preview"
+name = "LongCat 2.6 Flash Preview"
+context = 1000000
+caps = ["tools", "streaming", "thinking"]

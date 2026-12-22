@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/qiniu-ai.md
+# Qiniu Cloud's AI inference API (China), OpenAI-compatible at https://api.qnaigc.com/v1.
+# Billed in CNY; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "qiniu"
+name = "Qiniu AI Token API"
+wire = "openai-chat"
+base_url = "https://api.qnaigc.com"
+auth = { kind = "bearer" }
+docs = "https://developer.qiniu.com/aitokenapi"
+signup_url = "https://www.qiniu.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "qwen3.5-397b-a17b"
+name = "Qwen 3.5 397B (Qiniu)"
+context = 256000
+input_per_mtok = 0.17
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "doubao-seed-2.0-lite"
+name = "Doubao Seed 2.0 Lite (Qiniu)"
+context = 256000
+input_per_mtok = 0.09
+output_per_mtok = 0.52
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "minimax/minimax-m2.5"
+name = "MiniMax M2.5 (Qiniu)"
+context = 204800
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]

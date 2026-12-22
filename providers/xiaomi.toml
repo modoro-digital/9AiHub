@@ -1,0 +1,28 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/xiaomi.md
+# Xiaomi MiMo API Platform, OpenAI-compatible at https://api.xiaomimimo.com/v1.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "xiaomi"
+name = "Xiaomi MiMo"
+wire = "openai-chat"
+base_url = "https://api.xiaomimimo.com"
+auth = { kind = "bearer" }
+docs = "https://platform.xiaomimimo.com/#/docs"
+signup_url = "https://platform.xiaomimimo.com"
+tier = "cheap"
+
+[[models]]
+id = "mimo-v2.6-pro"
+name = "MiMo V2.6 Pro"
+context = 1000000
+input_per_mtok = 0.435
+output_per_mtok = 0.87
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "mimo-v2.6-flash"
+name = "MiMo V2.6 Flash"
+context = 1000000
+input_per_mtok = 0.14
+output_per_mtok = 0.28
+caps = ["tools", "streaming", "thinking"]

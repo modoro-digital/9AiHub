@@ -1,0 +1,47 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/infomaniak.md
+# Infomaniak (Switzerland) AI Tools, OpenAI-compatible at
+# https://api.infomaniak.com/2/ai/{product_id}/openai/v1. The URL contains your AI Tools product id:
+# add the account with --base-url and replace YOUR_PRODUCT_ID. Prices may be CHF/EUR shown as-is.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "infomaniak"
+name = "Infomaniak AI Tools"
+wire = "openai-chat"
+base_url = "https://api.infomaniak.com/2/ai/YOUR_PRODUCT_ID/openai"
+auth = { kind = "bearer" }
+docs = "https://www.infomaniak.com/en/hosting/ai-services/open-source-models"
+signup_url = "https://www.infomaniak.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "moonshotai/Kimi-K2.6"
+name = "Kimi K2.6 (Infomaniak)"
+context = 256000
+input_per_mtok = 0.74
+output_per_mtok = 3.72
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen3.5-397B-A17B-FP8"
+name = "Qwen 3.5 397B (Infomaniak)"
+context = 200000
+input_per_mtok = 0.99
+output_per_mtok = 4.46
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "mistralai/Mistral-Small-4-119B-2603"
+name = "Mistral Small 4 (Infomaniak)"
+context = 256000
+input_per_mtok = 0.25
+output_per_mtok = 0.93
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "swiss-ai/Apertus-v1.5-70B"
+name = "Apertus 1.5 70B (Infomaniak)"
+context = 100000
+input_per_mtok = 0.87
+output_per_mtok = 3.1
+caps = ["tools", "streaming"]

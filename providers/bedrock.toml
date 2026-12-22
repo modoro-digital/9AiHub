@@ -1,0 +1,25 @@
+# verified: 2026-12-22 https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions-mantle.md
+# verified: 2026-12-22 https://aws.amazon.com/bedrock/pricing/
+# verified: 2026-12-22 https://futureagi.com/models/bedrock/openai-gpt-oss-120b-1-0.md (us price; third-party, from LiteLLM data)
+# Bedrock's OpenAI Chat Completions API on bedrock-runtime (us-east-1) with an Amazon Bedrock API key
+# as the bearer token; SigV4 is not supported here. Other regions: override the base URL with
+# https://bedrock-runtime.{region}.amazonaws.com/openai. Only models whose model card lists Chat
+# Completions work; open catalog for those. Price in USD per 1M tokens, us-east standard tier.
+id = "bedrock"
+name = "Amazon Bedrock (OpenAI-compatible)"
+wire = "openai-chat"
+base_url = "https://bedrock-runtime.us-east-1.amazonaws.com/openai"
+auth = { kind = "bearer" }
+docs = "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions-mantle.html"
+signup_url = "https://aws.amazon.com/bedrock/"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "openai.gpt-oss-120b-1:0"
+name = "GPT-OSS 120B (Bedrock)"
+context = 128000
+max_output = 16384
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]

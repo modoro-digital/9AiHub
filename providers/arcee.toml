@@ -1,0 +1,45 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/arcee.md
+# Arcee AI's OpenAI-compatible API (https://api.arcee.ai/api/v1). Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "arcee"
+name = "Arcee AI"
+wire = "openai-chat"
+base_url = "https://api.arcee.ai/api"
+auth = { kind = "bearer" }
+docs = "https://docs.arcee.ai"
+signup_url = "https://www.arcee.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "moonshotai/kimi-k3.1-pro"
+name = "Kimi K3.1 Pro (Arcee)"
+context = 1048576
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "moonshotai/kimi-k3"
+name = "Kimi K3 (Arcee)"
+context = 1048576
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/glm-5.3"
+name = "GLM-5.3 (Arcee)"
+context = 1000000
+input_per_mtok = 1.4
+output_per_mtok = 4.4
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek/deepseek-v4.1-flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (Arcee)"
+context = 1000000
+input_per_mtok = 0.3
+output_per_mtok = 1.2
+caps = ["tools", "streaming", "thinking"]

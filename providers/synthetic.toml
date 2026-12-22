@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/synthetic.md
+# Synthetic (open-weight models, pay-per-token and subscription), OpenAI-compatible at
+# https://api.synthetic.new/openai/v1. Model ids carry an `hf:` prefix. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "synthetic"
+name = "Synthetic"
+wire = "openai-chat"
+base_url = "https://api.synthetic.new/openai"
+auth = { kind = "bearer" }
+docs = "https://synthetic.new/pricing"
+signup_url = "https://synthetic.new"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "hf:moonshotai/Kimi-K3.1-Pro"
+name = "Kimi K3.1 Pro (Synthetic)"
+context = 524288
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (Synthetic)"
+context = 524288
+input_per_mtok = 0.6
+output_per_mtok = 1.2
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "hf:openai/gpt-oss-120b"
+name = "GPT-OSS 120B (Synthetic)"
+context = 131072
+input_per_mtok = 0.1
+output_per_mtok = 0.1
+caps = ["tools", "streaming", "thinking"]

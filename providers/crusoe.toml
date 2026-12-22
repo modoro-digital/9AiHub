@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/crusoe.md
+# Crusoe Cloud Managed Inference, OpenAI-compatible at https://api.inference.crusoecloud.com/v1.
+# Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "crusoe"
+name = "Crusoe Managed Inference"
+wire = "openai-chat"
+base_url = "https://api.inference.crusoecloud.com"
+auth = { kind = "bearer" }
+docs = "https://docs.crusoecloud.com/managed-inference/overview"
+signup_url = "https://crusoe.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B"
+name = "Nemotron 3 Super 120B (Crusoe)"
+context = 262144
+input_per_mtok = 0.3
+output_per_mtok = 2.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "google/gemma-4-31b-it"
+name = "Gemma 4 31B (Crusoe)"
+context = 262144
+input_per_mtok = 0.14
+output_per_mtok = 0.4
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "openai/gpt-oss-120b"
+name = "GPT-OSS 120B (Crusoe)"
+context = 131072
+input_per_mtok = 0.05
+output_per_mtok = 0.25
+caps = ["tools", "streaming", "thinking"]

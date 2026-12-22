@@ -22,6 +22,18 @@ Z.ai's OpenAI endpoint (`base_url = "https://api.z.ai/api/paas/v4"`, `path = "/c
 `path` is not allowed for the `gemini` wire, whose URL contains the model. A per-account base URL
 override keeps the provider's `path`.
 
+Some endpoints contain an account, resource or product id (Azure OpenAI, Cloudflare Workers AI,
+Snowflake Cortex, Infomaniak). Their files use an upper-case placeholder in `base_url` (for example
+`https://YOUR-RESOURCE-NAME.openai.azure.com/openai`), and users replace it with `add-key --base-url`.
+A provider that routes by deployment name and cannot list model ids (Azure OpenAI) may leave
+`models` empty when it is `open_catalog = true` and its `base_url` contains `YOUR-`.
+
+**Sources.** Each file starts with `# verified:` lines naming the pages the values were checked
+against. Prefer the provider's own docs and price page. When a price or context window could only
+be confirmed in a third-party catalog (such as models.dev), say so in the file's comments and in the
+README's Notes column ("catalog prices"). If no price is published, leave the price fields out
+(costed at $0) and say so.
+
 ## 1. Write the file
 
 `providers/<id>.toml`. The file name must be exactly `<id>.toml`.

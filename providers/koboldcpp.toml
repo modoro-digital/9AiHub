@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/LostRuins/koboldcpp/concedo/README.md
+# KoboldCpp's OpenAI-compatible endpoint (default http://localhost:5001/v1). It serves the one
+# GGUF model it was started with; open catalog, so any model name is passed through.
+id = "koboldcpp"
+name = "KoboldCpp (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:5001"
+auth = { kind = "none" }
+docs = "https://github.com/LostRuins/koboldcpp/wiki"
+signup_url = "https://github.com/LostRuins/koboldcpp/releases"
+tier = "local"
+open_catalog = true

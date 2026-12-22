@@ -1,0 +1,37 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/prime.md
+# Prime Intellect inference, OpenAI-compatible at https://api.pinference.ai/api/v1. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "prime-intellect"
+name = "Prime Intellect Inference"
+wire = "openai-chat"
+base_url = "https://api.pinference.ai/api"
+auth = { kind = "bearer" }
+docs = "https://docs.primeintellect.ai"
+signup_url = "https://www.primeintellect.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "anthropic/claude-sonnet-5.5"
+name = "Claude Sonnet 5.5 (Prime)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "google/gemini-3.8-flash"
+name = "Gemini 3.8 Flash (Prime)"
+context = 1000000
+input_per_mtok = 0.75
+output_per_mtok = 3.75
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek/deepseek-v4-flash"
+name = "DeepSeek V4 Flash (Prime)"
+context = 1000000
+input_per_mtok = 0.44
+output_per_mtok = 1.32
+caps = ["tools", "streaming", "thinking"]

@@ -1,0 +1,33 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/moonshotai-cn.md
+# Moonshot's China platform (api.moonshot.cn) through its Anthropic-compatible endpoint, like
+# the international `moonshot` provider. Keys from the two platforms are not interchangeable.
+# Billed in CNY; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "moonshot-cn"
+name = "Moonshot AI (Kimi, China)"
+wire = "anthropic-messages"
+base_url = "https://api.moonshot.cn/anthropic"
+auth = { kind = "bearer" }
+docs = "https://platform.kimi.com"
+signup_url = "https://platform.kimi.com"
+tier = "cheap"
+
+[headers]
+anthropic-version = "2023-06-01"
+
+[[models]]
+id = "kimi-k3.1-pro"
+name = "Kimi K3.1 Pro (China)"
+context = 1048576
+input_per_mtok = 1.9437
+output_per_mtok = 10.1671
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "kimi-k3"
+name = "Kimi K3 (China)"
+context = 1048576
+input_per_mtok = 2.9879
+output_per_mtok = 14.9395
+caps = ["tools", "vision", "streaming", "thinking"]

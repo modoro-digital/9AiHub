@@ -1,0 +1,47 @@
+# verified: 2026-12-22 https://docs.ollama.com/cloud
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/ollama-cloud.md
+# Ollama's hosted cloud models through the OpenAI-compatible API at https://ollama.com/v1 with an
+# ollama.com API key (bearer). Open catalog: any cloud model tag.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "ollama-cloud"
+name = "Ollama Cloud"
+wire = "openai-chat"
+base_url = "https://ollama.com"
+auth = { kind = "bearer" }
+docs = "https://docs.ollama.com/cloud"
+signup_url = "https://ollama.com"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "kimi-k3"
+name = "Kimi K3 (Ollama Cloud)"
+context = 1048576
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "glm-5.4"
+name = "GLM-5.4 (Ollama Cloud)"
+context = 1000000
+input_per_mtok = 1.4
+output_per_mtok = 4.4
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4-pro"
+name = "DeepSeek V4 Pro (Ollama Cloud)"
+context = 1000000
+input_per_mtok = 0.66
+output_per_mtok = 1.98
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "gpt-oss:120b"
+name = "GPT-OSS 120B (Ollama Cloud)"
+context = 131072
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]

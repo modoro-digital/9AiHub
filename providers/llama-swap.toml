@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/mostlygeek/llama-swap/main/README.md
+# llama-swap model-switching proxy (listens on :8080 in its docs and Docker image). Serves
+# /v1/chat/completions and Anthropic /v1/messages. Open catalog: route a model name from its config.
+id = "llama-swap"
+name = "llama-swap (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8080"
+auth = { kind = "none" }
+docs = "https://github.com/mostlygeek/llama-swap"
+tier = "local"
+open_catalog = true

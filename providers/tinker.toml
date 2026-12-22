@@ -1,0 +1,35 @@
+# verified: 2026-12-22 https://tinker-docs.thinkingmachines.ai/tinker/compatible-apis/anthropic/
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/thinkingmachines.md
+# Thinking Machines Tinker sampling API through its Anthropic-compatible endpoint (/v1/messages).
+# Open catalog: base models and your fine-tuned `...:peft:...` checkpoints can be routed.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+# The docs use the Anthropic SDK with TINKER_API_KEY, which sends the key as x-api-key. Base URL from the catalog.
+id = "tinker"
+name = "Thinking Machines Tinker"
+wire = "anthropic-messages"
+base_url = "https://tinker.thinkingmachines.dev/services/tinker-prod/anthropic/api"
+auth = { kind = "header", header = "x-api-key" }
+docs = "https://tinker-docs.thinkingmachines.ai/tinker/compatible-apis/anthropic/"
+signup_url = "https://thinkingmachines.ai"
+tier = "paid"
+open_catalog = true
+
+[headers]
+anthropic-version = "2023-06-01"
+
+[[models]]
+id = "thinkingmachines/Inkling-2-Small"
+name = "Inkling 2 Small"
+context = 1000000
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming"]
+
+[[models]]
+id = "thinkingmachines/Inkling-2-Mini"
+name = "Inkling 2 Mini"
+context = 1000000
+input_per_mtok = 0.15
+output_per_mtok = 0.5
+caps = ["tools", "streaming"]

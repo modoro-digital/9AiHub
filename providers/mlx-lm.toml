@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/ml-explore/mlx-lm/main/mlx_lm/SERVER.md
+# `mlx_lm.server` on Apple silicon (default http://localhost:8080). The docs call it a basic server
+# not meant for production. Open catalog: route the served Hugging Face repo id.
+id = "mlx-lm"
+name = "MLX LM server (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8080"
+auth = { kind = "none" }
+docs = "https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md"
+tier = "local"
+open_catalog = true

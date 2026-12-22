@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/oci.md
+# OCI Generative AI OpenAI-compatible endpoint (us-chicago-1) with an OCI Generative AI API key.
+# Other regions: override the base URL with that region's inference host.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "oci"
+name = "Oracle OCI Generative AI"
+wire = "openai-chat"
+base_url = "https://inference.generativeai.us-chicago-1.oci.oraclecloud.com/openai"
+auth = { kind = "bearer" }
+docs = "https://docs.oracle.com/en-us/iaas/Content/generative-ai/pretrained-models.htm"
+signup_url = "https://www.oracle.com/cloud/"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "xai.grok-4.7"
+name = "Grok 4.7 (OCI)"
+context = 500000
+input_per_mtok = 2.0
+output_per_mtok = 6.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai.gpt-oss-120b"
+name = "GPT-OSS 120B (OCI)"
+context = 128000
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "meta.llama-4-maverick-17b-128e-instruct-fp8"
+name = "Llama 4 Maverick (OCI)"
+context = 512000
+input_per_mtok = 0.72
+output_per_mtok = 0.72
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "meta.llama-3.3-70b-instruct"
+name = "Llama 3.3 70B (OCI)"
+context = 128000
+input_per_mtok = 0.72
+output_per_mtok = 0.72
+caps = ["tools", "streaming"]

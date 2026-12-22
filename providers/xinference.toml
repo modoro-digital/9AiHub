@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://inference.readthedocs.io/en/latest/getting_started/using_xinference.html
+# Local Xorbits Inference server's OpenAI-compatible API (http://127.0.0.1:9997/v1, the port the docs
+# use). Open catalog: route a launched model by its model UID as `xinference/<uid>`.
+id = "xinference"
+name = "Xinference (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:9997"
+auth = { kind = "none" }
+docs = "https://inference.readthedocs.io/en/latest/getting_started/using_xinference.html"
+tier = "local"
+open_catalog = true

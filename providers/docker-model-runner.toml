@@ -1,0 +1,13 @@
+# verified: 2026-12-22 https://docs.docker.com/ai/model-runner/api-reference/
+# Docker Model Runner's OpenAI-compatible API from the host (http://localhost:12434/engines/v1).
+# Enable host-side TCP access in Docker Desktop first. Open catalog: route a pulled model as
+# `docker-model-runner/<model>` (e.g. ai/qwen3). No models are listed: ids depend on what you pull.
+id = "docker-model-runner"
+name = "Docker Model Runner (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:12434/engines"
+auth = { kind = "none" }
+docs = "https://docs.docker.com/ai/model-runner/api-reference/"
+signup_url = "https://docs.docker.com/ai/model-runner/"
+tier = "local"
+open_catalog = true
