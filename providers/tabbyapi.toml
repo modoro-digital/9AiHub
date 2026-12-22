@@ -1,0 +1,13 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/theroyallab/tabbyAPI/main/README.md
+# verified: 2026-12-22 https://github.com/theroyallab/tabbyAPI/wiki/02.-Server-options
+# TabbyAPI (ExLlama) OpenAI-compatible server, default http://127.0.0.1:5000/v1. Auth is ON by
+# default: add the API key TabbyAPI prints at startup to the account (or set disable_auth).
+# Open catalog: route a loaded model as `tabbyapi/<model name>`.
+id = "tabbyapi"
+name = "TabbyAPI (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:5000"
+auth = { kind = "none" }
+docs = "https://github.com/theroyallab/tabbyAPI/wiki"
+tier = "local"
+open_catalog = true

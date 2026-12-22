@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://cdn.jsdelivr.net/gh/huggingface/text-generation-inference@main/README.md
+# Text Generation Inference's Messages API (OpenAI Chat Completions compatible) at
+# /v1/chat/completions, on port 8080 as in the README's `docker run -p 8080:80`. TGI is in
+# maintenance mode upstream (bug fixes only). Open catalog: the served model answers any name.
+id = "tgi"
+name = "Hugging Face TGI (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8080"
+auth = { kind = "none" }
+docs = "https://huggingface.co/docs/text-generation-inference/messages_api"
+tier = "local"
+open_catalog = true

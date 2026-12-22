@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/mudler/LocalAI/v5.2.0/README.md
+# LocalAI (default port 8080) speaks the OpenAI API (and Anthropic's). Open catalog: route an
+# installed model by name. Add the key if LocalAI was started with API keys.
+id = "localai"
+name = "LocalAI (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8080"
+auth = { kind = "none" }
+docs = "https://localai.io/docs/"
+signup_url = "https://localai.io"
+tier = "local"
+open_catalog = true

@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/wiki/nomic-ai/gpt4all/Local-API-Server.md
+# GPT4All desktop's Local API Server (enable it in Settings), default port 4891,
+# POST /v1/chat/completions. Open catalog: route a downloaded model by its name.
+id = "gpt4all"
+name = "GPT4All (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:4891"
+auth = { kind = "none" }
+docs = "https://docs.gpt4all.io/gpt4all_api_server/home.html"
+signup_url = "https://www.nomic.ai/gpt4all"
+tier = "local"
+open_catalog = true

@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://docs.litellm.ai/docs/proxy/quick_start.md
+# Self-hosted LiteLLM Proxy (default port 4000), OpenAI-compatible. Open catalog: route any
+# `model_name` from your proxy config as `litellm/<model_name>`. If the proxy has a master or
+# virtual key, add it to the account. Costs are tracked by the proxy, not here (listed as $0).
+id = "litellm"
+name = "LiteLLM Proxy (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:4000"
+auth = { kind = "none" }
+docs = "https://docs.litellm.ai/docs/proxy/quick_start"
+tier = "local"
+open_catalog = true

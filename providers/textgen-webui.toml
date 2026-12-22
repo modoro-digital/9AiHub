@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://huggingface.co/spaces/LeeThanh/My-Chat/raw/main/docs/12%20-%20OpenAI%20API.md (mirror of docs/12 - OpenAI API.md)
+# oobabooga text-generation-webui's OpenAI-compatible API, default port 5000 (start with the API
+# enabled; older builds use `--extensions openai`). Open catalog: the loaded model answers any name.
+id = "textgen-webui"
+name = "text-generation-webui (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:5000"
+auth = { kind = "none" }
+docs = "https://github.com/oobabooga/text-generation-webui/wiki"
+tier = "local"
+open_catalog = true

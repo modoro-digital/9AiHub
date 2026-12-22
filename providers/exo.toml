@@ -1,0 +1,11 @@
+# verified: 2026-12-22 https://raw.githubusercontent.com/exo-explore/exo/main/docs/api.md
+# exo distributed inference cluster's OpenAI-compatible API (http://localhost:52415, the base URL
+# its API docs use). Open catalog: route a model id from exo's model list.
+id = "exo"
+name = "exo (local cluster)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:52415"
+auth = { kind = "none" }
+docs = "https://github.com/exo-explore/exo/blob/main/docs/api.md"
+tier = "local"
+open_catalog = true

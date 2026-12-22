@@ -1,0 +1,12 @@
+# verified: 2026-12-22 https://docs.sglang.io/docs/basic_usage/send_request.md
+# Local `sglang` server's OpenAI-compatible API (default http://localhost:30000/v1). Open catalog:
+# route the served model as `sglang/<model path>`. If the server was started with --api-key, add
+# that key to the account.
+id = "sglang"
+name = "SGLang (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:30000"
+auth = { kind = "none" }
+docs = "https://docs.sglang.io/docs/basic_usage/send_request"
+tier = "local"
+open_catalog = true

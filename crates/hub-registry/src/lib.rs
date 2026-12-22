@@ -209,6 +209,11 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/deepseek.toml"),
     ),
     (
+        "docker-model-runner.toml",
+        include_str!("../../../providers/docker-model-runner.toml"),
+    ),
+    ("exo.toml", include_str!("../../../providers/exo.toml")),
+    (
         "featherless.toml",
         include_str!("../../../providers/featherless.toml"),
     ),
@@ -219,6 +224,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "gemini.toml",
         include_str!("../../../providers/gemini.toml"),
+    ),
+    (
+        "gpt4all.toml",
+        include_str!("../../../providers/gpt4all.toml"),
     ),
     ("groq.toml", include_str!("../../../providers/groq.toml")),
     (
@@ -235,12 +244,40 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     ),
     ("jan.toml", include_str!("../../../providers/jan.toml")),
     (
+        "koboldcpp.toml",
+        include_str!("../../../providers/koboldcpp.toml"),
+    ),
+    (
+        "lemonade.toml",
+        include_str!("../../../providers/lemonade.toml"),
+    ),
+    (
+        "litellm.toml",
+        include_str!("../../../providers/litellm.toml"),
+    ),
+    (
+        "llama-swap.toml",
+        include_str!("../../../providers/llama-swap.toml"),
+    ),
+    (
         "llamacpp.toml",
         include_str!("../../../providers/llamacpp.toml"),
     ),
     (
+        "llamafile.toml",
+        include_str!("../../../providers/llamafile.toml"),
+    ),
+    (
+        "lmdeploy.toml",
+        include_str!("../../../providers/lmdeploy.toml"),
+    ),
+    (
         "lmstudio.toml",
         include_str!("../../../providers/lmstudio.toml"),
+    ),
+    (
+        "localai.toml",
+        include_str!("../../../providers/localai.toml"),
     ),
     (
         "minimax.toml",
@@ -249,6 +286,14 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "mistral.toml",
         include_str!("../../../providers/mistral.toml"),
+    ),
+    (
+        "mistralrs.toml",
+        include_str!("../../../providers/mistralrs.toml"),
+    ),
+    (
+        "mlx-lm.toml",
+        include_str!("../../../providers/mlx-lm.toml"),
     ),
     (
         "moonshot.toml",
@@ -283,6 +328,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/ovhcloud.toml"),
     ),
     (
+        "ramalama.toml",
+        include_str!("../../../providers/ramalama.toml"),
+    ),
+    (
         "requesty.toml",
         include_str!("../../../providers/requesty.toml"),
     ),
@@ -295,6 +344,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/scaleway.toml"),
     ),
     (
+        "sglang.toml",
+        include_str!("../../../providers/sglang.toml"),
+    ),
+    (
         "siliconflow.toml",
         include_str!("../../../providers/siliconflow.toml"),
     ),
@@ -302,6 +355,15 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         "stepfun.toml",
         include_str!("../../../providers/stepfun.toml"),
     ),
+    (
+        "tabbyapi.toml",
+        include_str!("../../../providers/tabbyapi.toml"),
+    ),
+    (
+        "textgen-webui.toml",
+        include_str!("../../../providers/textgen-webui.toml"),
+    ),
+    ("tgi.toml", include_str!("../../../providers/tgi.toml")),
     (
         "together.toml",
         include_str!("../../../providers/together.toml"),
@@ -316,6 +378,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     ),
     ("vllm.toml", include_str!("../../../providers/vllm.toml")),
     ("xai.toml", include_str!("../../../providers/xai.toml")),
+    (
+        "xinference.toml",
+        include_str!("../../../providers/xinference.toml"),
+    ),
     ("zai.toml", include_str!("../../../providers/zai.toml")),
 ];
 
@@ -686,7 +752,13 @@ output_per_mtok = 4.0
             // Local servers (LM Studio, vLLM, ...) may list no models: ids depend on what
             // the user loads, so they rely on the open catalog.
             let local_open = p.tier == "local" && p.open_catalog;
-            assert!(local_open || !p.models.is_empty(), "{file} has no models");
+            // Deployment-specific endpoints (Azure OpenAI) route by deployment name: the base URL
+            // carries a `YOUR-` placeholder and no model ids can be listed.
+            let per_deployment = p.open_catalog && p.base_url.contains("YOUR-");
+            assert!(
+                local_open || per_deployment || !p.models.is_empty(),
+                "{file} has no models"
+            );
             assert!(
                 src.starts_with("# verified: "),
                 "{file} must start with a `# verified:` comment"

@@ -1,0 +1,13 @@
+# verified: 2026-12-22 https://lemonade-server.ai/server/server_spec.html
+# AMD Lemonade Server (http://localhost:8000). Its OpenAI-compatible API lives under /api/v1, so
+# `path` points at /api/v1/chat/completions. Open catalog: route an installed model by name.
+id = "lemonade"
+name = "Lemonade Server (local)"
+wire = "openai-chat"
+base_url = "http://127.0.0.1:8000"
+path = "/api/v1/chat/completions"
+auth = { kind = "none" }
+docs = "https://lemonade-server.ai/server/server_spec.html"
+signup_url = "https://lemonade-server.ai"
+tier = "local"
+open_catalog = true
