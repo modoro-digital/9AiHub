@@ -1,20 +1,36 @@
 <div align="center">
 
-# 9AIHub
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/logo-b-lockup-dark-bg.png">
+  <img alt="9AIHub" src="docs/images/brand/logo-b-lockup-light-bg.png" width="360">
+</picture>
 
-**One local endpoint for every AI coding tool.**
+**The AI router you can actually run at work.**
+
+**Built in Rust 🦀.** One local endpoint for Claude Code, Codex, Cline, OpenCode and more.
+
+A single ~15 MB native binary, memory-safe, about 26 MB of RAM at idle. No Node, no Docker.<br>
 Smart fallback, multi-account keys, explainable routing, and fewer tokens spent on noisy tool output.
 
 [![CI](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml/badge.svg)](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/modoro-digital/9AiHub?include_prereleases&sort=semver)](https://github.com/modoro-digital/9AiHub/releases)
+[![Downloads](https://img.shields.io/github/downloads/modoro-digital/9AiHub/total)](https://github.com/modoro-digital/9AiHub/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)](https://github.com/modoro-digital/9AiHub/releases)
+[![GitHub stars](https://img.shields.io/github/stars/modoro-digital/9AiHub?style=social)](https://github.com/modoro-digital/9AiHub/stargazers)
+
+[Quick start](#quick-start) · [Features](#features) · [Supported tools](#supported-tools) · [Providers](#providers) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+
+🇬🇧 **English** · [🇨🇳 简体中文](docs/i18n/README.zh-CN.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇧🇷 Português (Brasil)](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
 
 ![9AIHub desktop app: overview](docs/images/overview.png)
 
 </div>
 
-> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 40 providers
-> and 14 coding tools. It is early software: expect rough edges and possible config changes before 1.0.
+> **Status: v0.2.** Router, CLI and desktop app work end to end with API keys from 22 providers
+> (40 on `main`, shipping in the next release) and 13 coding tools. It is early software: expect rough
+> edges and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
 ---
@@ -44,7 +60,7 @@ is setup in one command, routing you can explain, and costs you can see.
   Claude Code ─┐                    ┌───────────────── 9aihub (127.0.0.1:31391) ─────────────────┐
   OpenCode    ─┤  OpenAI Chat or    │                                                             │
   Cline       ─┼─ Anthropic ───────▶│  decode ─▶ Squeeze ─▶ Router ─▶ translate ─▶ upstream call   │
-  Cursor      ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
+  Qwen Code   ─┤  Messages          │   (IR)    (tool output)  │       (wire format)              │
   Codex CLI   ─┘  or Responses      │                          │                                  │
                                     │        ledger: tokens · cost · savings · route reason      │
                                     └──────────────────────────┼──────────────────────────────────┘
@@ -81,9 +97,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 The desktop builds are not code-signed yet, so your OS will warn the first time you open them.
 Verify the SHA-256 sum from the release page first if you want to be sure the file is ours.
 
-- **macOS:** open the `.dmg` and drag 9AIHub to Applications. The first time, right-click the app
-  and choose **Open**, then **Open** again. If macOS says the app "is damaged", run
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
+- **macOS:** open the `.dmg` and drag 9AIHub to Applications, then open it once. macOS blocks it.
+  Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
+  (On macOS 15 Sequoia and later, right-click → Open no longer works for unsigned apps.)
+  If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` and run it, or install the `.deb`.
 
@@ -148,7 +165,7 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 | cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro (direct and via OpenRouter) |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
-**`hub/free`**: official free tiers only, strongest free coding models first, then local. Costed at $0.
+**`hub/free`** *(on `main`, next release)*: official free tiers only, strongest free coding models first, then local. Costed at $0.
 
 | Tier | Targets |
 |---|---|
@@ -156,6 +173,9 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
 ### Code for free
+
+> **Coming in the next release.** `hub/free` and the free-tier providers below are on `main` but not
+> in the v0.2.0 download yet. Build from source to try them today.
 
 `hub/free` routes only to models listed in a provider's official free tier, so you can run a coding
 agent without a card. Get one or more of these keys (all free, no subscription tokens involved):
@@ -253,7 +273,7 @@ keys, prompts or settings. Add `--tunnel cloudflare` or `--tunnel tailscale` to 
 network (using tools you have installed; nothing is bundled). Revoke it any time with
 `9aihub share --revoke`. Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
 
-## Supported clients
+## Supported tools
 
 | Client | Setup | How |
 |---|---|---|
@@ -266,7 +286,7 @@ network (using tools you have installed; nothing is bundled). Revoke it any time
 | **Zed** | Manual | `language_models.openai_compatible` in Zed's settings; key in the Agent Panel. |
 | **Crush**, **Goose**, **Aider** | Manual | Custom completions provider (`crushrc`), OpenAI provider with `OPENAI_HOST` (`goose configure`), or `openai-api-base` + `openai/<model>` (aider). |
 | **Codex CLI** | Auto + model mapping | Adds a `[model_providers.9aihub]` provider with `wire_api = "responses"` plus `model_provider` and `model` to `~/.codex/config.toml`. Codex talks to 9AIHub's OpenAI **Responses API** (`/v1/responses`), which routes to any provider. |
-| **Cursor** | Not supported in v0.1 | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
+| **Cursor** | Not supported | Cursor calls custom endpoints from its own servers, so a hub on `127.0.0.1` is unreachable from Cursor. Exposing 9AIHub to the internet is not supported or recommended. |
 
 `connect` backs up the original file once (`<file>.9aihub.bak`), writes atomically, refuses to touch
 a file it can't parse, and records exactly what it changed so `disconnect` restores only that.
@@ -276,9 +296,12 @@ Any other tool that speaks OpenAI Chat Completions, the OpenAI Responses API (st
 Messages works too: point it at
 `http://127.0.0.1:31391/v1` (OpenAI) or `http://127.0.0.1:31391` (Anthropic) with your `sk-hub-…` key.
 
+<a id="providers"></a>
+
 ## Supported providers
 
-Generated from [`providers/*.toml`](providers/). Prices and model lists were verified on 2026-12-21.
+Generated from [`providers/*.toml`](providers/) on `main`: 40 providers, of which 22 ship in v0.2.0 and
+the rest in the next release. Prices and model lists were verified on 2026-12-21.
 
 | Provider | Id | Default tier | Wire format | Models listed | Free tier | Notes |
 |---|---|---|---|---|---|---|
@@ -418,7 +441,7 @@ Claude.ai session tokens. See Anthropic's
 [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance).
 Passing your subscription token through a proxy would put your account at risk, so we don't build it.
 
-**Planned for v0.2, experimental:** a *CLI Bridge* that runs **your own installed, unmodified
+**Planned, experimental, not released yet:** a *CLI Bridge* that runs **your own installed, unmodified
 official CLI** (for example `claude -p`), which signs in through the vendor's own flow. 9AIHub never
 sees the credential. Because these CLIs are agents with their own tools and prompts, the bridge will
 suit chat, planning and review requests rather than full agent loops. It will be opt-in, local only,
@@ -426,11 +449,67 @@ and carry a per-vendor ToS note.
 
 ## Roadmap
 
-**v0.2**
+**Next**
 - **CLI Bridge** for official vendor CLIs (opt-in, experimental)
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
 Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.
+
+## FAQ
+
+### Is 9AIHub free and open source?
+
+Yes. The code is MIT-licensed and lives on GitHub. 9AIHub itself costs nothing: you pay providers
+directly for what you use with your own API keys, or you use free tiers (Cohere, NVIDIA NIM) and
+local models through Ollama.
+
+### Does it send my prompts anywhere besides the provider I choose?
+
+No. There is no 9AIHub server in the middle. The router runs on your machine, binds to `127.0.0.1`
+and sends each request straight to the provider your profile picks. There is no telemetry, and the
+ledger stores metadata only, never prompts or completions. A prompt sent to a cloud provider does
+leave your machine, because that provider has to read it. Route to Ollama if you want it to stay local.
+See [Privacy & security](#privacy--security).
+
+### Which tools work?
+
+Claude Code, Codex CLI, OpenCode, Qwen Code and Factory Droid connect automatically. Cline, Roo
+Code, Kilo Code, Continue, Zed, Crush, Goose and Aider take a few manual steps that 9AIHub prints
+for you. Anything else that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic
+Messages works too. Cursor does not, because it calls custom endpoints from its own servers.
+See [Supported tools](#supported-tools).
+
+### Can I use my Claude or ChatGPT subscription?
+
+Not today. 9AIHub works with official API keys and never reads, stores or proxies subscription
+OAuth tokens. A *CLI Bridge* that drives your own installed official CLI is planned as an
+experimental, opt-in feature, but it is not released. Until then, use API keys, free tiers or local
+models. See [Subscriptions & Terms of Service](#subscriptions--terms-of-service).
+
+### Why Rust?
+
+A router sits in front of every request you make all day, so it should be small, predictable and
+safe. Rust gives us one ~15 MB native binary that idles at about 26 MB of RAM, needs no Node or
+Docker runtime, and forbids `unsafe` code in every crate. The same core runs inside the desktop app.
+
+### How is this different from calling providers directly?
+
+You get one endpoint and one local key for every tool instead of a config per tool and provider.
+On top of that: fallback across tiers, providers and keys before the first byte is streamed, Squeeze
+to trim noisy tool output, a savings ledger with cost per request, daily budgets per tier, and a
+route reason for every request.
+
+### Can I run it fully local?
+
+Yes. Ollama is a built-in provider that needs no key, and the `hub/balanced` and `hub/cheap`
+profiles already end with a `local` tier. Make a profile that targets only Ollama and no request
+leaves your machine.
+
+### Are the desktop builds signed?
+
+Not yet. Your OS will warn you the first time you open them; follow
+[Opening the unsigned desktop app](#opening-the-unsigned-desktop-app), check the SHA-256 sum, or use
+the CLI and the browser dashboard instead.
 
 ## Contributing
 
@@ -439,8 +518,8 @@ Start with [docs/adding-a-provider.md](docs/adding-a-provider.md) and [CONTRIBUT
 
 Docs: [Getting started](docs/getting-started.md) · [Configuration](docs/configuration.md) ·
 [Profiles & routing](docs/profiles-and-routing.md) · [Squeeze](docs/squeeze.md) ·
-[Clients](docs/clients.md) · [Desktop app](docs/desktop.md) · [Architecture](docs/architecture.md) ·
-[Admin API](docs/admin-api.md)
+[Clients](docs/clients.md) · [Desktop app](docs/desktop.md) · [Remote dashboard](docs/remote-dashboard.md) ·
+[Architecture](docs/architecture.md) · [Admin API](docs/admin-api.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -25,6 +25,13 @@ configuration.
 - Desktop: **Free tier** filter on the Providers page with limits, free models, sign-up and docs
   links and a `hub/free` callout; "Free tier" badge on provider cards and in the drawer; new logos.
 - "Code for free" section in the README.
+- README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
+  Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
+  links and a FAQ section. The English README stays the source of truth.
+
+## [0.2.0] - 2026-12-22
+
+### Added
 - **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
   binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
   **viewer token** (`sk-hub-view-…`, off by default) opens a read-only **Viewer API**
@@ -109,5 +116,6 @@ First public release.
 - **Desktop app** (Tauri 2): tray, overview, live requests, providers, profiles, connect, settings,
   command palette.
 
-[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/modoro-digital/9AiHub/releases/tag/v0.1.0

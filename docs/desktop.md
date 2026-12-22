@@ -83,5 +83,5 @@ failing with "port in use".
 
 Desktop bundles are built by `.github/workflows/release.yml` with `tauri-action` for macOS (Apple
 Silicon and Intel), Windows and Linux (AppImage, deb), and attached to the draft GitHub Release.
-They are **not code-signed** yet: macOS users need to right-click → Open the first time, and Windows
+They are **not code-signed** yet: macOS users need **System Settings → Privacy & Security → Open Anyway** the first time (right-click → Open no longer works on macOS 15+), and Windows
 SmartScreen will warn.

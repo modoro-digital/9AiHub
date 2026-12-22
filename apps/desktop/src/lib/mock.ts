@@ -892,7 +892,7 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
 
   if (method === "GET" && p === "/api/status") {
     const st: Status = {
-      version: "0.1.0",
+      version: "0.2.0",
       host: "127.0.0.1",
       port: 31391,
       base_url: "http://127.0.0.1:31391",
