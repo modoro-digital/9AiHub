@@ -7,6 +7,11 @@ configuration.
 
 ## [Unreleased]
 
+### Added
+- README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
+  Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
+  links and a FAQ section. The English README stays the source of truth.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

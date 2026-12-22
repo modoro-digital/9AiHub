@@ -77,6 +77,25 @@ is the model catalog, and `apps/desktop` is the Tauri app.
 Code conventions: `#![forbid(unsafe_code)]`, `thiserror` in libraries and `anyhow` only in glue,
 no `unwrap()` outside tests, never log secrets or prompt bodies.
 
+## Translations
+
+The README is translated in [`docs/i18n/`](docs/i18n/) (`README.<lang>.md`). The English
+[README.md](README.md) is the source of truth; translations may lag behind and say so at the top.
+
+- **Change English first.** When you edit README.md, you don't have to update every language in the
+  same pull request. Open an issue or note in the PR which sections changed so translators can follow.
+- **Keep the structure identical.** Same sections in the same order, same tables, and the explicit
+  anchors (`<a id="quick-start"></a>` and friends) before each heading, so the quick links and FAQ
+  links work in every language. Link to those anchors, not to translated heading slugs.
+- **Don't translate code.** Code blocks must match the English README byte for byte. Also keep
+  commands, config keys, CLI flags, URLs and product, provider and tool names as they are.
+- **Paths are two levels down.** Link to `../../docs/...`, `../../LICENSE`, `../../docs/images/...`.
+- **Write for developers.** Natural, technically fluent prose beats a word-for-word rendering.
+- **Adding a language?** Add it to the language row in README.md and in every translation.
+
+Before opening the PR, check that every relative link and `#anchor` in the files you touched
+resolves (GitHub's preview of the file is a quick way to click through them).
+
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/):
