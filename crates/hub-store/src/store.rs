@@ -245,6 +245,12 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts_ms);
     "#,
+    // v4: how a request was paid for (`subscription` for CLI-bridge requests, ADR-009).
+    // Keep this migration a single ALTER: `migrate` skips it when the column already
+    // exists (databases from pre-release CLI-bridge builds had it as v3).
+    r#"
+    ALTER TABLE requests ADD COLUMN billing TEXT;
+    "#,
 ];
 
 /// Today in the system time zone.
@@ -268,13 +274,44 @@ fn migrate(conn: &mut Connection) -> Result<()> {
             "database schema v{current} is newer than this build (v{target}); upgrade 9AIHub"
         )));
     }
+    // Pre-release CLI-bridge builds (ADR-009) used v3 for the `billing` column alone,
+    // before remote access (ADR-008) took v3. Such a database has `billing` but no
+    // `users` table: run the ADR-008 migration for it, then skip the `billing` ALTER.
+    let mut current = current;
+    if current == 3 && !table_exists(conn, "users")? {
+        current = 2;
+    }
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(current.max(0) as usize) {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        let skip = i + 1 == BILLING_MIGRATION && column_exists(&tx, "requests", "billing")?;
+        if !skip {
+            tx.execute_batch(sql)?;
+        }
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.commit()?;
     }
     Ok(())
+}
+
+/// Schema version whose migration adds `requests.billing`.
+const BILLING_MIGRATION: usize = 4;
+
+fn table_exists(conn: &Connection, table: &str) -> Result<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
+        [table, column],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
 }
 
 fn to_i64(v: u64) -> i64 {
@@ -311,6 +348,7 @@ pub(crate) fn row_to_log(r: &Row<'_>) -> rusqlite::Result<RequestLog> {
         attempts: u32::try_from(r.get::<_, i64>("attempts")?).unwrap_or(0),
         route_reason: r.get("route_reason")?,
         error: r.get("error")?,
+        billing: r.get("billing")?,
         key_id: r.get("key_id")?,
     })
 }
@@ -332,9 +370,10 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
             id, ts_ms, day, client_format, client, requested_model, provider, model,
             account_id, profile, tier, status, stream, latency_ms, ttft_ms,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error, key_id
+            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error, key_id,
+            billing
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
+                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
     )?
     .execute(params![
         log.id,
@@ -363,6 +402,7 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
         log.route_reason,
         log.error,
         log.key_id,
+        log.billing,
     ])?;
     Ok(())
 }

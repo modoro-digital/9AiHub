@@ -4,6 +4,7 @@ import { ApiError, type HubEvent } from "./api";
 import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
+  BridgeView,
   Account,
   AccountHealth,
   ClientDetails,
@@ -387,6 +388,15 @@ let profiles: ProfilesDoc = {
       ],
     },
     {
+      id: "subscription",
+      description: "Your Claude/ChatGPT/Gemini plans via their official CLIs first (local only), then paid keys.",
+      tiers: [
+        { name: "Subscription", targets: ["claude-cli/default", "codex-cli/default", "gemini-cli/default"] },
+        { name: "Paid", targets: ["anthropic/claude-sonnet-4-5", "openai/gpt-5"], daily_budget_usd: 10 },
+        { name: "Local", targets: ["ollama/qwen2.5-coder:14b"] },
+      ],
+    },
+    {
       id: "cheap",
       description: "Cheapest capable model first.",
       tiers: [
@@ -422,6 +432,64 @@ let profiles: ProfilesDoc = {
     },
   ],
 };
+
+const BRIDGE_TERMS = {
+  claude: "https://code.claude.com/docs/en/legal-and-compliance",
+  codex: "https://openai.com/policies/terms-of-use/",
+  gemini: "https://developers.google.com/gemini-code-assist/resources/privacy-notice-gemini-code-assist-individuals",
+};
+const bridge = (
+  id: string,
+  name: string,
+  vendor: "claude" | "codex" | "gemini",
+  command: string,
+  login: string,
+  models: string[],
+  o: Partial<BridgeView> = {},
+): BridgeView => ({
+  id,
+  name,
+  vendor,
+  cli_name: name,
+  command,
+  login,
+  terms_url: BRIDGE_TERMS[vendor],
+  docs: "https://github.com/9aihub/9aihub/blob/main/docs/cli-bridge.md",
+  models,
+  enabled: false,
+  max_concurrency: 2,
+  timeout_secs: 300,
+  tools: "skip",
+  command_override: false,
+  running: 0,
+  detected: {},
+  health: null,
+  ...o,
+});
+let bridges: BridgeView[] = EMPTY
+  ? []
+  : [
+      bridge("claude-cli", "Claude Code", "claude", "claude", "claude login", ["default", "sonnet", "opus", "haiku"], {
+        enabled: true,
+        running: 1,
+        detected: { path: "/Users/you/.local/bin/claude", version: "2.1.4 (Claude Code)" },
+        health: {
+          account_id: "bridge:claude-cli",
+          provider: "claude-cli",
+          state: "ok",
+          cooldown_ms: 0,
+          latency_ms_ewma: 4120,
+          successes: 37,
+          failures: 1,
+        },
+      }),
+      bridge("codex-cli", "Codex", "codex", "codex", "codex login", ["default"], {
+        detected: { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.77.0" },
+      }),
+      bridge("gemini-cli", "Gemini CLI", "gemini", "gemini", "gemini", ["default", "pro", "flash"], {
+        detected: { error: "`gemini` not found on PATH" },
+      }),
+    ];
 
 let settings: Settings = {
   squeeze: { enabled: true, min_chars: 400, max_chars: 24_000, exempt_tools: ["notebook_read"] },
@@ -650,7 +718,7 @@ function overridesFrom(c: MockClient, body: unknown): Record<string, string> {
 
 // ---------- request log ----------
 const CLIENTS = ["claude-code", "claude-code", "claude-code", "codex", "cursor", "cline", "opencode"];
-const REQUESTED = ["hub/balanced", "hub/balanced", "hub/balanced", "claude-sonnet-4-5", "hub/best", "gpt-5", "hub/cheap"];
+const REQUESTED = ["hub/balanced", "hub/balanced", "hub/balanced", "claude-sonnet-4-5", "hub/best", "gpt-5", "hub/cheap", "hub/subscription"];
 
 function priceOf(provider: string, model: string): ModelInfo | undefined {
   return PROVIDERS.find((p) => p.id === provider)?.models.find((x) => x.id === model);
@@ -689,6 +757,12 @@ function makeLog(ts: number): RequestLog {
     tier = "Cheap";
     account = "acc_or_main";
     reason = "hub/cheap · tier Cheap → openrouter/qwen/qwen3-coder (cheapest capable target with tools).";
+  } else if (requested === "hub/subscription") {
+    provider = "claude-cli";
+    model = "default";
+    tier = "Subscription";
+    account = "bridge:claude-cli";
+    reason = "hub/subscription · tier Subscription → claude-cli/default (subscription via official CLI).";
   } else if (r < 0.18) {
     provider = "openrouter";
     model = "deepseek/deepseek-chat-v3.1";
@@ -755,6 +829,7 @@ function makeLog(ts: number): RequestLog {
     attempts,
     route_reason: reason,
     error,
+    ...(provider.endsWith("-cli") ? { cost_usd: 0, saved_usd: 0, billing: "subscription" } : {}),
   };
 }
 
@@ -1023,6 +1098,35 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
     };
     accounts = [...accounts, a];
     return res(a);
+  }
+  if (method === "GET" && p === "/api/bridges") return res(bridges);
+  if (seg[1] === "bridges" && seg[2]) {
+    const b = bridges.find((x) => x.id === seg[2]);
+    if (!b) throw new ApiError(404, "unknown bridge");
+    if (method === "PATCH" && !seg[3]) {
+      const patch = (body ?? {}) as Partial<BridgeView>;
+      const next: BridgeView = { ...b };
+      if (patch.enabled !== undefined) next.enabled = patch.enabled;
+      if (patch.max_concurrency !== undefined) next.max_concurrency = Math.min(16, Math.max(1, patch.max_concurrency));
+      if (patch.timeout_secs !== undefined) next.timeout_secs = Math.min(3600, Math.max(5, patch.timeout_secs));
+      if (patch.tools !== undefined) next.tools = patch.tools;
+      bridges = bridges.map((x) => (x.id === b.id ? next : x));
+      return res(next);
+    }
+    if (method === "POST" && seg[3] === "test") {
+      await sleep(900);
+      const model = `${b.id}/${(body as { model?: string })?.model ?? "default"}`;
+      if (!b.detected.path)
+        return res({ ok: false, latency_ms: 3, model, error: `credential (${b.command}: not found on PATH; install ${b.cli_name})` });
+      if (b.vendor === "codex")
+        return res({
+          ok: false,
+          latency_ms: 1840,
+          model,
+          error: `credential (codex: 401 Unauthorized (run \`${b.login}\` in a terminal))`,
+        });
+      return res({ ok: true, latency_ms: Math.floor(2800 + Math.random() * 2000), model, reply: "OK" });
+    }
   }
   if (seg[1] === "accounts") {
     const a = accounts.find((x) => x.id === seg[2]);

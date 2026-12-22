@@ -1010,6 +1010,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
 
 [[package]]
+name = "hub-bridge"
+version = "0.2.0"
+dependencies = [
+ "hub-ir",
+ "nix",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "hub-connect"
 version = "0.2.0"
 dependencies = [
@@ -1066,6 +1081,7 @@ dependencies = [
  "bytes",
  "futures",
  "hmac",
+ "hub-bridge",
  "hub-connect",
  "hub-ir",
  "hub-registry",
@@ -1112,6 +1128,7 @@ name = "hub-store"
 version = "0.2.0"
 dependencies = [
  "dirs",
+ "hub-bridge",
  "hub-router",
  "hub-squeeze",
  "jiff",
@@ -1581,7 +1598,9 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hub-bridge",
  "hub-connect",
+ "hub-ir",
  "hub-registry",
  "hub-server",
  "hub-store",

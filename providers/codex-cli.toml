@@ -1,0 +1,24 @@
+# verified: 2026-12-21 https://github.com/openai/codex/blob/main/codex-rs/exec/src/cli.rs https://github.com/openai/codex/blob/main/codex-rs/exec/src/exec_events.rs
+# CLI Bridge (ADR-009): runs your installed, unmodified Codex CLI (`codex exec --json`) with your
+# own ChatGPT login, in the read-only sandbox. 9AIHub never reads or proxies its credentials.
+# Disabled until you enable it (`9aihub bridge enable codex-cli`). Text only.
+# Model ids are passed to `-m`; `default` uses the CLI's own configured model.
+id = "codex-cli"
+name = "ChatGPT subscription (Codex CLI)"
+kind = "cli-bridge"
+auth = { kind = "none" }
+docs = "https://github.com/openai/codex"
+tier = "subscription"
+open_catalog = true
+
+[bridge]
+vendor = "codex"
+command = "codex"
+login = "codex login"
+terms_url = "https://openai.com/policies/terms-of-use/"
+
+[[models]]
+id = "default"
+name = "Codex default model"
+context = 200000
+caps = ["streaming"]

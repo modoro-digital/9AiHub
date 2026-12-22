@@ -1,0 +1,5 @@
+{"type":"init","timestamp":"2026-12-21T10:00:00.000Z","session_id":"g1","model":"gemini-2.5-pro"}
+{"type":"message","timestamp":"2026-12-21T10:00:00.010Z","role":"user","content":"hi"}
+{"type":"message","timestamp":"2026-12-21T10:00:01.000Z","role":"assistant","content":"Hello","delta":true}
+{"type":"message","timestamp":"2026-12-21T10:00:01.100Z","role":"assistant","content":" from Gemini","delta":true}
+{"type":"result","timestamp":"2026-12-21T10:00:01.200Z","status":"success","stats":{"total_tokens":130,"input_tokens":120,"output_tokens":10,"cached":20,"input":100,"duration_ms":1200,"tool_calls":0,"models":{}}}

@@ -20,9 +20,11 @@ pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 #[cfg(test)]
 mod tests;
 
+use hub_bridge::BridgeSettings;
 use hub_router::RouterConfig;
 use hub_squeeze::SqueezeConfig;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_PORT: u16 = 31391;
@@ -124,6 +126,10 @@ pub struct Config {
     /// accept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_hosts: Vec<String>,
+    /// CLI Bridge settings per bridge provider id (`[bridges.claude-cli]`, ADR-009).
+    /// A bridge missing here is disabled.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bridges: BTreeMap<String, BridgeSettings>,
     /// Public access through Cloudflare (ADR-008). Off by default.
     #[serde(default)]
     pub public: PublicConfig,
@@ -183,7 +189,8 @@ impl PublicConfig {
 
 /// Built-in profiles added after 0.1.0. Configs saved earlier persist their profile list,
 /// so these are appended once on load.
-pub const PROFILES_ADDED_LATER: &[&str] = &[hub_router::FREE_PROFILE];
+pub const PROFILES_ADDED_LATER: &[&str] =
+    &[hub_router::FREE_PROFILE, hub_router::SUBSCRIPTION_PROFILE];
 
 impl Default for Config {
     fn default() -> Self {
@@ -197,6 +204,7 @@ impl Default for Config {
             retention_days: 30,
             viewer_token: None,
             view_hosts: Vec::new(),
+            bridges: BTreeMap::new(),
             public: PublicConfig::default(),
             profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         }
@@ -216,6 +224,7 @@ struct ConfigFile {
     retention_days: Option<u32>,
     viewer_token: Option<String>,
     view_hosts: Option<Vec<String>>,
+    bridges: Option<BTreeMap<String, BridgeSettings>>,
     public: Option<PublicConfig>,
     profiles_added: Option<Vec<String>>,
 }
@@ -235,6 +244,7 @@ impl ConfigFile {
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty()),
             view_hosts: self.view_hosts.unwrap_or_default(),
+            bridges: self.bridges.unwrap_or_default(),
             public: self.public.unwrap_or_default(),
             profiles_added: self.profiles_added.unwrap_or_default(),
         }
@@ -350,6 +360,11 @@ impl Config {
         true
     }
 
+    /// Settings of bridge `id` (defaults, i.e. disabled, when absent).
+    pub fn bridge(&self, id: &str) -> BridgeSettings {
+        self.bridges.get(id).cloned().unwrap_or_default()
+    }
+
     /// Record an extra viewer `Host` name (normalised, de-duplicated).
     /// Returns `true` when the list changed.
     pub fn add_view_host(&mut self, host: &str) -> bool {
@@ -462,10 +477,17 @@ pub struct RequestLog {
     pub attempts: u32,
     pub route_reason: String,
     pub error: Option<String>,
+    /// How the request was paid for: `Some("subscription")` for CLI-bridge requests
+    /// (ADR-009, cost reported as 0); `None` for metered API usage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing: Option<String>,
     /// Hub-issued API key (`api_keys.id`) that made the request (ADR-008).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_id: Option<String>,
 }
+
+/// [`RequestLog::billing`] value of CLI-bridge requests.
+pub const BILLING_SUBSCRIPTION: &str = "subscription";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ProviderStat {

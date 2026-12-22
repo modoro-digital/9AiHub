@@ -1,0 +1,22 @@
+[package]
+name = "hub-bridge"
+description = "CLI Bridge: run the user's official vendor CLIs as 9AIHub providers (ADR-009)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hub-ir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["signal"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true

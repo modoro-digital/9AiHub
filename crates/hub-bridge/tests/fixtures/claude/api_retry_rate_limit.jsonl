@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"s5","tools":[],"model":"claude-sonnet-5-5"}
+{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":60000,"error_status":429,"error":"rate_limit","uuid":"r1","session_id":"s5"}

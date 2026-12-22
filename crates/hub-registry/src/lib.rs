@@ -96,11 +96,47 @@ impl ModelInfo {
     }
 }
 
+/// How 9AIHub talks to a provider.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderKind {
+    /// HTTP API in one of the [`WireFormat`]s (every key-based provider).
+    #[default]
+    Http,
+    /// The user's own installed vendor CLI, spawned per request (ADR-009).
+    /// `wire` and `base_url` are ignored; see [`BridgeDef`].
+    CliBridge,
+}
+
+/// Vendors whose CLI stream format the bridge understands.
+pub const BRIDGE_VENDORS: &[&str] = &["claude", "codex", "gemini"];
+
+/// `[bridge]` table of a `kind = "cli-bridge"` provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BridgeDef {
+    /// Stream format / flag set: one of [`BRIDGE_VENDORS`].
+    pub vendor: String,
+    /// Executable name looked up on `PATH` (e.g. `claude`).
+    pub command: String,
+    /// Command the user runs to sign in, shown in errors (e.g. `claude login`).
+    pub login: String,
+    /// Vendor terms the user is responsible for (shown in the UI).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms_url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Provider {
     pub id: String,
     pub name: String,
+    /// `http` (default) or `cli-bridge`.
+    #[serde(default)]
+    pub kind: ProviderKind,
+    /// Upstream wire format (ignored for `cli-bridge`).
+    #[serde(default = "default_wire")]
     pub wire: WireFormat,
+    /// Upstream base URL (empty for `cli-bridge`).
+    #[serde(default)]
     pub base_url: String,
     pub auth: AuthKind,
     /// Extra static headers (e.g. `anthropic-version`).
@@ -130,6 +166,13 @@ pub struct Provider {
     /// Official free tier, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_tier: Option<FreeTier>,
+    /// Present only for `kind = "cli-bridge"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge: Option<BridgeDef>,
+}
+
+fn default_wire() -> WireFormat {
+    WireFormat::OpenaiChat
 }
 
 fn default_tier() -> String {
@@ -137,6 +180,11 @@ fn default_tier() -> String {
 }
 
 impl Provider {
+    /// A `cli-bridge` provider (ADR-009).
+    pub fn is_bridge(&self) -> bool {
+        self.kind == ProviderKind::CliBridge
+    }
+
     /// Listed model whose id or one of its aliases matches `id` (ASCII case-insensitive).
     /// Open-catalog providers still only return listed models here.
     pub fn model(&self, id: &str) -> Option<&ModelInfo> {
@@ -193,6 +241,14 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
         include_str!("../../../providers/chutes.toml"),
     ),
     (
+        "claude-cli.toml",
+        include_str!("../../../providers/claude-cli.toml"),
+    ),
+    (
+        "codex-cli.toml",
+        include_str!("../../../providers/codex-cli.toml"),
+    ),
+    (
         "cohere.toml",
         include_str!("../../../providers/cohere.toml"),
     ),
@@ -219,6 +275,10 @@ pub const BUILTIN_PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "gemini.toml",
         include_str!("../../../providers/gemini.toml"),
+    ),
+    (
+        "gemini-cli.toml",
+        include_str!("../../../providers/gemini-cli.toml"),
     ),
     ("groq.toml", include_str!("../../../providers/groq.toml")),
     (
@@ -459,6 +519,12 @@ fn validate(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
             "wire 'openai-responses' is a client format; use openai-chat, anthropic-messages or gemini",
         ));
     }
+    if p.kind == ProviderKind::CliBridge {
+        return validate_bridge(file, p);
+    }
+    if p.bridge.is_some() {
+        return Err(invalid(file, "[bridge] requires kind = \"cli-bridge\""));
+    }
     let trimmed = p.base_url.trim().trim_end_matches('/').to_string();
     if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
         return Err(invalid(
@@ -478,6 +544,51 @@ fn validate(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
             return Err(invalid(file, "auth header name must not be empty"));
         }
     }
+    validate_models(file, p)
+}
+
+fn validate_bridge(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
+    let Some(b) = &p.bridge else {
+        return Err(invalid(
+            file,
+            "kind = \"cli-bridge\" needs a [bridge] table",
+        ));
+    };
+    if !BRIDGE_VENDORS.contains(&b.vendor.as_str()) {
+        return Err(invalid(
+            file,
+            format!(
+                "bridge vendor '{}' must be one of {}",
+                b.vendor,
+                BRIDGE_VENDORS.join(", ")
+            ),
+        ));
+    }
+    if b.command.trim().is_empty() || b.login.trim().is_empty() {
+        return Err(invalid(file, "bridge command and login must not be empty"));
+    }
+    if !p.base_url.trim().is_empty() {
+        return Err(invalid(file, "a cli-bridge provider has no base_url"));
+    }
+    if p.auth != AuthKind::None {
+        return Err(invalid(
+            file,
+            "a cli-bridge provider has auth = { kind = \"none\" }: the CLI signs in by itself",
+        ));
+    }
+    if p.models
+        .iter()
+        .any(|m| m.input_per_mtok != 0.0 || m.output_per_mtok != 0.0)
+    {
+        return Err(invalid(
+            file,
+            "cli-bridge models are priced at 0 (subscription)",
+        ));
+    }
+    validate_models(file, p)
+}
+
+fn validate_models(file: &str, p: &mut Provider) -> Result<(), RegistryError> {
     let mut seen: Vec<String> = Vec::new();
     for m in &p.models {
         if m.id.trim().is_empty() {
@@ -700,6 +811,7 @@ output_per_mtok = 4.0
     fn builtin_provider_shapes() {
         let reg = Registry::builtin();
         let a = reg.get("anthropic").expect("anthropic");
+        assert_eq!(a.kind, ProviderKind::Http);
         assert_eq!(a.wire, WireFormat::AnthropicMessages);
         assert_eq!(
             a.auth,
@@ -730,6 +842,61 @@ output_per_mtok = 4.0
                 !p.base_url.ends_with("/v1"),
                 "{}: base_url must exclude the version path",
                 p.id
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_bridges() {
+        let reg = Registry::builtin();
+        for (id, vendor) in [
+            ("claude-cli", "claude"),
+            ("codex-cli", "codex"),
+            ("gemini-cli", "gemini"),
+        ] {
+            let p = reg.get(id).expect(id);
+            assert!(p.is_bridge(), "{id}");
+            assert_eq!(p.tier, "subscription");
+            assert_eq!(p.auth, AuthKind::None);
+            assert!(p.base_url.is_empty());
+            assert!(p.model("default").is_some(), "{id}");
+            assert_eq!(p.bridge.as_ref().map(|b| b.vendor.as_str()), Some(vendor));
+            assert!(p.models.iter().all(|m| !m.has(Capability::Tools)));
+        }
+        assert!(!reg.get("anthropic").expect("anthropic").is_bridge());
+    }
+
+    #[test]
+    fn bridge_validation() {
+        let ok = r#"
+id = "my-cli"
+name = "Mine"
+kind = "cli-bridge"
+auth = { kind = "none" }
+[bridge]
+vendor = "claude"
+command = "/opt/claude"
+login = "claude login"
+[[models]]
+id = "default"
+context = 1000
+"#;
+        let p = Registry::parse_provider("my.toml", ok).expect("valid bridge");
+        assert!(p.is_bridge());
+        let cases = [
+            ok.replace("vendor = \"claude\"", "vendor = \"cursor\""),
+            ok.replace("[bridge]\nvendor = \"claude\"\ncommand = \"/opt/claude\"\nlogin = \"claude login\"\n", ""),
+            ok.replace("auth = { kind = \"none\" }", "auth = { kind = \"bearer\" }\nbase_url = \"https://x.test\""),
+            ok.replace("context = 1000", "context = 1000\ninput_per_mtok = 1.0"),
+            ok.replace("kind = \"cli-bridge\"", "base_url = \"https://x.test\""),
+        ];
+        for (i, src) in cases.iter().enumerate() {
+            assert!(
+                matches!(
+                    Registry::parse_provider("my.toml", src),
+                    Err(RegistryError::Invalid { .. })
+                ),
+                "case {i}"
             );
         }
     }
@@ -852,7 +1019,11 @@ output_per_mtok = 4.0
         for p in reg.providers() {
             assert!(!ids.contains(&p.id.as_str()), "duplicate id {}", p.id);
             ids.push(&p.id);
-            assert!(valid_http_url(&p.base_url), "{}: base_url", p.id);
+            assert!(
+                p.is_bridge() || valid_http_url(&p.base_url),
+                "{}: base_url",
+                p.id
+            );
             for (field, u) in [
                 ("docs", &p.docs),
                 ("key_url", &p.key_url),
@@ -871,7 +1042,7 @@ output_per_mtok = 4.0
                     p.id
                 );
                 assert!(p.free_tier.is_none(), "{}: local is already free", p.id);
-            } else {
+            } else if !p.is_bridge() {
                 assert!(p.base_url.starts_with("https://"), "{}", p.id);
             }
         }

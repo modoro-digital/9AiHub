@@ -9,6 +9,7 @@ mod accounts;
 mod admin;
 mod audit;
 mod auth;
+mod bridge;
 mod cloudflare;
 pub mod crypto;
 mod custom;
@@ -38,6 +39,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 pub use accounts::{check_username, create_user, reset_password, totp_secret_id};
 pub use auth::{client_ip, CSRF_HEADER, KEY_ID_HEADER, PLAIN_COOKIE, SECURE_COOKIE};
+pub use bridge::account_id as bridge_account_id;
 pub use keys::generate as generate_hub_key;
 pub use public::{
     find_on_path, trycloudflare_url, TunnelStatus, CF_TOKEN_ID, CLOUDFLARED_HINT, TUNNEL_TOKEN_ID,
@@ -458,6 +460,9 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             post(admin::disconnect_client),
         )
         .route("/api/models", get(admin::models))
+        .route("/api/bridges", get(bridge::list))
+        .route("/api/bridges/{id}", patch(bridge::patch))
+        .route("/api/bridges/{id}/test", post(bridge::test))
         .route(
             "/api/share",
             get(viewer::get_share)

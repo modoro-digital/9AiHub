@@ -207,6 +207,19 @@ the admin token is rejected there.
 `GET /health` needs no auth and returns `{"status": "ok", "service": "9aihub", "version": "…"}`.
 The desktop app uses the `service` signature to attach to a hub that `9aihub serve` already runs.
 
+## CLI bridges (experimental)
+
+See [cli-bridge.md](cli-bridge.md). Bridges are not listed by `GET /api/providers` and cannot take
+accounts.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/bridges` | Each bridge: `id`, `name`, `vendor`, `cli_name`, `command`, `login`, `terms_url`, `docs`, `models`, `enabled`, `max_concurrency`, `timeout_secs`, `tools`, `command_override` (bool; the path itself is not exposed), `running`, `detected` (`path`, `version`, `error`), `health`. |
+| `PATCH` | `/api/bridges/{id}` | Any of `enabled`, `max_concurrency` (1..=16), `timeout_secs` (5..=3600), `tools` (`"skip"`/`"ignore"`). `command` is not accepted. Saved to `config.toml`. |
+| `POST` | `/api/bridges/{id}/test` | Body `{ "model"?: string }`. Runs one tiny prompt through the CLI, even while disabled. Returns `{ ok, latency_ms, model, reply?, error? }`. |
+
+Request logs gain an optional `billing` field: `"subscription"` for rows served by a bridge.
+
 ## Proxy behaviour notes
 
 - Request bodies are limited to 32 MiB; larger ones get `413` in the client's error format.

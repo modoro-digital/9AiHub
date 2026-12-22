@@ -18,6 +18,9 @@ import type {
   Zone,
   AccountPatch,
   BreakdownResponse,
+  BridgePatch,
+  BridgeTestResult,
+  BridgeView,
   Dimension,
   FlowEvent,
   ClientDetails,
@@ -175,6 +178,10 @@ export const api = {
   breakdown: (range: Range, by: Dimension) =>
     request<BreakdownResponse>("GET", `/api/usage/breakdown?range=${range}&by=${by}`),
   topology: (window = "15m") => request<Topology>("GET", `/api/topology?window=${enc(window)}`),
+  bridges: () => request<BridgeView[]>("GET", "/api/bridges"),
+  patchBridge: (id: string, body: BridgePatch) => request<BridgeView>("PATCH", `/api/bridges/${enc(id)}`, body),
+  testBridge: (id: string, model?: string) =>
+    request<BridgeTestResult>("POST", `/api/bridges/${enc(id)}/test`, model ? { model } : {}),
   share: () => request<ShareState>("GET", "/api/share"),
   enableShare: (opts: { rotate?: boolean; host?: string } = {}) => request<ShareState>("POST", "/api/share", opts),
   revokeShare: () => request<ShareState>("DELETE", "/api/share"),

@@ -21,6 +21,7 @@ fn config() -> Config {
         retention_days: 30,
         viewer_token: None,
         view_hosts: Vec::new(),
+        bridges: Default::default(),
         public: PublicConfig::default(),
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
     }
@@ -30,13 +31,15 @@ fn config() -> Config {
 fn old_configs_get_new_builtin_profiles_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
-    // A 0.1.0 config: profiles persisted, no `free`.
+    // A 0.1.0 config: profiles persisted, no `free` or `subscription`.
     let mut old = Config {
         api_key: Config::generate_api_key(),
         admin_token: Config::generate_admin_token(),
         ..Config::default()
     };
-    old.router.profiles.retain(|p| p.id != "free");
+    old.router
+        .profiles
+        .retain(|p| p.id != "free" && p.id != "subscription");
     old.profiles_added.clear();
     old.save(&path).unwrap();
     assert!(!std::fs::read_to_string(&path)
@@ -45,8 +48,11 @@ fn old_configs_get_new_builtin_profiles_once() {
 
     let cfg = Config::load_or_create(&path).unwrap();
     let ids: Vec<&str> = cfg.router.profiles.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(ids, vec!["best", "balanced", "cheap", "free"]);
-    assert_eq!(cfg.profiles_added, vec!["free"]);
+    assert_eq!(
+        ids,
+        vec!["best", "balanced", "cheap", "free", "subscription"]
+    );
+    assert_eq!(cfg.profiles_added, vec!["free", "subscription"]);
 
     // The user deletes it: it stays deleted.
     let mut cfg = cfg;
@@ -99,6 +105,7 @@ fn log(id: &str, ts_ms: i64, provider: &str, status: u16, cost: f64) -> RequestL
         attempts: 1,
         route_reason: "profile balanced tier 1".into(),
         error: None,
+        billing: None,
         key_id: None,
     }
 }
@@ -967,6 +974,47 @@ fn host_normalisation() {
     assert_eq!(normalize_host("host.ts.net"), "host.ts.net");
 }
 
+#[test]
+fn billing_column_roundtrips_and_bridges_default_off() {
+    let s = Store::open_in_memory().unwrap();
+    let mut l = log("sub1", now_ms(), "claude-cli", 200, 0.0);
+    l.billing = Some(crate::BILLING_SUBSCRIPTION.into());
+    s.insert_request(&l).unwrap();
+    s.insert_request(&log("api1", now_ms() + 1, "openai", 200, 0.5))
+        .unwrap();
+    let rows = s.recent_requests(10).unwrap();
+    let sub = rows.iter().find(|r| r.id == "sub1").unwrap();
+    assert_eq!(sub.billing.as_deref(), Some("subscription"));
+    assert_eq!(sub.cost_usd, 0.0);
+    assert!(rows
+        .iter()
+        .find(|r| r.id == "api1")
+        .unwrap()
+        .billing
+        .is_none());
+    // Serialized logs omit billing for API requests.
+    let v = serde_json::to_value(rows.iter().find(|r| r.id == "api1").unwrap()).unwrap();
+    assert!(v.get("billing").is_none());
+
+    let cfg = Config::parse("").unwrap();
+    assert!(cfg.bridges.is_empty());
+    assert!(
+        !cfg.bridge("claude-cli").enabled,
+        "bridges are off by default"
+    );
+    let cfg = Config::parse(
+        "[bridges.claude-cli]\nenabled = true\nmax_concurrency = 1\ntools = \"ignore\"\n",
+    )
+    .unwrap();
+    let b = cfg.bridge("claude-cli");
+    assert!(b.enabled);
+    assert_eq!(b.max_concurrency, 1);
+    assert_eq!(b.tools, hub_bridge::ToolsPolicy::Ignore);
+    assert_eq!(b.timeout_secs, hub_bridge::DEFAULT_TIMEOUT_SECS);
+    let text = toml::to_string_pretty(&cfg).unwrap();
+    assert_eq!(Config::parse(&text).unwrap().bridge("claude-cli"), b);
+}
+
 // ------------------------------------------------------------- v3 (ADR-008)
 
 fn key(id: &str, user: Option<&str>) -> ApiKey {
@@ -1026,7 +1074,38 @@ fn migration_v2_to_v3_keeps_data_and_adds_tables() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 3);
+    assert_eq!(v, store::MIGRATIONS.len() as i64);
+}
+
+#[test]
+fn migration_from_prerelease_bridge_v3_applies_remote_access() {
+    // Pre-release CLI-bridge builds stored `billing` as schema v3 (before ADR-008 took v3).
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("bridge-v3.db");
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(store::MIGRATIONS[0]).unwrap();
+        conn.execute_batch(store::MIGRATIONS[1]).unwrap();
+        conn.execute_batch("ALTER TABLE requests ADD COLUMN billing TEXT;")
+            .unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+    }
+    let s = Store::open(&db).unwrap();
+    let t = now_ms();
+    s.create_user("u1", "bob", UserRole::User, "h", t).unwrap();
+    let mut l = log("b", t, "claude-cli", 200, 0.0);
+    l.billing = Some(crate::BILLING_SUBSCRIPTION.into());
+    l.key_id = Some("k1".into());
+    s.insert_request(&l).unwrap();
+    let r = &s.recent_requests(1).unwrap()[0];
+    assert_eq!(r.billing.as_deref(), Some("subscription"));
+    assert_eq!(r.key_id.as_deref(), Some("k1"));
+    drop(s);
+    let v: i64 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, store::MIGRATIONS.len() as i64);
 }
 
 #[test]

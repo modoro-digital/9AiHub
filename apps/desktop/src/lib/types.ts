@@ -51,6 +51,8 @@ export interface RequestLog {
   attempts: number;
   route_reason: string;
   error: string | null;
+  /** "subscription" when served by a CLI bridge (cost is $0 to the hub). */
+  billing?: "subscription" | (string & {});
 }
 
 /** hub-store::ProviderStat */
@@ -482,6 +484,50 @@ export interface FlowEvent {
   latency_ms: number;
   tokens: number;
   cost_usd: number;
+}
+
+/** hub-bridge::Detection: the CLI found on PATH. */
+export interface BridgeDetection {
+  path?: string | null;
+  version?: string | null;
+  error?: string | null;
+}
+
+/** GET /api/bridges: a subscription CLI bridge (experimental, local only). */
+export interface BridgeView {
+  id: string;
+  name: string;
+  vendor: "claude" | "codex" | "gemini" | (string & {});
+  cli_name: string;
+  command: string;
+  login: string;
+  terms_url: string | null;
+  docs: string | null;
+  models: string[];
+  enabled: boolean;
+  max_concurrency: number;
+  timeout_secs: number;
+  /** Requests with client tools: "skip" the bridge (default) or "ignore" the tools. */
+  tools: "skip" | "ignore";
+  command_override: boolean;
+  running: number;
+  detected: BridgeDetection;
+  health: AccountHealth | null;
+}
+
+export interface BridgePatch {
+  enabled?: boolean;
+  max_concurrency?: number;
+  timeout_secs?: number;
+  tools?: "skip" | "ignore";
+}
+
+export interface BridgeTestResult {
+  ok: boolean;
+  latency_ms: number;
+  model: string;
+  reply?: string;
+  error?: string;
 }
 
 // ---------------------------------------------------------------- ADR-008

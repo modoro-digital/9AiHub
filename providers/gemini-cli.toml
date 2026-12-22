@@ -1,0 +1,36 @@
+# verified: 2026-12-21 https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/cli-reference.md
+# CLI Bridge (ADR-009): runs your installed, unmodified Gemini CLI (`gemini -p
+# --output-format stream-json`) with your own Google login. 9AIHub never reads or proxies its
+# credentials. Disabled until you enable it (`9aihub bridge enable gemini-cli`). Text only.
+# Model ids are passed to `-m` (aliases from the CLI reference); `default` uses the CLI's own model.
+id = "gemini-cli"
+name = "Google subscription (Gemini CLI)"
+kind = "cli-bridge"
+auth = { kind = "none" }
+docs = "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/headless.md"
+tier = "subscription"
+open_catalog = true
+
+[bridge]
+vendor = "gemini"
+command = "gemini"
+login = "gemini"
+terms_url = "https://developers.google.com/gemini-code-assist/resources/privacy-notice-gemini-code-assist-individuals"
+
+[[models]]
+id = "default"
+name = "Gemini CLI default model"
+context = 1000000
+caps = ["streaming"]
+
+[[models]]
+id = "pro"
+name = "Gemini Pro (via Gemini CLI)"
+context = 1000000
+caps = ["streaming"]
+
+[[models]]
+id = "flash"
+name = "Gemini Flash (via Gemini CLI)"
+context = 1000000
+caps = ["streaming"]
