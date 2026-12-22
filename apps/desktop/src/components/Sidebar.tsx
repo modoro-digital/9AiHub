@@ -2,7 +2,9 @@ import {
   Activity,
   Cable,
   ChartColumn,
+  Combine,
   Eye,
+  Gauge,
   Globe,
   KeyRound,
   LayoutDashboard,
@@ -45,6 +47,8 @@ export const NAV: NavItem[] = [
   { id: "keys", label: "Keys", icon: KeyRound },
   { id: "providers", label: "Providers", icon: Server },
   { id: "profiles", label: "Profiles", icon: Layers },
+  { id: "combos", label: "Combos", icon: Combine },
+  { id: "quota", label: "Quota", icon: Gauge },
   { id: "connect", label: "Connect tools", icon: Cable },
   { id: "users", label: "Users", icon: Users },
   { id: "audit", label: "Audit log", icon: ScrollText },
@@ -54,11 +58,12 @@ export const NAV: NavItem[] = [
 /** A basic account (ADR-008): its own keys and usage, and Chat through them. */
 export const USER_NAV: NavItem[] = [
   { id: "me", label: "My usage", icon: UserRound },
+  { id: "quota", label: "My quota", icon: Gauge },
   { id: "chat", label: "Chat", icon: MessageSquare },
 ];
 
 /** Pages a read-only viewer can open (everything else writes or needs secrets). */
-export const VIEWER_ROUTES: readonly Route[] = ["overview", "live", "usage", "providers"];
+export const VIEWER_ROUTES: readonly Route[] = ["overview", "live", "usage", "providers", "quota"];
 
 export function navFor(role: Role): NavItem[] {
   if (role === "user") return USER_NAV;

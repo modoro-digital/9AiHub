@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod bridge;
+mod combo;
 mod remote;
 mod share;
 
@@ -109,6 +110,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: bridge::BridgeCmd,
     },
+    /// Combo models: your own model names with an ordered fallback list
+    /// (`combo add|list|rm|test`)
+    Combo {
+        #[command(subcommand)]
+        cmd: combo::ComboCmd,
+    },
     /// Diagnose configuration, port, database, secrets and client connections
     Doctor {
         /// Also send a tiny test request through each enabled account (needs a running server)
@@ -188,6 +195,7 @@ async fn run(cli: Cli) -> Result<()> {
             .await
         }
         Cmd::Bridge { cmd } => bridge::run(&paths, cmd).await,
+        Cmd::Combo { cmd } => combo::run(&paths, cmd).await,
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }

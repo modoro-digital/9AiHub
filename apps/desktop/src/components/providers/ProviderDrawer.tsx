@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, CopyButton, Field, Input, Switch } from "@/components/ui/primitives";
 import { ConfirmDialog, Sheet, useToast } from "@/components/ui/overlay";
 import { HealthPill, ProviderLogo, TierBadge } from "@/components/common";
+import { QuotaBadge } from "@/components/quota/QuotaBar";
 import { accountState, fmtPrice, remainingMs, WIRE_LABEL } from "./status";
 import { useTestRunnerCtx } from "./testRunner";
 import { FreeTierBadge, hasFreeTier } from "./FreeTier";
@@ -449,6 +450,7 @@ function AccountRow({ a, p, fetchedAt }: { a: AccountView; p: ProviderView; fetc
             {a.health.latency_ms_ewma != null && a.enabled && (
               <span className="text-[11.5px] text-faint tabular">~{fmtMs(a.health.latency_ms_ewma)}</span>
             )}
+            {a.enabled && <QuotaBadge health={a.health} />}
             <span className="text-[11.5px] text-faint tabular">
               {a.health.successes} ok · {a.health.failures} failed
             </span>

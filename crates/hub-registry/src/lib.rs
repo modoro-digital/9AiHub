@@ -84,6 +84,13 @@ pub struct FreeTier {
     /// that is not tied to specific models.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
+    /// Account-wide free requests per day, when the provider documents one number for the
+    /// whole account. Seeds the suggested manual quota limit (ADR-011).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests_per_day: Option<u64>,
+    /// Account-wide free tokens per day (same rules as `requests_per_day`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_per_day: Option<u64>,
 }
 
 fn default_true() -> bool {

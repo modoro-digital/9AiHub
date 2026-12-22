@@ -253,6 +253,33 @@ today, 7 and 30 days.
 Add several keys for the same provider (`--label work`, `--label personal`). The router rotates
 between them and tracks health per key: cooldown state, last error, latency, success and failure counts.
 
+### Quota tracking
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+The **Quota** page shows how much of each provider key and each hub key is used and when it
+resets, with a warning at 80 %. Numbers come from the rate-limit headers providers already send
+(OpenAI, Anthropic, Groq and other OpenAI-style APIs, and OpenRouter on `429`), from OpenRouter's
+and DeepSeek's key-info endpoints if you turn that on, or from limits you enter yourself (daily or
+monthly requests, tokens or dollars, with a reset hour, day and timezone), counted by the hub.
+An exhausted key is skipped until it resets. The hub never spends a request to check quota and
+never reads subscription tokens. Details: [docs/quota.md](docs/quota.md).
+
+### Combo models
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Name your own model, such as `my-coder`, and give it an ordered list of `provider/model` targets
+with a fallback, weighted round-robin or cheapest-first strategy. Any client can call it on `/v1`,
+it is listed in `/v1/models`, and hub-key model allowlists apply to its targets too.
+
+```sh
+9aihub combo add my-coder anthropic/claude-sonnet-5-5 openai/gpt-6.2-sol
+```
+
+Manage combos on the **Combos** page (drag to reorder, test which target answers) or with
+`9aihub combo add|list|rm|test`. Details: [docs/combos.md](docs/combos.md).
+
 ### Budgets
 
 Set `daily_budget_usd` on any tier. Once today's spend on that tier reaches the cap, the tier is

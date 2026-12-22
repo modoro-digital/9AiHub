@@ -8,6 +8,23 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Quota tracking** (ADR-011). A Quota page shows % used and time to reset per provider account and
+  per hub key, with warning (≥ 80 %) and exhausted badges on provider cards and the health page.
+  Sources: rate-limit headers read passively from normal responses (OpenAI/Groq-style
+  `x-ratelimit-*`, Anthropic `anthropic-ratelimit-*`, OpenRouter `X-RateLimit-*` on `429`);
+  opt-in, cached OpenRouter `/api/v1/key` and DeepSeek `/user/balance`; and manual daily/monthly
+  request, token and USD limits in `[quota]` with reset hour, day and IANA timezone, counted from
+  the request log. The router parks an exhausted account until it resets and moves accounts at
+  ≥ 90 % to the back of the rotation. New endpoints `/api/quota`, `/api/quota/config`,
+  `/api/quota/refresh`, `/api/me/quota` and `/view/api/quota`; the `health` event carries
+  `quota_used_pct`, `quota_reset_ms`, `quota_source` and the state `exhausted`.
+- **Combo models** (ADR-012). User-named models such as `my-coder` that map to an ordered list of
+  `provider/model` targets with a `fallback`, weighted `round-robin` or `cheapest-first` strategy.
+  Stored in `[[router.combos]]`, callable on every `/v1` endpoint, listed in `/v1/models` and model
+  pickers, and filtered by hub-key model allowlists. Combos page with drag-to-reorder and a test
+  button; `/api/combos` CRUD and `/api/combos/{name}/test`; `9aihub combo add|list|rm|test`.
+- `[free_tier] requests_per_day` / `tokens_per_day` in provider files, used as suggested manual
+  limits (OpenRouter: 50 free-model requests a day).
 - **118 API and local providers** (78 new). All are official API-key or local-server endpoints that speak the
   OpenAI, Anthropic or Gemini wire formats; no web scraping, MITM or subscription-token reuse.
   - **Local servers (18):** Docker Model Runner, SGLang, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI,

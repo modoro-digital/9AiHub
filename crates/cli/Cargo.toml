@@ -19,6 +19,7 @@ hub-server.workspace = true
 hub-store.workspace = true
 hub-connect.workspace = true
 hub-registry.workspace = true
+hub-router.workspace = true
 hub-bridge.workspace = true
 hub-ir.workspace = true
 anyhow.workspace = true

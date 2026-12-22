@@ -2,8 +2,10 @@
 // Append `?empty=1` to the URL to see the first-run onboarding state.
 import { ApiError, type HubEvent } from "./api";
 import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
+import { mockComboModels, mockQuotaHealth, mockQuotaRequest, redactQuota } from "./mockQuota";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
+  QuotaDoc,
   BridgeView,
   Account,
   AccountHealth,
@@ -360,6 +362,7 @@ function health(a: Account): AccountHealth {
     latency_ms_ewma: a.enabled ? 380 + (h % 900) : null,
     successes: 120 + (h % 700),
     failures: (h % 9) + (cd > 0 ? 6 : 0),
+    ...(a.enabled ? mockQuotaHealth(a.id) : {}),
   };
 }
 
@@ -874,6 +877,7 @@ function models(): ModelEntry[] {
       available,
     });
   }
+  out.push(...mockComboModels(enabled));
   for (const p of PROVIDERS) {
     const has = enabled(p.id);
     for (const mm of p.models)
@@ -944,6 +948,7 @@ async function mockViewer<T>(method: string, adminPath: string): Promise<T> {
         })),
     );
   if (["/api/stats", "/api/usage/breakdown", "/api/topology"].includes(p)) return out(v);
+  if (p === "/api/quota") return out(redactQuota(v as QuotaDoc));
   throw new ApiError(404, `no such viewer endpoint: /view${p}`);
 }
 
@@ -955,6 +960,13 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   const res = (x: unknown) => clone(x) as T;
 
   if (p.startsWith("/view/api/")) return mockViewer<T>(method, path.replace(/^\/view/, ""));
+  const quota = mockQuotaRequest(method, url, body, {
+    accounts: () => accounts,
+    providerName: (id) => PROVIDERS.find((x) => x.id === id)?.name ?? id,
+    profileIds: () => profiles.profiles.map((x) => x.id),
+    providerIds: () => PROVIDERS.map((x) => x.id),
+  });
+  if (quota !== NO_ROUTE) return quota === undefined ? (undefined as T) : res(quota);
   const acc = mockAccountsRequest(method, url, body, { logs, models, redact: redactLog });
   if (acc !== NO_ROUTE) return acc === undefined ? (undefined as T) : res(acc);
   if (p === "/api/share") {

@@ -338,6 +338,13 @@ Limit errors are `429` (tokens, spend, rate; with `Retry-After`) or `403` (model
 expired, revoked), in the request's wire format, naming the limit and its reset time.
 `GET /v1/models` is filtered by the key's model globs.
 
+## Quota and combos
+
+Quota endpoints (`/api/quota`, `/api/quota/config`, `/api/quota/refresh`, `/api/me/quota`,
+`/view/api/quota`) are described in [quota.md](quota.md#api). Combo endpoints (`/api/combos`,
+`/api/combos/{name}`, `/api/combos/{name}/test`) are described in [combos.md](combos.md#api-owner-only).
+All writes are owner-only.
+
 ## Viewer API (read-only)
 
 `/view/api/*` serves the shared, read-only dashboard ([remote-dashboard.md](remote-dashboard.md)).

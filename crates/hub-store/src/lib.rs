@@ -9,6 +9,7 @@
 mod accounts;
 pub mod analytics;
 mod fsutil;
+pub mod quota;
 mod secrets;
 mod store;
 pub use accounts::{
@@ -16,6 +17,7 @@ pub use accounts::{
     LOCKOUT_AFTER, LOCKOUT_BASE_MS, LOCKOUT_MAX_MS,
 };
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
+pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 #[cfg(test)]
 mod tests;
@@ -138,6 +140,9 @@ pub struct Config {
     /// deletes afterwards stays deleted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profiles_added: Vec<String>,
+    /// Quota tracking (ADR-011): manual limits and the key-info opt-in.
+    #[serde(default)]
+    pub quota: QuotaConfig,
 }
 
 /// How the hub is exposed publicly.
@@ -207,6 +212,7 @@ impl Default for Config {
             bridges: BTreeMap::new(),
             public: PublicConfig::default(),
             profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
+            quota: QuotaConfig::default(),
         }
     }
 }
@@ -227,6 +233,7 @@ struct ConfigFile {
     bridges: Option<BTreeMap<String, BridgeSettings>>,
     public: Option<PublicConfig>,
     profiles_added: Option<Vec<String>>,
+    quota: Option<QuotaConfig>,
 }
 
 impl ConfigFile {
@@ -247,6 +254,7 @@ impl ConfigFile {
             bridges: self.bridges.unwrap_or_default(),
             public: self.public.unwrap_or_default(),
             profiles_added: self.profiles_added.unwrap_or_default(),
+            quota: self.quota.unwrap_or_default(),
         }
     }
 }

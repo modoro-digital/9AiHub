@@ -11,12 +11,14 @@ mod audit;
 mod auth;
 mod bridge;
 mod cloudflare;
+mod combos;
 pub mod crypto;
 mod custom;
 mod events;
 mod keys;
 mod proxy;
 mod public;
+mod quota;
 mod state;
 mod ui;
 mod upstream;
@@ -238,6 +240,7 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
         addr,
     )?);
     state.reload_accounts();
+    state.quota.refresh_all(&state);
     state.warm_budgets();
     state.prune_logs();
 
@@ -460,6 +463,16 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             post(admin::disconnect_client),
         )
         .route("/api/models", get(admin::models))
+        // ADR-011 quota, ADR-012 combos (owner only).
+        .route("/api/quota", get(quota::get))
+        .route("/api/quota/config", axum::routing::put(quota::put_config))
+        .route("/api/quota/refresh", post(quota::refresh))
+        .route("/api/combos", get(combos::list).post(combos::create))
+        .route(
+            "/api/combos/{name}",
+            axum::routing::put(combos::update).delete(combos::delete),
+        )
+        .route("/api/combos/{name}/test", post(combos::test))
         .route("/api/bridges", get(bridge::list))
         .route("/api/bridges/{id}", patch(bridge::patch))
         .route("/api/bridges/{id}/test", post(bridge::test))
@@ -501,6 +514,7 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         .route("/api/me/keys", get(keys::my_keys))
         .route("/api/me/usage", get(keys::my_usage))
         .route("/api/me/models", get(keys::my_models))
+        .route("/api/me/quota", get(quota::my_quota))
         .route("/api/me/password", post(accounts::me_password))
         .route("/api/me/totp/setup", post(accounts::me_totp_setup))
         .route("/api/me/totp/enable", post(accounts::me_totp_enable))
@@ -522,6 +536,7 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         .route("/view/api/requests", get(viewer::requests))
         .route("/view/api/providers", get(viewer::providers))
         .route("/view/api/events", get(viewer::events))
+        .route("/view/api/quota", get(quota::view))
         .route("/view/api/{*rest}", axum::routing::any(viewer::not_found));
 
     let proxy = AxumRouter::new()

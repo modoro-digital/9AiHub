@@ -10,6 +10,8 @@ import { UsagePage } from "./pages/Usage";
 import { ProvidersPage } from "./pages/Providers";
 import { ProviderHealthPage } from "./pages/ProviderHealth";
 import { ProfilesPage } from "./pages/Profiles";
+import { CombosPage } from "./pages/Combos";
+import { QuotaPage } from "./pages/Quota";
 import { ConnectPage } from "./pages/Connect";
 import { SettingsPage } from "./pages/Settings";
 import { KeysPage } from "./pages/Keys";
@@ -90,6 +92,8 @@ export function App() {
           {route === "usage" && <UsagePage />}
           {route === "providers" && (viewer ? <ProviderHealthPage /> : <ProvidersPage />)}
           {route === "profiles" && <ProfilesPage />}
+          {route === "combos" && <CombosPage />}
+          {route === "quota" && <QuotaPage />}
           {route === "connect" && <ConnectPage />}
           {route === "settings" && <SettingsPage />}
           {route === "keys" && <KeysPage />}

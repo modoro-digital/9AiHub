@@ -13,18 +13,21 @@ Resolution runs top to bottom. The first rule that matches wins.
    (case-insensitive, `*` wildcard, longest pattern wins), the name is rewritten to its target and
    resolution continues with the new name. The route reason starts with
    `model_map '<pattern>' → <target>`.
-2. **`hub/<profile>`**: selects that profile. An unknown profile is an error (`unknown model or
+2. **Combo**: a name from `[[router.combos]]` (`my-coder` or `hub/my-coder`) becomes a one-tier
+   group of its targets, ordered by the combo's strategy. The route reason says
+   `combo '<name>' (<strategy>)`. See [combos.md](combos.md).
+3. **`hub/<profile>`**: selects that profile. An unknown profile is an error (`unknown model or
    profile`), not a silent fallback.
-3. **`provider/model`**: e.g. `anthropic/claude-sonnet-5-5` or `openrouter/deepseek/deepseek-v4-pro-0813`.
+4. **`provider/model`**: e.g. `anthropic/claude-sonnet-5-5` or `openrouter/deepseek/deepseek-v4-pro-0813`.
    The model must be listed in the provider's TOML (by id or alias), unless the provider has
    `open_catalog = true` (OpenRouter, Ollama), in which case any model id is passed through.
-4. **Bare model id**: e.g. `claude-sonnet-5-5` or an alias such as `deepseek-v4-flash`. Every provider
+5. **Bare model id**: e.g. `claude-sonnet-5-5` or an alias such as `deepseek-v4-flash`. Every provider
    that lists it becomes a candidate.
-5. **Default profile**: anything else (for example Claude Code's own `claude-*` names when they are
+6. **Default profile**: anything else (for example Claude Code's own `claude-*` names when they are
    not in the registry) goes to `hub/<default_profile>`. The route reason says
    `'<name>' not recognised, using hub/balanced`.
 
-For steps 3 and 4: if none of the matching providers has an enabled account, the request also falls
+For steps 4 and 5: if none of the matching providers has an enabled account, the request also falls
 through to the default profile, and the reason says so
 (`no enabled account for anthropic/claude-sonnet-5-5, using hub/balanced`).
 
@@ -79,6 +82,14 @@ Two rules matter here:
   the key and isn't hidden behind a fallback.
 - **Fallback only before the first byte.** Once streaming to your client has started, a mid-stream
   failure is surfaced as an error. 9AIHub never splices two models' output together.
+
+## Quota
+
+Quota tracking feeds the same cooldowns (see [quota.md](quota.md)). A rate-limit header window
+with nothing left parks that key + model until the window resets (capped at 25 h). A manual limit
+that has been reached skips the whole key until its reset, with the reason
+`<provider> key '<label>' quota exhausted (…), resets in Ns`. Keys at 90 % or more of a known window
+are moved to the back of their provider's rotation rather than skipped.
 
 ## Budgets
 

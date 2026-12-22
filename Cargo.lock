@@ -1064,6 +1064,7 @@ version = "0.2.0"
 dependencies = [
  "hub-ir",
  "hub-registry",
+ "jiff",
  "parking_lot",
  "pretty_assertions",
  "serde",
@@ -1602,6 +1603,7 @@ dependencies = [
  "hub-connect",
  "hub-ir",
  "hub-registry",
+ "hub-router",
  "hub-server",
  "hub-store",
  "reqwest",

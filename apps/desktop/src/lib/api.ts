@@ -18,6 +18,10 @@ import type {
   Zone,
   AccountPatch,
   BreakdownResponse,
+  Combo,
+  ComboTest,
+  QuotaConfig,
+  QuotaDoc,
   BridgePatch,
   BridgeTestResult,
   BridgeView,
@@ -57,7 +61,7 @@ export class ApiError extends Error {
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** Admin paths the read-only viewer API mirrors under `/view/api/*`. */
-const VIEW_PATHS = ["/api/status", "/api/stats", "/api/usage/breakdown", "/api/topology", "/api/requests", "/api/providers", "/api/events"];
+const VIEW_PATHS = ["/api/status", "/api/stats", "/api/usage/breakdown", "/api/topology", "/api/requests", "/api/providers", "/api/events", "/api/quota"];
 
 /** `/api/x?y` → `/view/api/x?y` for viewer-readable GETs; null for anything else. */
 export function viewerPath(method: Method, path: string): string | null {
@@ -185,6 +189,18 @@ export const api = {
   share: () => request<ShareState>("GET", "/api/share"),
   enableShare: (opts: { rotate?: boolean; host?: string } = {}) => request<ShareState>("POST", "/api/share", opts),
   revokeShare: () => request<ShareState>("DELETE", "/api/share"),
+
+  // ---- quota (ADR-011): owner `/api/quota`, viewer `/view/api/quota`, basic account `/api/me/quota`
+  quota: () => getConnection().then((c) => request<QuotaDoc>("GET", c.role === "user" ? "/api/me/quota" : "/api/quota")),
+  saveQuotaConfig: (cfg: QuotaConfig) => request<QuotaDoc>("PUT", "/api/quota/config", cfg),
+  refreshQuota: () => request<QuotaDoc>("POST", "/api/quota/refresh"),
+
+  // ---- combo models (ADR-012)
+  combos: () => request<Combo[]>("GET", "/api/combos"),
+  createCombo: (c: Combo) => request<Combo>("POST", "/api/combos", c),
+  updateCombo: (name: string, c: Combo) => request<Combo>("PUT", `/api/combos/${enc(name)}`, c),
+  deleteCombo: (name: string) => request<void>("DELETE", `/api/combos/${enc(name)}`),
+  testCombo: (name: string) => request<ComboTest>("POST", `/api/combos/${enc(name)}/test`),
 
   // ---- accounts, hub keys, audit, public access (ADR-008)
   users: () => request<HubUser[]>("GET", "/api/users"),

@@ -6,6 +6,7 @@ import type { AccountView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui/primitives";
 import { HealthPill, ProviderAvatar, TierBadge } from "@/components/common";
+import { QuotaBadge } from "@/components/quota/QuotaBar";
 import { ViewOnlyBadge } from "@/components/Sidebar";
 
 /**
@@ -87,6 +88,7 @@ function AccountRow({ a, remainingMs }: { a: AccountView; remainingMs: number })
   return (
     <li className="flex items-center gap-3 border-b border-line/70 px-4 py-2.5 text-[12.5px] last:border-0">
       <span className="min-w-0 flex-1 truncate text-fg">{a.label}</span>
+      <QuotaBadge health={h} className="hidden sm:inline-flex" />
       <span className="hidden text-faint tabular sm:inline" title="Latency (moving average)">
         {h.latency_ms_ewma != null ? fmtMs(h.latency_ms_ewma) : "–"}
       </span>

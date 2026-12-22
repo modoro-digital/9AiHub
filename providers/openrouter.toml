@@ -22,6 +22,7 @@ available = true
 notes = ":free model variants: 50 req/day, 1,000 req/day after buying $10 of credits"
 docs_url = "https://openrouter.ai/docs/faq"
 models = ["z-ai/glm-5.3:free"]
+requests_per_day = 50
 
 [headers]
 HTTP-Referer = "https://github.com/modoro-digital/9AiHub"

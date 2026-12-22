@@ -52,6 +52,8 @@ pub struct AppState {
     pub(crate) key_limiter: crate::keys::KeyLimiter,
     /// Supervised `cloudflared` for public access.
     pub(crate) public: crate::public::PublicRuntime,
+    /// Quota tracking (ADR-011).
+    pub(crate) quota: crate::quota::QuotaTracker,
 }
 
 impl AppState {
@@ -106,6 +108,7 @@ impl AppState {
             login: crate::accounts::LoginState::default(),
             key_limiter: crate::keys::KeyLimiter::default(),
             public: crate::public::PublicRuntime::default(),
+            quota: crate::quota::QuotaTracker::default(),
         })
     }
 
@@ -270,7 +273,11 @@ impl AppState {
     pub fn save_config(&self, cfg: Config) -> hub_store::Result<()> {
         cfg.save(&self.paths.config_file)?;
         self.router.set_config(cfg.router.clone());
+        let quota_changed = self.config.read().quota != cfg.quota;
         *self.config.write() = cfg;
+        if quota_changed {
+            self.quota.refresh_all(self);
+        }
         Ok(())
     }
 
@@ -284,6 +291,8 @@ impl AppState {
         let write = move || {
             if let Err(e) = st.store.insert_request(&log) {
                 tracing::warn!(error = %e, "cannot write request log");
+            } else {
+                st.quota.on_record(&st, &log);
             }
             st.publish(log);
         };
