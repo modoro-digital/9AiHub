@@ -1,0 +1,26 @@
+# verified: 2026-12-21 https://featherless.ai/docs/api-overview-and-common-options
+# verified: 2026-12-21 https://featherless.ai/docs/billing
+# verified: 2026-12-21 https://featherless.ai/blog/glm-5-3-pricing
+# Featherless, OpenAI-compatible (https://api.featherless.ai/v1). Pay-As-You-Go prepaid credits
+# billed per token (USD per 1M tokens); the $25/month Chat plan is for the web chat. Model ids are
+# Hugging Face repo ids. The pay-per-token context window is not published, so the 256K window of
+# Featherless's half-node deployment is listed; tool calling is not documented, so `tools` is not
+# listed. Open catalog: any Featherless model id can be routed.
+id = "featherless"
+name = "Featherless"
+wire = "openai-chat"
+base_url = "https://api.featherless.ai"
+auth = { kind = "bearer" }
+docs = "https://featherless.ai/docs"
+signup_url = "https://featherless.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Featherless)"
+context = 256000
+input_per_mtok = 1.40
+output_per_mtok = 4.40
+cache_read_per_mtok = 0.26
+caps = ["streaming"]

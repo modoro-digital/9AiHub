@@ -48,6 +48,26 @@ configuration.
   - Mock mode covers all of it (`?login`, `?as=user`, `?as=owner`).
 - Store schema v3: `users`, `sessions`, `api_keys`, `key_usage_hourly` (trigger-maintained rollup),
   `audit_log`, and `requests.key_id`.
+- **40 built-in providers** (was 22). New: DeepInfra, Novita AI, Hugging Face Inference Providers,
+  Vercel AI Gateway, Requesty, Inception (Mercury), AI21 (Jamba), Upstage (Solar), Scaleway
+  Generative APIs, OVHcloud AI Endpoints, Baseten Model APIs, Featherless, SambaNova Cloud, StepFun,
+  and the local servers LM Studio, vLLM, llama.cpp server and Jan. Each file cites its sources.
+- **Free tiers are first-class.** Provider files take an optional `[free_tier]` block
+  (`available`, `notes`, `docs_url`, `models`) and `signup_url`. Marked: Gemini, Groq, Cerebras,
+  OpenRouter (`z-ai/glm-5.3:free`), NVIDIA NIM, Cohere, SambaNova and Requesty (free models), plus
+  Vercel AI Gateway, Scaleway and AI21 (free credit). `/api/providers` returns both fields.
+- **`hub/free` profile**: only free-tier models, strongest free coding models first (Kimi K3,
+  DeepSeek V4 Pro and GLM-5.3 on NVIDIA, GLM-5.3 `:free` on OpenRouter, Gemini 3.8 Flash, Qwen 3.8
+  27B on Cerebras/Groq, …), then local models. Requests routed through it are costed at $0 for
+  free-tier models. Configs saved by 0.1.0 get the profile appended once (`profiles_added`).
+- Optional per-provider **`path`** override for endpoints that are not `{base}/v1/chat/completions`
+  (used by DeepInfra's `/v1/openai/chat/completions`).
+- Desktop: **Free tier** filter on the Providers page with limits, free models, sign-up and docs
+  links and a `hub/free` callout; "Free tier" badge on provider cards and in the drawer; new logos.
+- "Code for free" section in the README.
+- README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
+  Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
+  links and a FAQ section. The English README stays the source of truth.
 
 ### Changed
 - **View-only links work on this computer and the LAN only** (ADR-008). Through a tunnel, a proxy
@@ -59,6 +79,10 @@ configuration.
   - The owner's local proxy key gets `401` on `/v1/*` unless *Accept the owner's proxy key* is on.
   - Extra host names (`view_hosts`, `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist only while
     public access is on.
+
+## [0.2.0] - 2026-12-22
+
+### Added
 - **Web dashboard + read-only sharing** (ADR-007). The hub serves the dashboard at `/`; release CLI
   binaries embed it (cargo feature `embed-ui`, `NINEAIHUB_UI_DIR` still overrides). A new
   **viewer token** (`sk-hub-view-…`, off by default) opens a read-only **Viewer API**
@@ -143,5 +167,6 @@ First public release.
 - **Desktop app** (Tauri 2): tray, overview, live requests, providers, profiles, connect, settings,
   command palette.
 
-[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/modoro-digital/9AiHub/releases/tag/v0.1.0

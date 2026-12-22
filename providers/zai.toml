@@ -7,7 +7,7 @@
 # verified: 2026-12-21 https://docs.z.ai/api-reference/introduction
 # Prices in USD per 1M tokens (pay-as-you-go); cached-input storage is free for a limited time.
 # Uses Z.ai's Anthropic-compatible endpoint (the one Z.ai documents for Claude Code). Its
-# OpenAI-compatible endpoint lives at /api/paas/v4, which the openai-chat wire cannot address.
+# OpenAI-compatible endpoint lives at /api/paas/v4 (reachable with `path` in an override file).
 # The docs present this endpoint for the GLM Coding Plan; billing against a pay-as-you-go
 # balance is not stated explicitly.
 id = "zai"

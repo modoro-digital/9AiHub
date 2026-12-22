@@ -288,7 +288,8 @@ impl Ctx {
             ..usage
         };
         let registry = st.registry();
-        let cost = registry.cost(&a.provider, &a.model, &cost_usage);
+        let on_free_tier = a.profile.as_deref() == Some(hub_router::FREE_PROFILE);
+        let cost = registry.cost_on_tier(&a.provider, &a.model, &cost_usage, on_free_tier);
         let latency = self.started.elapsed().as_millis() as u64;
         let now = Instant::now();
         match &error {
@@ -315,6 +316,12 @@ impl Ctx {
             .and_then(|p| p.model(&a.model))
             .map(|m| m.input_per_mtok)
             .unwrap_or(0.0);
+        // Squeeze savings on a free-tier request save no money either.
+        let input_price = if cost == 0.0 && on_free_tier {
+            0.0
+        } else {
+            input_price
+        };
         self.log.input_tokens = usage.input_tokens;
         self.log.output_tokens = usage.output_tokens;
         self.log.cache_read_tokens = usage.cache_read_tokens;
@@ -598,7 +605,7 @@ async fn run_attempts(
             account: &account,
             secret: secret.as_deref(),
         };
-        let url = upstream::url(provider.wire, &target.base_url(), &a.model, req.stream);
+        let url = upstream::endpoint(provider, &target.base_url(), &a.model, req.stream);
         let client = st.client_for(&url);
         let mut rb = upstream::build(
             client,

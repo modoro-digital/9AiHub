@@ -22,7 +22,45 @@ fn config() -> Config {
         viewer_token: None,
         view_hosts: Vec::new(),
         public: PublicConfig::default(),
+        profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
     }
+}
+
+#[test]
+fn old_configs_get_new_builtin_profiles_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    // A 0.1.0 config: profiles persisted, no `free`.
+    let mut old = Config {
+        api_key: Config::generate_api_key(),
+        admin_token: Config::generate_admin_token(),
+        ..Config::default()
+    };
+    old.router.profiles.retain(|p| p.id != "free");
+    old.profiles_added.clear();
+    old.save(&path).unwrap();
+    assert!(!std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("profiles_added"));
+
+    let cfg = Config::load_or_create(&path).unwrap();
+    let ids: Vec<&str> = cfg.router.profiles.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, vec!["best", "balanced", "cheap", "free"]);
+    assert_eq!(cfg.profiles_added, vec!["free"]);
+
+    // The user deletes it: it stays deleted.
+    let mut cfg = cfg;
+    cfg.router.profiles.retain(|p| p.id != "free");
+    cfg.save(&path).unwrap();
+    let again = Config::load_or_create(&path).unwrap();
+    assert!(again.router.profiles.iter().all(|p| p.id != "free"));
+
+    // New configs already have it and are not rewritten for it.
+    let fresh = dir.path().join("fresh.toml");
+    let cfg = Config::load_or_create(&fresh).unwrap();
+    assert!(cfg.router.profiles.iter().any(|p| p.id == "free"));
+    let mut c2 = cfg.clone();
+    assert!(!c2.add_new_builtin_profiles());
 }
 
 #[cfg(unix)]

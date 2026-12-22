@@ -60,6 +60,18 @@ pub fn url(wire: WireFormat, base: &str, model: &str, stream: bool) -> String {
     }
 }
 
+/// Upstream endpoint URL for `model` on `provider`: `base` plus the provider's `path`
+/// override when it has one (e.g. Perplexity-style `/chat/completions` without `/v1`),
+/// otherwise the wire format's default path (see [`url`]).
+pub fn endpoint(provider: &Provider, base: &str, model: &str, stream: bool) -> String {
+    match provider.path.as_deref().filter(|p| !p.is_empty()) {
+        Some(path) if provider.wire != WireFormat::Gemini => {
+            format!("{}{path}", base.trim_end_matches('/'))
+        }
+        _ => url(provider.wire, base, model, stream),
+    }
+}
+
 /// Build an upstream request (headers + JSON body).
 pub fn build(
     client: &reqwest::Client,
@@ -200,6 +212,37 @@ mod tests {
         assert_eq!(
             url(WireFormat::Gemini, "https://g.test", "gemini-x", false),
             "https://g.test/v1beta/models/gemini-x:generateContent"
+        );
+    }
+
+    #[test]
+    fn endpoint_uses_path_override() {
+        let src = r#"
+id = "acme"
+name = "Acme"
+wire = "openai-chat"
+base_url = "https://api.acme.test/v1/openai"
+path = "/chat/completions"
+auth = { kind = "bearer" }
+[[models]]
+id = "m"
+context = 1000
+"#;
+        let p = hub_registry::Registry::parse_provider("acme.toml", src).expect("parse");
+        assert_eq!(
+            endpoint(&p, &p.base_url, "m", true),
+            "https://api.acme.test/v1/openai/chat/completions"
+        );
+        // A per-account base URL override keeps the path.
+        assert_eq!(
+            endpoint(&p, "https://proxy.test/", "m", false),
+            "https://proxy.test/chat/completions"
+        );
+        let mut plain = p.clone();
+        plain.path = None;
+        assert_eq!(
+            endpoint(&plain, "https://api.acme.test", "m", false),
+            "https://api.acme.test/v1/chat/completions"
         );
     }
 

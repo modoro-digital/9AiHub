@@ -153,6 +153,16 @@ export interface ModelInfo {
   aliases?: string[];
 }
 
+/** hub-registry::FreeTier */
+export interface FreeTier {
+  available: boolean;
+  /** One line on the limits, e.g. "30 RPM, 14,400 req/day". */
+  notes?: string | null;
+  docs_url?: string | null;
+  /** Model ids usable at no cost; these feed the `hub/free` profile. Empty = trial credit. */
+  models?: string[];
+}
+
 export interface ProviderView {
   id: string;
   name: string;
@@ -162,7 +172,11 @@ export interface ProviderView {
   /** "subscription" | "paid" | "cheap" | "free" | "local" | "custom" */
   tier: string;
   key_url?: string | null;
+  /** Where to create an account (shown with free tiers). */
+  signup_url?: string | null;
   docs?: string | null;
+  /** Official free tier (`[free_tier]` in the provider file). */
+  free_tier?: FreeTier | null;
   /** "bearer" | "header" | "none" */
   auth_kind: string;
   open_catalog: boolean;

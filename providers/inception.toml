@@ -1,0 +1,31 @@
+# verified: 2026-12-21 https://docs.inceptionlabs.ai/get-started/models
+# Inception Mercury diffusion LLMs, OpenAI-compatible ({base}/v1/chat/completions). Prices in USD
+# per 1M tokens. mercury-3 is at a 50% launch discount (regular: $0.20 / $0.02 cached / $0.70).
+id = "inception"
+name = "Inception (Mercury)"
+wire = "openai-chat"
+base_url = "https://api.inceptionlabs.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.inceptionlabs.ai"
+signup_url = "https://www.inceptionlabs.ai"
+tier = "cheap"
+
+[[models]]
+id = "mercury-3"
+name = "Mercury 3"
+context = 1000000
+max_output = 131072
+input_per_mtok = 0.10
+output_per_mtok = 0.35
+cache_read_per_mtok = 0.01
+caps = ["tools", "streaming", "prompt_cache"]
+
+[[models]]
+id = "mercury-2.5"
+name = "Mercury 2.5"
+context = 260000
+max_output = 65536
+input_per_mtok = 0.20
+output_per_mtok = 0.75
+cache_read_per_mtok = 0.02
+caps = ["tools", "streaming", "prompt_cache"]

@@ -108,6 +108,12 @@ async fn account_crud_and_test() {
     let anth = arr.iter().find(|p| p["id"] == "anthropic").unwrap();
     assert_eq!(anth["wire"], "anthropic-messages");
     assert_eq!(anth["auth_kind"], "header");
+    assert!(anth.get("free_tier").is_none());
+    let groq = arr.iter().find(|p| p["id"] == "groq").unwrap();
+    assert_eq!(groq["free_tier"]["available"], true);
+    assert!(groq["free_tier"]["notes"].is_string());
+    assert!(groq["free_tier"]["models"].as_array().unwrap().len() > 1);
+    assert!(groq["signup_url"].as_str().unwrap().starts_with("https://"));
 
     // Test call goes to the cheapest model.
     let r = hub
@@ -209,7 +215,7 @@ async fn profiles_validation_and_persistence() {
         .iter()
         .map(|p| p["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, vec!["best", "balanced", "cheap"]);
+    assert_eq!(ids, vec!["best", "balanced", "cheap", "free"]);
 
     let tier = json!({"name": "t1", "targets": ["openai/gpt-6-luna"]});
     let bad = [
@@ -239,7 +245,7 @@ async fn profiles_validation_and_persistence() {
     assert_eq!(r.status(), 200);
     let saved: Value = r.json().await.unwrap();
     assert_eq!(saved["default_profile"], "cheap");
-    assert_eq!(saved["profiles"].as_array().unwrap().len(), 4);
+    assert_eq!(saved["profiles"].as_array().unwrap().len(), 5);
 
     let cfg = std::fs::read_to_string(hub.dir.path().join("config.toml")).unwrap();
     assert!(cfg.contains("local-only"));

@@ -4,6 +4,7 @@ import type { ProviderView } from "@/lib/types";
 import { fmtCountdown, fmtMs } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ProviderLogo } from "@/components/common";
+import { FreeTierBadge, hasFreeTier } from "./FreeTier";
 import { cardStatus, primaryModel, priceLabel, TIER_LABEL, WIRE_LABEL, type CardStatus, type TestMap } from "./status";
 
 function StatusPill({ s }: { s: CardStatus }) {
@@ -105,6 +106,7 @@ export function ProviderCard({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <p className="truncate text-[13.5px] leading-5 font-medium text-fg">{p.name}</p>
+            {hasFreeTier(p) && <FreeTierBadge className="shrink-0" />}
           </div>
           <div className="mt-0.5 flex h-5 items-center">
             <StatusPill s={s} />
