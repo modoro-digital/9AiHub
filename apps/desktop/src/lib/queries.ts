@@ -46,6 +46,8 @@ const adminOnly = () => currentRole() === "admin";
 
 export const useStatus = () =>
   useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 15_000, enabled: hubWide() });
+/** The hub runs in server mode (ADR-010): local-only features are hidden. */
+export const useServerMode = () => useStatus().data?.server_mode === true;
 export const useStats = (r: Range) =>
   useQuery({ queryKey: qk.stats(r), queryFn: () => api.stats(r), refetchInterval: 30_000, enabled: hubWide() });
 export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: api.providers, enabled: hubWide() });

@@ -4,3 +4,7 @@ node_modules/
 dist/
 .DS_Store
 *.9aihub.bak
+
+# Server deployment secrets (deploy/README in docs/server-mode.md)
+deploy/.env
+deploy/secrets/

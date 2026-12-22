@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Sidebar, MobileNav, MobileTopBar, navFor } from "./components/Sidebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { navigate, useRoute } from "./lib/router";
-import { useHubEvents, useRequests } from "./lib/queries";
+import { useHubEvents, useRequests, useServerMode } from "./lib/queries";
 import { useRole } from "./lib/session";
 import { OverviewPage } from "./pages/Overview";
 import { LivePage } from "./pages/Live";
@@ -25,7 +25,8 @@ const ChatPage = lazy(() => import("./pages/Chat").then((m) => ({ default: m.Cha
 export function App() {
   const role = useRole();
   const viewer = role === "viewer";
-  const nav = useMemo(() => navFor(role), [role]);
+  const serverMode = useServerMode();
+  const nav = useMemo(() => navFor(role, serverMode), [role, serverMode]);
   const raw = useRoute();
   // Viewers and basic accounts never render admin pages, even from a typed URL.
   const route = nav.some((n) => n.id === raw) ? raw : nav[0].id;

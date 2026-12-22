@@ -183,7 +183,7 @@ pub async fn start_tunnel(st: &Arc<AppState>) {
     rt.stop().await;
     let generation = rt.generation.load(Ordering::SeqCst);
     let cfg = st.config.read().public.clone();
-    if !cfg.enabled {
+    if !cfg.enabled || st.server_mode().is_some() {
         return;
     }
     let Some(bin) = rt.cloudflared() else {

@@ -61,18 +61,29 @@ pub struct StatusView {
     default_profile: String,
     squeeze_enabled: bool,
     secrets_backend: &'static str,
+    /// Server mode (ADR-010): the dashboard shows a badge and hides local-only features.
+    server_mode: bool,
+    /// Public URL in server mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_url: Option<String>,
     /// The proxy key AI tools use on `/v1/*` (shown on the Connect screen; the
     /// admin API is loopback + admin-token only, so this does not widen access).
     api_key: String,
 }
 
 pub async fn status(State(st): St) -> Response {
+    let server = st.server_mode();
     let cfg = st.config.read();
     Json(StatusView {
         version: env!("CARGO_PKG_VERSION"),
         host: st.addr.ip().to_string(),
         port: st.addr.port(),
-        base_url: format!("http://{}", st.addr),
+        base_url: server
+            .as_ref()
+            .map(|m| m.public_url.clone())
+            .unwrap_or_else(|| format!("http://{}", st.addr)),
+        server_mode: server.is_some(),
+        public_url: server.as_ref().map(|m| m.public_url.clone()),
         uptime_s: st.started_at.elapsed().as_secs(),
         default_profile: cfg.router.default_profile.clone(),
         squeeze_enabled: cfg.squeeze.enabled,

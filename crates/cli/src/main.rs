@@ -35,12 +35,16 @@ enum Cmd {
     /// Start the router (default when no subcommand is given)
     Serve {
         /// Host to bind (default from config: 127.0.0.1)
-        #[arg(long)]
+        #[arg(long, env = "NINEAIHUB_HOST")]
         host: Option<String>,
         /// Port to bind (default from config: 31391)
-        #[arg(long)]
+        #[arg(long, env = "NINEAIHUB_PORT")]
         port: Option<u16>,
+        #[command(flatten)]
+        server: ServerArgs,
     },
+    /// Exit 0 when the hub on this machine answers `/health` (container healthcheck)
+    Healthcheck,
     /// Point a client tool at 9AIHub (`9aihub clients` lists them)
     Connect {
         client: String,
@@ -124,6 +128,46 @@ enum Cmd {
     },
 }
 
+/// Server mode flags (ADR-010). Each overrides `[server]` in config.toml and
+/// the `NINEAIHUB_SERVER*` environment variables for this run.
+#[derive(clap::Args, Default)]
+struct ServerArgs {
+    /// Run as a company hub on a server behind a reverse proxy: every request
+    /// is treated as public (owner sign-in, hub keys); CLI Bridge, tunnels and
+    /// the admin token over HTTP are off. Needs --public-url and a secrets key
+    #[arg(long)]
+    server: bool,
+    /// Public URL people use, e.g. https://hub.example.com
+    #[arg(long, value_name = "URL")]
+    public_url: Option<String>,
+    /// Reverse proxy IP or CIDR whose X-Forwarded-For is trusted (repeatable;
+    /// loopback is always trusted)
+    #[arg(long = "trusted-proxy", value_name = "IP/CIDR")]
+    trusted_proxies: Vec<String>,
+}
+
+impl ServerArgs {
+    /// `[server]` from the config, then the environment, then these flags.
+    fn merge(&self, cfg: &Config) -> hub_store::ServerConfig {
+        let mut s = cfg.server.clone().with_env();
+        if self.server {
+            s.enabled = true;
+        }
+        if let Some(u) = &self.public_url {
+            s.public_url = Some(u.clone());
+        }
+        if !self.trusted_proxies.is_empty() {
+            s.trusted_proxies = self.trusted_proxies.clone();
+        }
+        s
+    }
+}
+
+/// Whether this machine's hub runs in server mode (config + environment).
+fn server_mode(cfg: &Config) -> bool {
+    cfg.server.clone().with_env().enabled
+}
+
 fn init_tracing(default: &str) {
     use tracing_subscriber::EnvFilter;
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default));
@@ -158,11 +202,21 @@ fn main() {
 
 async fn run(cli: Cli) -> Result<()> {
     let paths = Paths::resolve();
-    match cli.cmd.unwrap_or(Cmd::Serve {
-        host: None,
-        port: None,
-    }) {
-        Cmd::Serve { host, port } => serve(paths, host, port).await,
+    let cmd = match cli.cmd {
+        Some(c) => c,
+        // `9aihub` alone: same as `9aihub serve`, including its environment variables.
+        None => match Cli::parse_from(["9aihub", "serve"]).cmd {
+            Some(c) => c,
+            None => Cmd::Serve {
+                host: None,
+                port: None,
+                server: ServerArgs::default(),
+            },
+        },
+    };
+    match cmd {
+        Cmd::Serve { host, port, server } => serve(paths, host, port, server).await,
+        Cmd::Healthcheck => healthcheck(&paths).await,
         Cmd::Connect { client, map } => connect(&paths, &client, &map),
         Cmd::Disconnect { client } => disconnect(&client),
         Cmd::Clients => list_clients(&paths),
@@ -253,6 +307,13 @@ async fn admin(
     path: &str,
     body: Option<Value>,
 ) -> Result<Value> {
+    if server_mode(cfg) {
+        bail!(
+            "this hub runs in server mode: the admin token is not accepted over HTTP. \
+             Sign in to the dashboard as the owner, or use `9aihub user …` and `9aihub key …`, \
+             which change the database directly"
+        );
+    }
     let url = format!("{}{path}", local_base_url(cfg));
     let mut rb = local_http()
         .request(method, &url)
@@ -295,13 +356,52 @@ fn mask(key: &str) -> String {
 
 // -------------------------------------------------------------------- serve
 
-async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<()> {
-    let handle = hub_server::start(hub_server::ServerOptions {
-        paths: paths.clone(),
-        host,
-        port,
-    })
+async fn healthcheck(paths: &Paths) -> Result<()> {
+    let cfg = Config::parse(&std::fs::read_to_string(&paths.config_file).unwrap_or_default())?;
+    let port = std::env::var("NINEAIHUB_PORT")
+        .ok()
+        .and_then(|p| p.trim().parse::<u16>().ok())
+        .unwrap_or(cfg.port);
+    let url = format!("http://127.0.0.1:{port}/health");
+    let ok = local_http()
+        .get(&url)
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    if !ok {
+        bail!("no healthy 9AIHub at {url}");
+    }
+    Ok(())
+}
+
+async fn serve(
+    paths: Paths,
+    host: Option<String>,
+    port: Option<u16>,
+    server: ServerArgs,
+) -> Result<()> {
+    // Read without creating: `start` creates the config and detects the first run.
+    let cfg = match std::fs::read_to_string(&paths.config_file) {
+        Ok(text) => Config::parse(&text)
+            .with_context(|| format!("cannot read {}", paths.config_file.display()))?,
+        Err(_) => Config::default(),
+    };
+    let server_cfg = server.merge(&cfg);
+    let server_on = server_cfg.enabled;
+    let handle = hub_server::start_with_server(
+        hub_server::ServerOptions {
+            paths: paths.clone(),
+            host,
+            port,
+        },
+        Some(server_cfg),
+    )
     .await?;
+    if server_on {
+        return serve_server_banner(&paths, handle).await;
+    }
     let base = handle.base_url();
     let accounts = handle.state().accounts();
     let enabled: Vec<String> = {
@@ -357,6 +457,47 @@ async fn serve(paths: Paths, host: Option<String>, port: Option<u16>) -> Result<
     println!("    {step}. use your tool as usual — `9aihub status` shows usage and savings");
     println!();
     println!("  Press Ctrl-C to stop.");
+    println!();
+    let _ = std::io::stdout().flush();
+    handle.run_until_signal().await;
+    Ok(())
+}
+
+async fn serve_server_banner(paths: &Paths, handle: hub_server::ServerHandle) -> Result<()> {
+    let version = env!("CARGO_PKG_VERSION");
+    let st = handle.state().clone();
+    let public = st
+        .server_mode()
+        .map(|m| m.public_url.clone())
+        .unwrap_or_default();
+    let owner = st.store.owner().ok().flatten();
+    println!();
+    println!("  9AIHub v{version} — server mode (company API hub)");
+    println!();
+    println!(
+        "  Listening  {}   (put a TLS reverse proxy in front)",
+        handle.addr
+    );
+    println!("  Public URL {public}");
+    println!("             OpenAI     {public}/v1/chat/completions");
+    println!("             Anthropic  {public}/v1/messages");
+    println!(
+        "  Secrets    {} ({})",
+        st.secrets.backend(),
+        paths.secrets_file.display()
+    );
+    match owner {
+        Some(o) => println!("  Owner      {}", o.username),
+        None => {
+            println!("  Owner      none yet. Create it on this server:");
+            println!("               9aihub user add <name> --owner");
+            println!(
+                "             (Docker: docker compose exec 9aihub 9aihub user add <name> --owner)"
+            );
+        }
+    }
+    println!("  Dashboard  {public}/   (owner: providers, users, keys; everyone else: own usage)");
+    println!("  Keys       9aihub key create --user <name> --daily-tokens 500000");
     println!();
     let _ = std::io::stdout().flush();
     handle.run_until_signal().await;
@@ -437,6 +578,13 @@ fn list_clients(paths: &Paths) -> Result<()> {
 
 async fn status(paths: &Paths) -> Result<()> {
     let cfg = load_config(paths)?;
+    if server_mode(&cfg) {
+        println!(
+            "This hub runs in server mode: see usage on the dashboard (signed in as the owner), \
+             `9aihub key list` for per-key usage, and `9aihub healthcheck` for liveness."
+        );
+        return Ok(());
+    }
     if !server_running(&cfg).await {
         println!(
             "9AIHub is not running at {}. Start it with `9aihub serve`.",
@@ -575,7 +723,7 @@ async fn add_key(
     if !keyless && key.is_empty() {
         bail!("no API key given");
     }
-    if server_running(&cfg).await {
+    if !server_mode(&cfg) && server_running(&cfg).await {
         let mut body = json!({});
         if let Some(l) = &label {
             body["label"] = json!(l);
@@ -624,9 +772,17 @@ async fn add_key(
         }
         return Ok(());
     }
-    // Offline: write directly to the store + secret store.
+    // Offline (or server mode): write directly to the store + secret store.
     let store = Store::open(&paths.db_file)?;
-    let secrets = SecretStore::new(paths);
+    let secrets = SecretStore::open(paths)?;
+    if server_mode(&cfg) && !secrets.is_encrypted() {
+        bail!(
+            "server mode keeps provider keys encrypted: run this with {} or {} set \
+             (as the hub has them), or add the key in the dashboard",
+            hub_store::SECRETS_KEY_ENV,
+            hub_store::SECRETS_KEY_FILE_ENV
+        );
+    }
     let existing = store
         .list_accounts()?
         .iter()
@@ -662,7 +818,7 @@ async fn add_key(
     }
     store.insert_account(&acc)?;
     println!(
-        "Added {} account '{}' ({id}); key stored in the {} backend. It is used the next time 9AIHub starts.",
+        "Added {} account '{}' ({id}); key stored in the {} backend. It is used the next time 9AIHub starts (or add keys in the dashboard to use them at once).",
         provider.name,
         acc.label,
         secrets.backend()

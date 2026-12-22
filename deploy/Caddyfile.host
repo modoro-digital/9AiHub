@@ -1,0 +1,9 @@
+# Caddy on the same host as the systemd service (deploy/9aihub.service):
+#   sudo cp Caddyfile.host /etc/caddy/Caddyfile   # then edit the host name
+#   sudo systemctl reload caddy
+hub.example.com {
+	reverse_proxy 127.0.0.1:31391 {
+		flush_interval -1
+	}
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}

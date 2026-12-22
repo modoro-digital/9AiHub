@@ -35,6 +35,10 @@ pub fn account_id(provider_id: &str) -> String {
 
 /// Synthetic accounts for every enabled bridge provider.
 pub(crate) fn accounts(st: &AppState) -> Vec<Account> {
+    // Consumer subscriptions are personal: never offered by a server (ADR-010).
+    if st.server_mode().is_some() {
+        return Vec::new();
+    }
     let cfg = st.config.read();
     st.registry()
         .providers()

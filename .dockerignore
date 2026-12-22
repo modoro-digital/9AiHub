@@ -1,0 +1,10 @@
+# Keep the Docker build context small and free of local state.
+.git
+target
+target-*
+**/node_modules
+apps/desktop/dist
+apps/desktop/src-tauri/target
+*.9aihub.bak
+deploy/.env
+deploy/secrets

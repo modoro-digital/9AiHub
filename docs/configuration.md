@@ -26,6 +26,9 @@ mode `0600`.
 | `NINEAIHUB_ALLOWED_HOSTS=a,b` | Extra `Host` header names to serve (all other non-loopback names get `421`). Only needed with remote binding. |
 | `NINEAIHUB_VIEW_HOSTS=a,b` | Extra host names for the read-only dashboard (`/view/*` and static UI only; never `/api/*` or `/v1/*`). Adds to `view_hosts`. |
 | `NINEAIHUB_BRIDGE_PATH=dirs` | Directories (same format as `PATH`) searched for CLI Bridge executables instead of `PATH`. See [cli-bridge.md](cli-bridge.md). |
+| `NINEAIHUB_SERVER=1`, `NINEAIHUB_PUBLIC_URL=https://…`, `NINEAIHUB_TRUSTED_PROXIES=a,b` | Server mode for a company hub behind a reverse proxy (same as `[server]` and `9aihub serve --server --public-url …`). See [server-mode.md](server-mode.md). |
+| `NINEAIHUB_SECRETS_KEY=hex` / `NINEAIHUB_SECRETS_KEY_FILE=path` | Encrypt `secrets.json` at rest (XChaCha20-Poly1305) with this 32-byte key (64 hex chars or base64; `openssl rand -hex 32`). Takes precedence over the keychain. Required in server mode. |
+| `NINEAIHUB_HOST`, `NINEAIHUB_PORT` | Bind address for `9aihub serve` (same as `--host` / `--port`). |
 | `NINEAIHUB_DEV_CORS=1` | Allow the Vite dev-server origins (`http://localhost:1420`, `http://127.0.0.1:1420`) in release builds. Debug builds always allow them. |
 
 ### Secrets backend

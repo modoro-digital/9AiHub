@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use hub_registry::Registry;
 use hub_router::{Attempt, Router, RouterConfig};
-use hub_store::{Account, Config, Paths, RequestLog, SecretStore, Store};
+use hub_store::{Account, Config, Paths, RequestLog, SecretStore, ServerMode, Store};
 use parking_lot::RwLock;
 use tokio::sync::{broadcast, watch};
 
@@ -54,6 +54,8 @@ pub struct AppState {
     pub(crate) public: crate::public::PublicRuntime,
     /// Quota tracking (ADR-011).
     pub(crate) quota: crate::quota::QuotaTracker,
+    /// Server mode (ADR-010) for this run; `None` = desktop/local hub.
+    server: RwLock<Option<Arc<ServerMode>>>,
 }
 
 impl AppState {
@@ -109,7 +111,20 @@ impl AppState {
             key_limiter: crate::keys::KeyLimiter::default(),
             public: crate::public::PublicRuntime::default(),
             quota: crate::quota::QuotaTracker::default(),
+            server: RwLock::new(None),
         })
+    }
+
+    /// Server mode settings for this run (ADR-010), if on.
+    pub fn server_mode(&self) -> Option<Arc<ServerMode>> {
+        self.server.read().clone()
+    }
+
+    /// Turn server mode on or off for this run (not persisted). Reloads
+    /// accounts, because CLI Bridge accounts never exist in server mode.
+    pub fn set_server_mode(&self, mode: Option<ServerMode>) {
+        *self.server.write() = mode.map(Arc::new);
+        self.reload_accounts();
     }
 
     /// Current provider catalog (cheap `Arc` clone; hold it for the whole operation).
