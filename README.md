@@ -2,9 +2,12 @@
 
 # 9AIHub
 
-**One local endpoint for every AI coding tool.**
+**One local endpoint for every AI coding tool. Built in Rust 🦀**
+
+A single ~15 MB native binary, memory-safe, about 26 MB of RAM at idle. No Node, no Docker.
 Smart fallback, multi-account keys, explainable routing, and fewer tokens spent on noisy tool output.
 
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![CI](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml/badge.svg)](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/modoro-digital/9AiHub?include_prereleases&sort=semver)](https://github.com/modoro-digital/9AiHub/releases)
@@ -13,7 +16,7 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 
 </div>
 
-> **Status: v0.1.** Router, CLI and desktop app work end to end with API keys from 22 providers
+> **Status: v0.2.** Router, CLI and desktop app work end to end with API keys from 22 providers
 > and 14 coding tools. It is early software: expect rough edges and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
