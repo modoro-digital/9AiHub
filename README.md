@@ -131,6 +131,9 @@ Full walkthrough: [docs/getting-started.md](docs/getting-started.md).
 | `9aihub clients` | List supported clients: detected, connected, auto or manual |
 | `9aihub status` | Show whether the router is running, its address, and today's numbers |
 | `9aihub key [--show]` | Print your local `sk-hub-…` client key (masked unless `--show`) |
+| `9aihub key create\|list\|revoke` | Hub-issued keys (`sk-hub-u-…`) with token, spend, rate and model limits |
+| `9aihub user add\|list\|disable\|enable\|delete\|reset-password` | Accounts for the web dashboard (owner + basic accounts) |
+| `9aihub public setup\|status\|stop` | Public access on your own domain through a Cloudflare Tunnel (off by default) |
 | `9aihub add-key <provider> [--label L] [--base-url URL]` | Add a provider account; the key is read from stdin (or prompted for) |
 | `9aihub providers` | List providers and your configured accounts |
 | `9aihub doctor [--network]` | Check config, port, database, secrets and client setup; `--network` also sends a tiny test request per account |
@@ -268,10 +271,30 @@ Details: [docs/desktop.md](docs/desktop.md).
 ### Web dashboard and read-only sharing
 
 `9aihub serve` also serves the dashboard at `http://127.0.0.1:31391/`. `9aihub share` prints a
-**view-only link** for your phone or another computer: live flow, usage and provider health, but no
-keys, prompts or settings. Add `--tunnel cloudflare` or `--tunnel tailscale` to reach it from another
-network (using tools you have installed; nothing is bundled). Revoke it any time with
-`9aihub share --revoke`. Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
+**view-only link** for another device on your network: live flow, usage and provider health, but no
+keys, prompts or settings. Revoke it any time with `9aihub share --revoke`.
+Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
+
+### Remote access, accounts and hub keys
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Use the hub from anywhere at your own domain (`https://hub.example.com`). In **Settings › Public
+access**, paste a Cloudflare API token, pick a zone and a subdomain, and the hub sets up a
+Cloudflare Tunnel and its DNS record. It runs your installed `cloudflared`; nothing is bundled.
+No domain? Use a quick `trycloudflare.com` tunnel instead. Public access is off by default, and
+nothing on the public host name is anonymous:
+
+- **Accounts.** The owner gets the full dashboard after signing in (argon2id password plus optional
+  TOTP 2FA). Basic accounts you create see their own keys' usage and can chat through their keys.
+- **Hub keys** (`sk-hub-u-…`). Give each person or tool its own key, with daily and monthly token
+  caps, USD caps, requests per minute, model globs and an expiry. Over a limit, a request gets `429`
+  or `403` in the client's own error format, naming the limit and when it resets. Keys are stored as
+  hashes, shown once, and revoked instantly. The Keys page shows a usage bar for each limit.
+- **Audit log** of sign-ins, failed sign-ins, and key, user and configuration changes, with the
+  client's IP.
+
+Details: [docs/remote-access.md](docs/remote-access.md).
 
 ## Supported tools
 
@@ -421,7 +444,12 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
   not your prompts or completions. Upstream error text is capped at 300 characters and anything that
   looks like a key is redacted.
 - **Read-only sharing is opt-in.** The viewer token (`sk-hub-view-…`) only reads redacted
-  metadata on `/view/api/*`, is rate-limited and is revoked with `9aihub share --revoke`.
+  metadata on `/view/api/*`, works on this computer and the LAN only, is rate-limited and is revoked
+  with `9aihub share --revoke`.
+- **Public access is opt-in and never anonymous.** On the public host name, the dashboard needs an
+  account (sessions in `Secure; HttpOnly; SameSite=Strict` cookies, CSRF tokens, a sign-in rate limit
+  and lockout) and `/v1/*` needs a hub key. The admin token is refused there, and the owner's
+  proxy key is accepted only if you opt in.
 - **Chat stays on your machine.** The desktop Chat screen keeps conversations in the app's local
   IndexedDB only. They are sent to the provider you chat with and are never written to the hub's
   logs or shared through the viewer link. Delete a conversation and it is gone.

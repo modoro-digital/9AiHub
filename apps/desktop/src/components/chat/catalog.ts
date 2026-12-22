@@ -1,6 +1,7 @@
 // Joins /api/models, /api/profiles and /api/providers into what the Chat screen needs:
 // the model picker groups, per-model prices for cost, and vision support.
 import { useMemo } from "react";
+import { currentRole } from "@/lib/connection";
 import { useModels, useProfiles, useProviders } from "@/lib/queries";
 import type { Capability, ModelEntry } from "@/lib/types";
 
@@ -100,7 +101,8 @@ export function useCatalog() {
       groups,
       get: (id: string | null | undefined) => (id ? all.get(id) : undefined),
       /** Some provider has an enabled account. */
-      hasProviders: groupsByProv.size > 0,
+      hasProviders:
+        groupsByProv.size > 0 || (currentRole() === "user" && profileItems.some((p) => p.available)),
       loading: models.isLoading,
       error: models.error,
       refetch: models.refetch,

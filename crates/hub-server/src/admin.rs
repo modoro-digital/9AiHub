@@ -89,6 +89,9 @@ pub async fn status(State(st): St) -> Response {
 #[derive(Deserialize)]
 pub struct LimitQuery {
     limit: Option<usize>,
+    /// Only requests made with this hub-issued key (ADR-008).
+    #[serde(default)]
+    pub(crate) key_id: Option<String>,
 }
 
 impl LimitQuery {
@@ -101,7 +104,13 @@ impl LimitQuery {
 pub async fn requests(State(st): St, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit();
     let store = st.store.clone();
-    match tokio::task::spawn_blocking(move || store.recent_requests(limit)).await {
+    let key = q.key_id.filter(|k| !k.is_empty());
+    match tokio::task::spawn_blocking(move || match key {
+        Some(k) => store.recent_requests_for_keys(&[k], limit),
+        None => store.recent_requests(limit),
+    })
+    .await
+    {
         Ok(Ok(rows)) => Json(rows).into_response(),
         Ok(Err(e)) => store_err(e),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -936,6 +945,11 @@ struct ModelEntry {
 }
 
 pub async fn models(State(st): St) -> Response {
+    model_list(&st, |_| true)
+}
+
+/// `ModelEntry` list (as `/api/models`) restricted to ids `keep` accepts.
+pub(crate) fn model_list(st: &AppState, keep: impl Fn(&str) -> bool) -> Response {
     let cfg = st.router_config();
     let accounts = st.accounts();
     let registry = st.registry();
@@ -987,6 +1001,7 @@ pub async fn models(State(st): St) -> Response {
             });
         }
     }
+    out.retain(|m| keep(&m.id));
     Json(out).into_response()
 }
 

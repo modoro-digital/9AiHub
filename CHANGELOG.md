@@ -8,6 +8,46 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Remote access on your own domain** (ADR-008, [docs/remote-access.md](docs/remote-access.md)).
+  - **Setup.** *Settings › Public access* (or `9aihub public setup`) takes a Cloudflare API token
+    (Tunnel:Edit + DNS:Edit + Zone:Read on one zone), lists your zones, and creates a named tunnel and a
+    proxied CNAME for the subdomain you choose. The hub then runs your installed `cloudflared` with the
+    tunnel token in `TUNNEL_TOKEN`. If any step fails, the earlier steps are rolled back.
+  - **Quick tunnels.** A `trycloudflare.com` quick tunnel needs no domain (`9aihub public setup --quick`,
+    and `9aihub share --tunnel cloudflare`).
+  - **Controls.** A **Public** badge shows while the hub is reachable. Stop takes one click, and
+    `stop --teardown` deletes the tunnel and DNS record. The token can be removed. Off by default.
+- **Accounts.** The owner signs in with an argon2id password and optional TOTP 2FA, and gets the full
+  dashboard remotely. Basic accounts see their own keys' usage and can chat through their keys.
+  - Cookie sessions: `__Host-`, `Secure; HttpOnly; SameSite=Strict`, 12 h idle / 7 d max.
+  - CSRF token plus an Origin check.
+  - Per-IP sign-in rate limit, and an account lockout with backoff.
+  - `/auth/login|login/totp|session|logout`, `/api/users*`, `/api/me*`, and
+    `9aihub user add|list|disable|enable|delete|reset-password` (owner recovery on the hub's computer).
+- **Hub-issued API keys** (`sk-hub-u-…`).
+  - **Limits:** daily and monthly tokens, daily and monthly USD, requests per minute, model globs and
+    an expiry.
+  - **Enforcement:** checked before routing, and a token reservation keeps concurrent requests from
+    overshooting. Over a limit: `429`/`403` in the client's wire format (OpenAI, Anthropic, Responses),
+    naming the limit and the reset time.
+  - **Storage:** SHA-256 only and shown once. Revocation is immediate.
+  - **Tracking:** request logs record `key_id`. `GET /api/requests?key_id=`, `GET /api/usage/keys`,
+    and `/v1/models` filtered per key.
+  - **API and CLI:** `/api/keys*` and `9aihub key create|list|revoke`.
+- **Audit log** (`GET /api/audit`, *Audit log* page): sign-ins, failed sign-ins, key, user and
+  config changes, and public access on/off, with actor and client IP (`CF-Connecting-IP` is trusted
+  only from loopback). Kept for 366 days.
+- Web UI:
+  - Username/password sign-in with a TOTP step.
+  - **Keys** page: create form with limits, a show-once dialog, usage bars, a per-key request list,
+    and revoke.
+  - **Users** and **Audit log** pages, and a **Public access** card.
+  - Usage › *By key*.
+  - **My usage** for basic accounts, and password/2FA under *My account*.
+  - Chat picks one of the account's hub keys when signed in.
+  - Mock mode covers all of it (`?login`, `?as=user`, `?as=owner`).
+- Store schema v3: `users`, `sessions`, `api_keys`, `key_usage_hourly` (trigger-maintained rollup),
+  `audit_log`, and `requests.key_id`.
 - **40 built-in providers** (was 22). New: DeepInfra, Novita AI, Hugging Face Inference Providers,
   Vercel AI Gateway, Requesty, Inception (Mercury), AI21 (Jamba), Upstage (Solar), Scaleway
   Generative APIs, OVHcloud AI Endpoints, Baseten Model APIs, Featherless, SambaNova Cloud, StepFun,
@@ -28,6 +68,17 @@ configuration.
 - README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
   Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
   links and a FAQ section. The English README stays the source of truth.
+
+### Changed
+- **View-only links work on this computer and the LAN only** (ADR-008). Through a tunnel, a proxy
+  or the public host name, `/view/*` answers `403`; remote users sign in with an account instead.
+  `9aihub share --tunnel cloudflare` now starts quick public access, and `--tunnel tailscale` no
+  longer prints a viewer link.
+- Requests that carry forwarding headers (or arrive on a public host name) count as public:
+  - `/health` answers `401` there.
+  - The owner's local proxy key gets `401` on `/v1/*` unless *Accept the owner's proxy key* is on.
+  - Extra host names (`view_hosts`, `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist only while
+    public access is on.
 
 ## [0.2.0] - 2026-12-22
 

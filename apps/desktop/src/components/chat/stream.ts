@@ -1,6 +1,7 @@
 // Streams a chat completion through the real 9AIHub proxy (`POST /v1/chat/completions`)
 // with the proxy key, parsing the OpenAI SSE framing from a ReadableStream.
 import { getProxyKey } from "@/lib/api";
+import { getChatKeyId } from "@/lib/chatKey";
 import { getConnection, IS_MOCK } from "@/lib/connection";
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -56,11 +57,19 @@ export async function streamChat(req: ChatRequest, signal: AbortSignal, h: Strea
     res = await mockChatCompletion(body, signal);
   } else {
     const [conn, key] = await Promise.all([getConnection(), getProxyKey()]);
+    // Account sessions (ADR-008) send one of the account's hub keys by id; the
+    // hub applies that key's limits. The cookie carries the session.
+    const session = conn.auth === "session";
+    if (session && !getChatKeyId())
+      throw new ChatError(401, "Choose one of your hub keys (top of the chat) to send messages.");
     try {
       res = await fetch(`${conn.base_url}/v1/chat/completions`, {
         method: "POST",
+        credentials: session ? "same-origin" : undefined,
         headers: {
-          Authorization: `Bearer ${key}`,
+          ...(session
+            ? { "X-CSRF-Token": conn.csrf ?? "", "X-9AIHub-Key-Id": getChatKeyId() }
+            : { Authorization: `Bearer ${key}` }),
           "Content-Type": "application/json",
           Accept: "text/event-stream",
         },

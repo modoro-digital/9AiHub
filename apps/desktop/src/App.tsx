@@ -12,6 +12,10 @@ import { ProviderHealthPage } from "./pages/ProviderHealth";
 import { ProfilesPage } from "./pages/Profiles";
 import { ConnectPage } from "./pages/Connect";
 import { SettingsPage } from "./pages/Settings";
+import { KeysPage } from "./pages/Keys";
+import { UsersPage } from "./pages/Users";
+import { AuditPage } from "./pages/Audit";
+import { MePage } from "./pages/Me";
 
 // Chat pulls in markdown + syntax highlighting: keep it out of the main bundle.
 const ChatPage = lazy(() => import("./pages/Chat").then((m) => ({ default: m.ChatPage })));
@@ -21,10 +25,11 @@ export function App() {
   const viewer = role === "viewer";
   const nav = useMemo(() => navFor(role), [role]);
   const raw = useRoute();
-  // Viewers never render admin pages, even from a typed URL.
-  const route = nav.some((n) => n.id === raw) ? raw : "overview";
+  // Viewers and basic accounts never render admin pages, even from a typed URL.
+  const route = nav.some((n) => n.id === raw) ? raw : nav[0].id;
   const [palette, setPalette] = useState(false);
-  const { live } = useHubEvents();
+  // Basic accounts only reach `/api/me*`: no hub-wide event stream.
+  const { live } = useHubEvents(role !== "user");
   const requests = useRequests(live);
 
   useEffect(() => {
@@ -87,6 +92,10 @@ export function App() {
           {route === "profiles" && <ProfilesPage />}
           {route === "connect" && <ConnectPage />}
           {route === "settings" && <SettingsPage />}
+          {route === "keys" && <KeysPage />}
+          {route === "users" && <UsersPage />}
+          {route === "audit" && <AuditPage />}
+          {route === "me" && <MePage />}
         </div>
       </main>
       <MobileNav items={nav} route={route} />

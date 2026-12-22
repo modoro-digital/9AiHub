@@ -3,6 +3,19 @@ import { getConnection, IS_MOCK, isTauri, UNAUTHORIZED_EVENT } from "./connectio
 import type {
   Account,
   AccountHealth,
+  AuditEntry,
+  CreatedKey,
+  HubKey,
+  HubUser,
+  KeyUsageRow,
+  MyUsage,
+  NewKey,
+  OwnerInput,
+  PublicSetup,
+  PublicState,
+  TotpSetup,
+  UserPatch,
+  Zone,
   AccountPatch,
   BreakdownResponse,
   Dimension,
@@ -50,6 +63,11 @@ export function viewerPath(method: Method, path: string): string | null {
   return VIEW_PATHS.includes(bare) ? `/view${path}` : null;
 }
 
+/** The only admin-API paths a basic account may call (ADR-008). */
+export const userPath = (path: string) => /^\/api\/me(\/|\?|$)/.test(path);
+
+const UNSAFE = new Set<Method>(["POST", "PUT", "PATCH", "DELETE"]);
+
 /** Ask the app to show the sign-in screen (browser sessions only). */
 function unauthorized(message: string) {
   if (!isTauri()) window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: message }));
@@ -62,6 +80,8 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     if (!vp) throw new ApiError(403, "Not available in view-only mode.");
     path = vp;
   }
+  if (conn.role === "user" && !userPath(path)) throw new ApiError(403, "Not available for this account.");
+  const session = conn.auth === "session";
   if (IS_MOCK) {
     const { mockRequest } = await import("./mock");
     return mockRequest<T>(method, path, body);
@@ -70,8 +90,10 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   try {
     res = await fetch(`${conn.base_url}${path}`, {
       method,
+      // Account sessions ride on the HttpOnly cookie; unsafe methods add the CSRF token.
+      credentials: session ? "same-origin" : undefined,
       headers: {
-        Authorization: `Bearer ${conn.token}`,
+        ...(session ? (UNSAFE.has(method) ? { "X-CSRF-Token": conn.csrf ?? "" } : {}) : { Authorization: `Bearer ${conn.token}` }),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -88,8 +110,9 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       /* not JSON */
     }
     if (res.status === 401) {
-      msg =
-        conn.role === "viewer"
+      msg = session
+        ? "Your session ended. Sign in again."
+        : conn.role === "viewer"
           ? "This view-only link is no longer valid (it was rotated or revoked)."
           : "Unauthorized: the admin token is missing or wrong (`9aihub key --show` prints it).";
       unauthorized(msg);
@@ -123,7 +146,8 @@ export const api = {
       }),
     ),
   stats: (range: Range) => request<StatsResponse>("GET", `/api/stats?range=${range}`),
-  requests: (limit = 100) => request<RequestLog[]>("GET", `/api/requests?limit=${limit}`),
+  requests: (limit = 100, keyId?: string) =>
+    request<RequestLog[]>("GET", `/api/requests?limit=${limit}${keyId ? `&key_id=${enc(keyId)}` : ""}`),
   providers: () => request<ProviderView[]>("GET", "/api/providers"),
   addAccount: (provider: string, body: NewAccount) =>
     request<Account>("POST", `/api/providers/${enc(provider)}/accounts`, body),
@@ -145,13 +169,43 @@ export const api = {
   previewClient: (id: string, opts: ConnectOptions) =>
     request<{ instructions: string }>("POST", `/api/clients/${enc(id)}/preview`, opts),
   disconnectClient: (id: string) => request<ConnectReport>("POST", `/api/clients/${enc(id)}/disconnect`),
-  models: () => request<ModelEntry[]>("GET", "/api/models"),
+  /** Models this dashboard may use: everything for the owner, a basic account's key allowlists otherwise. */
+  models: () =>
+    getConnection().then((c) => request<ModelEntry[]>("GET", c.role === "user" ? "/api/me/models" : "/api/models")),
   breakdown: (range: Range, by: Dimension) =>
     request<BreakdownResponse>("GET", `/api/usage/breakdown?range=${range}&by=${by}`),
   topology: (window = "15m") => request<Topology>("GET", `/api/topology?window=${enc(window)}`),
   share: () => request<ShareState>("GET", "/api/share"),
   enableShare: (opts: { rotate?: boolean; host?: string } = {}) => request<ShareState>("POST", "/api/share", opts),
   revokeShare: () => request<ShareState>("DELETE", "/api/share"),
+
+  // ---- accounts, hub keys, audit, public access (ADR-008)
+  users: () => request<HubUser[]>("GET", "/api/users"),
+  createUser: (b: { username: string; password: string }) => request<HubUser>("POST", "/api/users", b),
+  patchUser: (id: string, b: UserPatch) => request<HubUser>("PATCH", `/api/users/${enc(id)}`, b),
+  deleteUser: (id: string) => request<void>("DELETE", `/api/users/${enc(id)}`),
+  keys: (userId?: string) => request<HubKey[]>("GET", `/api/keys${userId ? `?user_id=${enc(userId)}` : ""}`),
+  createKey: (b: NewKey) => request<CreatedKey>("POST", "/api/keys", b),
+  patchKey: (id: string, b: Partial<NewKey>) => request<HubKey>("PATCH", `/api/keys/${enc(id)}`, b),
+  revokeKey: (id: string) => request<HubKey>("DELETE", `/api/keys/${enc(id)}`),
+  usageByKey: (range: Range) => request<{ range: string; rows: KeyUsageRow[] }>("GET", `/api/usage/keys?range=${range}`),
+  audit: (limit = 200, before?: number) =>
+    request<AuditEntry[]>("GET", `/api/audit?limit=${limit}${before ? `&before=${before}` : ""}`),
+  publicState: () => request<PublicState>("GET", "/api/public"),
+  patchPublic: (b: { allow_owner_key?: boolean }) => request<PublicState>("PATCH", "/api/public", b),
+  setCloudflareToken: (token: string) => request<{ zones: Zone[] }>("POST", "/api/public/token", { token }),
+  deleteCloudflareToken: () => request<PublicState>("DELETE", "/api/public/token"),
+  zones: () => request<{ zones: Zone[] }>("GET", "/api/public/zones"),
+  publicSetup: (b: PublicSetup) => request<PublicState>("POST", "/api/public/setup", b),
+  publicQuick: (owner?: OwnerInput) => request<PublicState>("POST", "/api/public/quick", owner ? { owner } : {}),
+  publicStart: () => request<PublicState>("POST", "/api/public/start", {}),
+  publicStop: (teardown = false) => request<PublicState>("POST", "/api/public/stop", { teardown }),
+  myKeys: () => request<HubKey[]>("GET", "/api/me/keys"),
+  myUsage: (days = 30) => request<MyUsage>("GET", `/api/me/usage?days=${days}`),
+  myPassword: (current: string, next: string) => request<HubUser>("POST", "/api/me/password", { current, new: next }),
+  myTotpSetup: () => request<TotpSetup>("POST", "/api/me/totp/setup", {}),
+  myTotpEnable: (code: string) => request<{ totp_enabled: boolean }>("POST", "/api/me/totp/enable", { code }),
+  myTotpDisable: (current: string) => request<{ totp_enabled: boolean }>("POST", "/api/me/totp/disable", { current }),
 };
 
 export type HubEvent =
@@ -195,11 +249,15 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
     try {
       const conn = await getConnection();
       const path = conn.role === "viewer" ? "/view/api/events" : "/api/events";
+      if (conn.role === "user") throw new Error("events: not for basic accounts");
+      const session = conn.auth === "session";
       const res = await fetch(`${conn.base_url}${path}`, {
-        headers: { Authorization: `Bearer ${conn.token}`, Accept: "text/event-stream" },
+        credentials: session ? "same-origin" : undefined,
+        headers: session ? { Accept: "text/event-stream" } : { Authorization: `Bearer ${conn.token}`, Accept: "text/event-stream" },
         signal: ctrl.signal,
       });
-      if (res.status === 401) unauthorized("This view-only link is no longer valid (it was rotated or revoked).");
+      if (res.status === 401)
+        unauthorized(session ? "Your session ended. Sign in again." : "This view-only link is no longer valid (it was rotated or revoked).");
       if (!res.ok || !res.body) throw new Error(`events: ${res.status}`);
       onState(true);
       attempt = 0;
@@ -249,7 +307,7 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
 /** The proxy key for AI tools: from the shell, else from `/api/status` (browser mode). */
 export async function getProxyKey(): Promise<string> {
   const conn = await getConnection();
-  if (conn.role === "viewer") return "";
+  if (conn.role === "viewer" || conn.auth === "session") return "";
   if (conn.api_key) return conn.api_key;
   return (await api.status()).api_key;
 }

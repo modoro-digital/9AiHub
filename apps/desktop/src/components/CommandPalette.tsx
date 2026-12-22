@@ -8,7 +8,7 @@ import { dispatchAction } from "@/lib/actions";
 import { getConnection } from "@/lib/connection";
 import { api, getProxyKey } from "@/lib/api";
 import { qk, useSettings } from "@/lib/queries";
-import { useIsViewer } from "@/lib/session";
+import { useIsViewer, useRole } from "@/lib/session";
 import { cn, copyText, modKey } from "@/lib/utils";
 import { useToast } from "./ui/overlay";
 import { Kbd } from "./ui/primitives";
@@ -25,9 +25,12 @@ interface Cmd {
 
 /** Actions that work in view-only mode (everything else writes or reads secrets). */
 const VIEWER_ACTIONS = new Set(["theme", "refresh"]);
+/** Basic accounts (ADR-008) can also start a chat. */
+const USER_ACTIONS = new Set(["theme", "refresh", "new-chat"]);
 
 export function CommandPalette({ items, open, onClose }: { items: NavItem[]; open: boolean; onClose: () => void }) {
   const viewer = useIsViewer();
+  const role = useRole();
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -141,8 +144,9 @@ export function CommandPalette({ items, open, onClose }: { items: NavItem[]; ope
         run: () => qc.invalidateQueries(),
       },
     ];
-    return [...nav, ...(viewer ? actions.filter((a) => VIEWER_ACTIONS.has(a.id)) : actions)];
-  }, [items, viewer, resolved, toggle, toast, qc, settings.data]);
+    const allowed = viewer ? VIEWER_ACTIONS : role === "user" ? USER_ACTIONS : null;
+    return [...nav, ...(allowed ? actions.filter((a) => allowed.has(a.id)) : actions)];
+  }, [items, viewer, role, resolved, toggle, toast, qc, settings.data]);
 
   const filtered = useMemo(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);

@@ -41,6 +41,7 @@ pub const HIDDEN_ERROR: &str = "request failed (details are hidden in view-only 
 // ------------------------------------------------------------- host allowlist
 
 /// Whether `host` (a `Host` header value) is one of the configured viewer hosts.
+#[cfg(test)]
 pub fn view_host_allowed(host: &str, configured: &[String]) -> bool {
     let name = hub_store::normalize_host(host);
     if name.is_empty() {

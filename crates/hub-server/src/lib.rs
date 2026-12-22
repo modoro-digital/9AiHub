@@ -5,11 +5,17 @@
 //! server (the desktop shell relies on this); call [`ServerHandle::shutdown`].
 #![forbid(unsafe_code)]
 
+mod accounts;
 mod admin;
+mod audit;
 mod auth;
+mod cloudflare;
+pub mod crypto;
 mod custom;
 mod events;
+mod keys;
 mod proxy;
+mod public;
 mod state;
 mod ui;
 mod upstream;
@@ -30,6 +36,12 @@ use hub_router::Router;
 use hub_store::{Account, Config, SecretStore, Store};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+pub use accounts::{check_username, create_user, reset_password, totp_secret_id};
+pub use auth::{client_ip, CSRF_HEADER, KEY_ID_HEADER, PLAIN_COOKIE, SECURE_COOKIE};
+pub use keys::generate as generate_hub_key;
+pub use public::{
+    find_on_path, trycloudflare_url, TunnelStatus, CF_TOKEN_ID, CLOUDFLARED_HINT, TUNNEL_TOKEN_ID,
+};
 pub use state::{AppState, HubEvent};
 pub use util::mask_key;
 pub use viewer::{viewer_link, VIEW_HOSTS_ENV};
@@ -247,6 +259,17 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
         }
     });
 
+    // Public access: start cloudflared when it was on, stop it on shutdown.
+    if state.config.read().public.enabled {
+        let st = state.clone();
+        tokio::spawn(async move { public::start_tunnel(&st).await });
+    }
+    let pub_state = state.clone();
+    tokio::spawn(async move {
+        pub_state.wait_shutdown().await;
+        pub_state.public.stop().await;
+    });
+
     // Daily maintenance: log retention pruning.
     let maint = state.clone();
     tokio::spawn(async move {
@@ -389,6 +412,8 @@ fn cors_layer() -> CorsLayer {
             HeaderName::from_static("x-api-key"),
             HeaderName::from_static("anthropic-version"),
             HeaderName::from_static("anthropic-beta"),
+            HeaderName::from_static(auth::CSRF_HEADER),
+            HeaderName::from_static(auth::KEY_ID_HEADER),
         ])
         .expose_headers([
             HeaderName::from_static("x-9aihub-route"),
@@ -403,6 +428,7 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         .route("/api/status", get(admin::status))
         .route("/api/stats", get(usage::stats))
         .route("/api/usage/breakdown", get(usage::breakdown))
+        .route("/api/usage/keys", get(usage::by_key))
         .route("/api/topology", get(usage::topology_view))
         .route("/api/requests", get(admin::requests))
         .route("/api/events", get(events::events))
@@ -437,7 +463,50 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
             get(viewer::get_share)
                 .post(viewer::post_share)
                 .delete(viewer::delete_share),
-        );
+        )
+        // ADR-008: accounts, hub keys, audit, public access (owner only).
+        .route("/api/users", get(accounts::list).post(accounts::create))
+        .route(
+            "/api/users/{id}",
+            patch(accounts::update).delete(accounts::delete),
+        )
+        .route(
+            "/api/users/{id}/totp/setup",
+            post(accounts::user_totp_setup),
+        )
+        .route(
+            "/api/users/{id}/totp/enable",
+            post(accounts::user_totp_enable),
+        )
+        .route("/api/keys", get(keys::list).post(keys::create))
+        .route("/api/keys/{id}", patch(keys::update).delete(keys::revoke))
+        .route("/api/audit", get(audit::list))
+        .route("/api/public", get(public::get).patch(public::patch))
+        .route(
+            "/api/public/token",
+            post(public::set_token).delete(public::delete_token),
+        )
+        .route("/api/public/zones", get(public::zones))
+        .route("/api/public/setup", post(public::setup))
+        .route("/api/public/quick", post(public::quick))
+        .route("/api/public/start", post(public::start))
+        .route("/api/public/stop", post(public::stop))
+        // Any signed-in account: its own data only.
+        .route("/api/me", get(accounts::me_get))
+        .route("/api/me/keys", get(keys::my_keys))
+        .route("/api/me/usage", get(keys::my_usage))
+        .route("/api/me/models", get(keys::my_models))
+        .route("/api/me/password", post(accounts::me_password))
+        .route("/api/me/totp/setup", post(accounts::me_totp_setup))
+        .route("/api/me/totp/enable", post(accounts::me_totp_enable))
+        .route("/api/me/totp/disable", post(accounts::me_totp_disable));
+
+    // Sign-in (anonymous by necessity; rate-limited).
+    let auth_routes = AxumRouter::new()
+        .route("/auth/login", post(accounts::login))
+        .route("/auth/login/totp", post(accounts::login_totp))
+        .route("/auth/logout", post(accounts::logout))
+        .route("/auth/session", get(accounts::session));
 
     // Read-only viewer API (ADR-007): `sk-hub-view-…` token, tunnels allowed.
     let view = AxumRouter::new()
@@ -460,6 +529,7 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
     let mut app = AxumRouter::new()
         .route("/health", get(admin::health))
         .merge(api)
+        .merge(auth_routes)
         .merge(view)
         .merge(proxy)
         .route("/api/{*rest}", axum::routing::any(admin::api_not_found))

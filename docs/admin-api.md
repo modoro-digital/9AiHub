@@ -1,4 +1,4 @@
-# Admin API (local, used by the desktop app)
+# Admin API (used by the desktop app and the web dashboard)
 
 Base: `http://127.0.0.1:31391`. JSON in/out. Errors: `{"error": "message"}` with 4xx/5xx.
 
@@ -19,7 +19,19 @@ Every `/api/*` request must also:
   reverse proxies and tunnels add. Such requests get `403`.
 
 So a leaked proxy key (from a tool's config or a tunnel) cannot read or change accounts, and the
-admin API is never reachable through a tunnel. Wrong or missing token → `401`.
+admin token is never accepted through a tunnel. Wrong or missing token → `401`.
+
+**Account sessions (ADR-008).** `/api/*` also accepts a signed-in account. This is the only way to
+reach it on the public host name ([remote-access.md](remote-access.md)):
+
+- The session rides on the `__Host-9aihub_session` cookie (`9aihub_session` on plain-HTTP localhost).
+- Unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`) must send `X-CSRF-Token: <csrf>`. If an `Origin`
+  header is present, it must match `Host`. Otherwise the request gets `403`.
+- The **owner** may call everything.
+- A **basic account** may call only `/api/me` and `/api/me/*`. Every other path gets `403`.
+- On the public host, any bearer token on `/api/*` gets `403`. Without a session the answer is `401`.
+
+Unsafe `/api/*` calls that succeed or fail are written to the [audit log](#audit-log).
 
 All routes (including `/health`, `/v1/*` and the static UI) check the `Host` header: only
 `127.0.0.1`, `localhost`, `[::1]` (any port), the configured `host`, the bound address and names in
@@ -58,6 +70,8 @@ Types mirror Rust structs in `hub-store` (RequestLog, Stats, DailyPoint, Account
 | GET | /api/share | – | `ShareState` = `{enabled, token: string\|null, local_link, view_hosts: string[], links: string[], ui_served, rate_limit: {burst, per_sec}}` |
 | POST | /api/share | optional `{rotate?: bool, host?: string}` | `ShareState`. Creates the viewer token if missing; `rotate` replaces it; `host` records a view host (`https://x.example/` → `x.example`) |
 | DELETE | /api/share | – | `ShareState` (`enabled: false`). Deletes the viewer token and the view hosts |
+| GET | /api/requests?key_id=… | – | `RequestLog[]` of one hub key (each row carries `key_id`) |
+| GET | /api/usage/keys?range=… | – | `{range, rows: [{key_id, name, prefix, username, revoked, usage: KeyUsage}]}`, busiest first |
 | GET | /api/models | – | flat `[{id: "provider/model", provider, name?, context, max_output?, input_per_mtok, output_per_mtok, caps, available}]` plus `hub/<profile>` entries. See [Models](#models) |
 
 ## Usage analytics
@@ -217,11 +231,106 @@ The desktop app uses the `service` signature to attach to a hub that `9aihub ser
 - Upstream error text stored in `requests.error`/`route_reason` and account health is capped at
   300 characters per upstream message and redacted (`sk-…`, `AIza…`, long token-like strings).
 
+## Sign-in (`/auth/*`)
+
+These routes are open on every host name, the public one included. Their responses carry
+`Cache-Control: no-store`.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | /auth/login | `{username, password}` | `200 {user: {id, username, role, totp_enabled}, csrf, expires_at_ms, public}` and the session cookie, **or** `200 {totp_required: true, challenge}` when 2FA is on. `401` for a wrong username or password (the same message either way). `403` for a disabled account. `429` + `Retry-After` when the per-IP limit or the account lockout applies |
+| POST | /auth/login/totp | `{challenge, code}` | Same as a successful login. A challenge lasts 5 minutes and allows 5 codes; a used code is refused |
+| GET | /auth/session | – | `{user, csrf, expires_at_ms, public}`, or `401` |
+| POST | /auth/logout | – (needs `X-CSRF-Token`) | `204` and the cookie cleared |
+
+## Accounts, keys, audit and public access (ADR-008)
+
+Owner only (session or local admin token). `User = {id, username, role: "owner"|"user", disabled,
+totp_enabled, created_at_ms, last_login_ms, locked_until_ms}`. Password hashes and TOTP secrets
+are never returned.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | /api/users | – | `(User & {keys, sessions})[]` |
+| POST | /api/users | `{username, password, role?}` | `User` (201). `role: "owner"` only while no owner exists (else `409`). Usernames are 2–32 characters of `[A-Za-z0-9._-]`; passwords need 10+ characters |
+| PATCH | /api/users/{id} | `{disabled?, password?, unlock?, reset_totp?}` | `User`. Disabling an account or changing its password ends its sessions; the owner can't be disabled |
+| DELETE | /api/users/{id} | – | 204. Also deletes the account's sessions and keys; the owner can't be deleted |
+| POST | /api/users/{id}/totp/setup | – | `{secret, uri}` (`otpauth://`) |
+| POST | /api/users/{id}/totp/enable | `{code}` | `{totp_enabled: true}` |
+| GET | /api/keys[?user_id=] | – | `KeyView[]` (below) |
+| POST | /api/keys | `{name, user?, daily_tokens?, monthly_tokens?, daily_usd?, monthly_usd?, rpm?, models?: string[], expires_at_ms?, expires_in_days?}` | `201 {key: KeyView, token}`: `token` (`sk-hub-u-…`) is returned **only here** |
+| PATCH | /api/keys/{id} | same fields; a present limit replaces the old one, and `0` clears it; `expires_at_ms: null` clears the expiry | `KeyView` |
+| DELETE | /api/keys/{id} | – | `KeyView` with `status: "revoked"`. It applies from the next request |
+| GET | /api/audit?limit=200&before=<id> | – | `[{id, ts_ms, actor, ip, action, target, detail, ok}]`, newest first |
+| GET | /api/public | – | `PublicState` (below) |
+| PATCH | /api/public | `{allow_owner_key?}` | `PublicState` |
+| POST | /api/public/token | `{token}` | `{zones: Zone[]}`. Checks the token by listing zones, then stores it |
+| DELETE | /api/public/token | – | `PublicState` |
+| GET | /api/public/zones | – | `{zones: [{id, name, account_id, account_name}]}` (stored token) |
+| POST | /api/public/setup | `{zone_id, subdomain, token?, owner?: {username, password}, allow_owner_key?}` | `PublicState`. Creates the tunnel and DNS record, then starts `cloudflared`. `409` when no owner exists and none is given |
+| POST | /api/public/quick | `{owner?}` | `PublicState` (`mode: "quick"`, trycloudflare host recorded) |
+| POST | /api/public/start | – | `PublicState` |
+| POST | /api/public/stop | `{teardown?: bool}` | `PublicState & {teardown_errors: string[]}` |
+
+`KeyView = {id, name, user_id, username, prefix, daily_tokens, monthly_tokens, daily_usd,
+monthly_usd, rpm, models, expires_at_ms, revoked_at_ms, created_at_ms, last_used_ms,
+status: "active"|"expired"|"revoked", usage: {today: KeyUsage, month: KeyUsage},
+live: {reserved_tokens, in_flight, requests_last_minute}, resets: {day_ms, month_ms}}`. Here
+`KeyUsage = {requests, errors, input_tokens, output_tokens, cost_usd}`.
+
+`PublicState = {enabled, mode: "named"|"quick", hostname, zone_name, zone_id, tunnel_id,
+quick_hosts, allow_owner_key, has_api_token, owner, cloudflared (path or null),
+tunnel: {state: "stopped"|"starting"|"running"|"error"|"not_installed", message, url, pid, since_ms},
+service}`. The Cloudflare API token and the tunnel token are never returned.
+
+### Own account (`/api/me`, any signed-in account)
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | /api/me | – | `User` |
+| GET | /api/me/keys | – | `KeyView[]`: own keys (all keys for the owner) |
+| GET | /api/me/usage?days=30 | – | `{days, total: KeyUsage, series: [{day, usage}], recent: RequestLog[]}`. `recent` holds the last 50 requests of own keys, redacted like the viewer's |
+| GET | /api/me/models | – | the `/api/models` entries that one of the account's active keys allows |
+| POST | /api/me/password | `{current, new}` | `User`. Other sessions end |
+| POST | /api/me/totp/setup | – | `{secret, uri}` |
+| POST | /api/me/totp/enable | `{code}` | `{totp_enabled: true}` |
+| POST | /api/me/totp/disable | `{current}` (password) | `{totp_enabled: false}` |
+
+The local admin token has no account, so `/api/me*` answers `400` to it.
+
+### Audit log
+
+These events are recorded with the actor (`owner:<name>`, `user:<name>`, `admin-token`, `cli`,
+`anonymous:<tried name>`), the client IP and the target:
+
+- `login`, `login.failed`, `logout`;
+- `key.create|update|revoke`, `user.create|update|delete|totp`, `me.password|totp`;
+- `public.setup|on|off|update|token.set|token.remove`;
+- `config.settings|profiles|providers|clients|share`.
+
+The client IP comes from `CF-Connecting-IP` only when the TCP peer is loopback, and from the peer
+address otherwise.
+
+### `/v1/*` with hub keys
+
+The proxy accepts:
+
+- a hub key (`sk-hub-u-…`) as `Authorization: Bearer` or `x-api-key`, anywhere;
+- the owner's proxy key on this computer. On the public host it is accepted only with
+  `allow_owner_key`, and otherwise gets `401`;
+- a session cookie plus `X-9AIHub-Key-Id: <key id>` (and `X-CSRF-Token` for `POST`), which the
+  dashboard's Chat uses. A basic account may name only its own keys.
+
+Limit errors are `429` (tokens, spend, rate; with `Retry-After`) or `403` (model not allowed,
+expired, revoked), in the request's wire format, naming the limit and its reset time.
+`GET /v1/models` is filtered by the key's model globs.
+
 ## Viewer API (read-only)
 
 `/view/api/*` serves the shared, read-only dashboard ([remote-dashboard.md](remote-dashboard.md)).
 Auth: `Authorization: Bearer sk-hub-view-…` (the admin token and the proxy key get `401`; `403`
-while sharing is off). Unlike `/api/*`, it accepts requests through tunnels and reverse proxies. It
+while sharing is off). Since ADR-008 it answers only local and LAN requests: anything public (the
+public host name, or any forwarding header) gets `403`. It
 is rate-limited per token (burst 120, 2 requests/s, `429` + `Retry-After`), and failed attempts share
 one bucket. Responses carry `Cache-Control: no-store`. Only `GET` is allowed; other methods get `405`
 and unknown paths `404`.

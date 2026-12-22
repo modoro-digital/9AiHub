@@ -196,7 +196,8 @@ async fn viewer_auth_is_separate_from_admin_and_proxy() {
 }
 
 #[tokio::test]
-async fn viewer_is_allowed_through_tunnels_admin_is_not() {
+async fn viewer_link_is_local_only_tunnels_need_login() {
+    // ADR-008: through a tunnel nothing is anonymous, not even the viewer.
     let hub = hub().await;
     let view = hub.viewer_token().await;
     let proxied = |rb: reqwest::RequestBuilder| {
@@ -210,94 +211,113 @@ async fn viewer_is_allowed_through_tunnels_admin_is_not() {
         .send()
         .await
         .unwrap();
-    assert_eq!(r.status(), 200, "viewer through a tunnel");
+    assert_eq!(r.status(), StatusCode::FORBIDDEN, "viewer through a tunnel");
+    // Locally it still works.
+    assert_eq!(
+        hub.view("/view/api/status", Some(&view)).await.status(),
+        200
+    );
     // Admin API stays loopback-only and proxy-free, even with the right token.
-    let r = proxied(hub.http.get(hub.url("/api/status")))
-        .bearer_auth(&hub.admin)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), StatusCode::FORBIDDEN);
-    let r = proxied(hub.http.get(hub.url("/api/share")))
-        .bearer_auth(&hub.admin)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    for p in ["/api/status", "/api/share"] {
+        let r = proxied(hub.http.get(hub.url(p)))
+            .bearer_auth(&hub.admin)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{p}");
+    }
     hub.handle.shutdown().await;
 }
 
 #[tokio::test]
-async fn view_hosts_only_open_the_viewer_and_static_ui() {
+async fn tunnel_hosts_pass_the_allowlist_only_while_public_access_is_on() {
     let hub = hub().await;
     let view = hub.viewer_token().await;
     let host = "quiet-lamp-river.trycloudflare.com";
     let env_host = "viewer-env-test.example.ts.net";
 
-    // Before recording: the tunnel Host is refused everywhere.
+    // Not recorded: refused everywhere.
     assert_eq!(
         hub.with_host("/view/api/status", host, &view)
             .await
             .status(),
         StatusCode::MISDIRECTED_REQUEST
     );
-
     let s = hub
         .enable_share(json!({"host": format!("https://{host}/")}))
         .await;
     assert_eq!(s["view_hosts"], json!([host]));
-    assert_eq!(
-        s["links"][0].as_str().unwrap(),
-        format!("https://{host}/#/?view={view}")
-    );
-    let cfg = std::fs::read_to_string(hub.dir.path().join("config.toml")).unwrap();
-    assert!(cfg.contains(host));
+    // Recorded but public access is off: still refused (421).
+    for p in [
+        "/view/api/status",
+        "/",
+        "/api/status",
+        "/v1/models",
+        "/health",
+    ] {
+        assert_eq!(
+            hub.with_host(p, host, &view).await.status(),
+            StatusCode::MISDIRECTED_REQUEST,
+            "{p} while public access is off"
+        );
+    }
+    // Public access on (quick mode; cloudflared is not run in tests).
+    hub.handle
+        .state()
+        .set_cloudflared_binary(Some(hub.dir.path().join("no-cloudflared")));
+    let r = hub
+        .post(
+            "/api/users",
+            json!({"username": "owner", "password": "owner-password-1", "role": "owner"}),
+        )
+        .await;
+    assert_eq!(r.status(), 201);
+    let r = hub.post("/api/public/quick", json!({})).await;
+    assert_eq!(r.status(), 200);
+    let v: Value = r.json().await.unwrap();
+    assert_eq!(v["tunnel"]["state"], "not_installed");
 
     for h in [host.to_string(), format!("{host}:443"), host.to_uppercase()] {
+        // Static UI passes (404 here: no UI built in tests)…
+        let r = hub.with_host("/", &h, &view).await;
+        assert_ne!(r.status(), StatusCode::MISDIRECTED_REQUEST, "{h}");
+        // …the viewer token does not, nor the admin token, nor /health.
         let r = hub.with_host("/view/api/status", &h, &view).await;
-        assert_eq!(r.status(), 200, "{h}");
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{h}");
     }
-    // Static UI paths pass the Host check (404 here: no UI built in tests).
-    let r = hub.with_host("/", host, &view).await;
-    assert_ne!(r.status(), StatusCode::MISDIRECTED_REQUEST);
-    let r = hub.with_host("/assets/index.js", host, &view).await;
-    assert_ne!(r.status(), StatusCode::MISDIRECTED_REQUEST);
-    // …but /api, /v1 and /health keep today's allowlist.
     let r = hub.with_host("/api/status", host, &hub.admin).await;
-    assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
     let r = hub.with_host("/v1/models", host, &hub.key).await;
-    assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
+    assert_eq!(
+        r.status(),
+        StatusCode::UNAUTHORIZED,
+        "owner key refused on public host"
+    );
     let r = hub.with_host("/health", host, &view).await;
-    assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
     // Other names are still refused (DNS rebinding defence).
     let r = hub
         .with_host("/view/api/status", "evil.trycloudflare.com", &view)
         .await;
     assert_eq!(r.status(), StatusCode::MISDIRECTED_REQUEST);
 
-    // NINEAIHUB_VIEW_HOSTS adds names the same way (unique name: env is process-wide).
+    // NINEAIHUB_VIEW_HOSTS adds public names the same way (unique name: env is process-wide).
     std::env::set_var(
         hub_server::VIEW_HOSTS_ENV,
         format!("other.example, {env_host}"),
     );
     assert_eq!(
-        hub.with_host("/view/api/status", env_host, &view)
-            .await
-            .status(),
-        200
-    );
-    assert_eq!(
         hub.with_host("/api/status", env_host, &hub.admin)
             .await
             .status(),
-        StatusCode::MISDIRECTED_REQUEST
+        StatusCode::FORBIDDEN
     );
 
-    // Revoking forgets the hosts.
-    hub.send_json(Method::DELETE, "/api/share", json!({})).await;
-    let t = hub.viewer_token().await;
+    // Stop: the quick host is refused again right away.
+    let r = hub.post("/api/public/stop", json!({})).await;
+    assert_eq!(r.status(), 200);
     assert_eq!(
-        hub.with_host("/view/api/status", host, &t).await.status(),
+        hub.with_host("/", host, &view).await.status(),
         StatusCode::MISDIRECTED_REQUEST
     );
     hub.handle.shutdown().await;

@@ -21,6 +21,7 @@ fn config() -> Config {
         retention_days: 30,
         viewer_token: None,
         view_hosts: Vec::new(),
+        public: PublicConfig::default(),
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
     }
 }
@@ -98,6 +99,7 @@ fn log(id: &str, ts_ms: i64, provider: &str, status: u16, cost: f64) -> RequestL
         attempts: 1,
         route_reason: "profile balanced tier 1".into(),
         error: None,
+        key_id: None,
     }
 }
 
@@ -349,7 +351,7 @@ fn store_migrations_idempotent_on_reopen() {
     let v: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, store::MIGRATIONS.len() as i64);
     let jm: String = conn
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
@@ -963,4 +965,231 @@ fn host_normalisation() {
     );
     assert_eq!(normalize_host("[::1]:80"), "::1");
     assert_eq!(normalize_host("host.ts.net"), "host.ts.net");
+}
+
+// ------------------------------------------------------------- v3 (ADR-008)
+
+fn key(id: &str, user: Option<&str>) -> ApiKey {
+    ApiKey {
+        id: id.into(),
+        name: format!("name-{id}"),
+        user_id: user.map(str::to_string),
+        prefix: "sk-hub-u-abcd".into(),
+        limits: KeyLimits {
+            daily_tokens: Some(1000),
+            models: vec!["hub/*".into()],
+            ..Default::default()
+        },
+        expires_at_ms: None,
+        revoked_at_ms: None,
+        created_at_ms: now_ms(),
+        last_used_ms: None,
+    }
+}
+
+#[test]
+fn migration_v2_to_v3_keeps_data_and_adds_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("v2.db");
+    let t = now_ms();
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(store::MIGRATIONS[0]).unwrap();
+        conn.execute_batch(store::MIGRATIONS[1]).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.execute(
+            "INSERT INTO requests (id, ts_ms, day, client_format, requested_model, provider,
+                                   status, stream, latency_ms, input_tokens, cost_usd)
+             VALUES ('a', ?1, ?2, 'openai-chat', 'm', 'openai', 200, 0, 120, 500, 0.25)",
+            rusqlite::params![t, store::local_day(t)],
+        )
+        .unwrap();
+    }
+    let s = Store::open(&db).unwrap();
+    let old = s.recent_requests(10).unwrap();
+    assert_eq!(old.len(), 1);
+    assert_eq!(old[0].key_id, None);
+    assert_eq!(s.stats_since(0).unwrap().requests, 1);
+    // New tables work.
+    let u = s
+        .create_user("usr_1", "Alice", UserRole::User, "$argon2id$x", t)
+        .unwrap();
+    assert_eq!(u.username, "Alice");
+    s.insert_key(&key("key_1", Some("usr_1")), "hash1").unwrap();
+    let mut l = log("b", t, "openai", 200, 0.5);
+    l.key_id = Some("key_1".into());
+    s.insert_request(&l).unwrap();
+    let usage = s.key_usage_since_day(&store::local_day(t)).unwrap();
+    assert_eq!(usage["key_1"].requests, 1);
+    assert_eq!(usage["key_1"].tokens(), 1050);
+    let v: i64 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 3);
+}
+
+#[test]
+fn users_lockout_sessions_and_cascade() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    s.create_user("own", "owner", UserRole::Owner, "h0", t)
+        .unwrap();
+    // Only one owner; usernames are case-insensitive unique.
+    assert!(s
+        .create_user("own2", "boss", UserRole::Owner, "h", t)
+        .is_err());
+    s.create_user("u1", "bob", UserRole::User, "h1", t).unwrap();
+    assert!(s.create_user("u2", "BOB", UserRole::User, "h", t).is_err());
+    assert_eq!(s.owner().unwrap().unwrap().id, "own");
+    let (u, h) = s.user_credentials("BoB").unwrap().unwrap();
+    assert_eq!((u.id.as_str(), h.as_str()), ("u1", "h1"));
+    assert_eq!(s.find_user("bob").unwrap().id, "u1");
+    assert_eq!(s.find_user("u1").unwrap().username, "bob");
+    // Users serialise without credentials.
+    let j = serde_json::to_string(&u).unwrap();
+    assert!(!j.contains("h1") && !j.contains("failed"), "{j}");
+
+    // Lockout backoff.
+    for i in 1..LOCKOUT_AFTER {
+        let f = s.record_login_failure("u1", t).unwrap();
+        assert_eq!(f.failed_logins, i);
+        assert_eq!(f.locked_until_ms, 0);
+    }
+    let f = s.record_login_failure("u1", t).unwrap();
+    assert_eq!(f.locked_until_ms, t + LOCKOUT_BASE_MS);
+    let f = s.record_login_failure("u1", t).unwrap();
+    assert_eq!(f.locked_until_ms, t + 2 * LOCKOUT_BASE_MS);
+    assert_eq!(lockout_ms(60), LOCKOUT_MAX_MS);
+    s.record_login_success("u1", t).unwrap();
+    assert_eq!(s.get_user("u1").unwrap().locked_until_ms, 0);
+
+    // Sessions end on password change and on disable.
+    let sess = Session {
+        user_id: "u1".into(),
+        csrf: "c".into(),
+        created_at_ms: t,
+        expires_at_ms: t + 1000,
+        last_seen_ms: t,
+    };
+    s.create_session("sh1", &sess, Some("1.2.3.4"), None)
+        .unwrap();
+    assert_eq!(s.session("sh1").unwrap().unwrap().1.id, "u1");
+    s.set_password("u1", "h9").unwrap();
+    assert!(s.session("sh1").unwrap().is_none());
+    s.create_session("sh2", &sess, None, None).unwrap();
+    s.set_user_disabled("u1", true).unwrap();
+    assert!(s.session("sh2").unwrap().is_none());
+    assert!(s.get_user("u1").unwrap().disabled);
+    // Expired/idle sessions are pruned.
+    s.create_session("sh3", &sess, None, None).unwrap();
+    assert_eq!(s.prune_sessions(t + 2000, 3_600_000).unwrap(), 1);
+
+    // TOTP steps are single-use.
+    s.set_totp_enabled("own", true).unwrap();
+    assert!(s.consume_totp_step("own", 100).unwrap());
+    assert!(!s.consume_totp_step("own", 100).unwrap());
+    assert!(!s.consume_totp_step("own", 99).unwrap());
+    assert!(s.consume_totp_step("own", 101).unwrap());
+
+    // Deleting a user deletes their keys.
+    s.insert_key(&key("k1", Some("u1")), "hk1").unwrap();
+    s.insert_key(&key("k2", None), "hk2").unwrap();
+    assert_eq!(s.list_keys(Some("u1")).unwrap().len(), 1);
+    s.delete_user("u1").unwrap();
+    assert!(s.key_by_hash("hk1").unwrap().is_none());
+    assert_eq!(s.list_keys(None).unwrap().len(), 1);
+}
+
+#[test]
+fn keys_revoke_update_usage_and_audit() {
+    let s = Store::open_in_memory().unwrap();
+    let t = now_ms();
+    s.insert_key(&key("k1", None), "hash-k1").unwrap();
+    assert!(
+        s.insert_key(&key("k1b", None), "hash-k1").is_err(),
+        "hash unique"
+    );
+    let k = s.key_by_hash("hash-k1").unwrap().unwrap();
+    assert_eq!(k.limits.daily_tokens, Some(1000));
+    assert_eq!(k.limits.models, vec!["hub/*".to_string()]);
+    // Keys serialise without the hash.
+    assert!(!serde_json::to_string(&k).unwrap().contains("hash-k1"));
+    let limits = KeyLimits {
+        rpm: Some(5),
+        monthly_usd: Some(2.5),
+        ..Default::default()
+    };
+    s.update_key("k1", "renamed", &limits, Some(t + 1)).unwrap();
+    let k = s.get_key("k1").unwrap();
+    assert_eq!(
+        (k.name.as_str(), k.limits.rpm, k.expires_at_ms),
+        ("renamed", Some(5), Some(t + 1))
+    );
+    s.revoke_key("k1", t).unwrap();
+    s.revoke_key("k1", t + 50).unwrap();
+    assert_eq!(s.get_key("k1").unwrap().revoked_at_ms, Some(t));
+
+    // Rollup survives log pruning (quota is never given back).
+    let mut l = log("r1", t, "openai", 200, 0.75);
+    l.key_id = Some("k1".into());
+    s.insert_request(&l).unwrap();
+    s.insert_request(&log("r2", t, "openai", 200, 1.0)).unwrap();
+    assert_eq!(
+        s.recent_requests_for_keys(&["k1".into()], 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    s.prune_older_than(t + 1).unwrap();
+    let u = s.key_usage_since(t - 3_600_000).unwrap();
+    assert_eq!(u["k1"].requests, 1);
+    assert!((u["k1"].cost_usd - 0.75).abs() < 1e-9);
+    let series = s
+        .key_daily_series(&["k1".into()], &store::local_day(t))
+        .unwrap();
+    assert_eq!(series.len(), 1);
+    assert_eq!(series[0].1.output_tokens, 50);
+
+    // Audit log.
+    for i in 0..3 {
+        s.insert_audit(&AuditEntry {
+            ts_ms: t + i,
+            actor: "owner:alice".into(),
+            ip: Some("203.0.113.5".into()),
+            action: format!("a{i}"),
+            ok: true,
+            ..Default::default()
+        })
+        .unwrap();
+    }
+    let all = s.list_audit(10, None).unwrap();
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[0].action, "a2");
+    let older = s.list_audit(10, Some(all[0].id)).unwrap();
+    assert_eq!(older.len(), 2);
+    assert_eq!(s.prune_audit(t + 1).unwrap(), 1);
+}
+
+#[test]
+fn public_config_roundtrips_and_defaults_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut cfg = Config::load_or_create(&path).unwrap();
+    assert!(!cfg.public.enabled, "public access is off by default");
+    cfg.public = PublicConfig {
+        enabled: true,
+        mode: PublicMode::Named,
+        hostname: Some("hub.example.com".into()),
+        tunnel_id: Some("t1".into()),
+        ..Default::default()
+    };
+    cfg.save(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[public]"), "{text}");
+    let back = Config::load_or_create(&path).unwrap();
+    assert_eq!(back.public, cfg.public);
+    let quick = vec!["q.trycloudflare.com".to_string()];
+    let hosts: Vec<&str> = back.public.hosts(&quick).collect();
+    assert_eq!(hosts, vec!["hub.example.com", "q.trycloudflare.com"]);
 }

@@ -26,14 +26,25 @@ export const qk = {
   models: ["models"] as const,
   breakdown: (r: Range, by: Dimension) => ["breakdown", r, by] as const,
   topology: (w: string) => ["topology", w] as const,
+  users: ["users"] as const,
+  keys: ["keys"] as const,
+  audit: ["audit"] as const,
+  public: ["public"] as const,
+  myKeys: ["me", "keys"] as const,
+  myUsage: (days: number) => ["me", "usage", days] as const,
+  usageByKey: (r: Range) => ["usage-keys", r] as const,
 };
 
-export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 15_000 });
+/** Hub-wide endpoints are not for basic accounts (they only reach `/api/me*`). */
+const hubWide = () => currentRole() !== "user";
+/** Admin-only endpoints are never called from a viewer link or a basic account. */
+const adminOnly = () => currentRole() === "admin";
+
+export const useStatus = () =>
+  useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 15_000, enabled: hubWide() });
 export const useStats = (r: Range) =>
-  useQuery({ queryKey: qk.stats(r), queryFn: () => api.stats(r), refetchInterval: 30_000 });
-export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: api.providers });
-/** Admin-only endpoints are never called from a read-only (viewer) session. */
-const adminOnly = () => currentRole() !== "viewer";
+  useQuery({ queryKey: qk.stats(r), queryFn: () => api.stats(r), refetchInterval: 30_000, enabled: hubWide() });
+export const useProviders = () => useQuery({ queryKey: qk.providers, queryFn: api.providers, enabled: hubWide() });
 
 export const useProfiles = () => useQuery({ queryKey: qk.profiles, queryFn: api.profiles, enabled: adminOnly() });
 export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.settings, enabled: adminOnly() });
@@ -46,12 +57,30 @@ export const useBreakdown = (r: Range, by: Dimension) =>
     queryFn: () => api.breakdown(r, by),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,
+    enabled: hubWide(),
   });
 export const useTopology = (w = "15m") =>
-  useQuery({ queryKey: qk.topology(w), queryFn: () => api.topology(w), refetchInterval: 10_000 });
+  useQuery({ queryKey: qk.topology(w), queryFn: () => api.topology(w), refetchInterval: 10_000, enabled: hubWide() });
+/** Owner: every model; basic account: what its keys allow (`/api/me/models`). */
 export const useModels = () =>
-  useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000, enabled: adminOnly() });
+  useQuery({ queryKey: qk.models, queryFn: api.models, staleTime: 60_000, enabled: currentRole() !== "viewer" });
 export const useShare = () => useQuery({ queryKey: ["share"] as const, queryFn: api.share, enabled: adminOnly() });
+
+// ---- ADR-008: accounts, hub keys, audit log, public access
+export const useUsers = () => useQuery({ queryKey: qk.users, queryFn: api.users, enabled: adminOnly() });
+export const useKeys = () =>
+  useQuery({ queryKey: qk.keys, queryFn: () => api.keys(), refetchInterval: 15_000, enabled: adminOnly() });
+export const useAudit = () =>
+  useQuery({ queryKey: qk.audit, queryFn: () => api.audit(300), refetchInterval: 30_000, enabled: adminOnly() });
+export const usePublic = () =>
+  useQuery({ queryKey: qk.public, queryFn: api.publicState, refetchInterval: 10_000, enabled: adminOnly() });
+export const useUsageByKey = (r: Range) =>
+  useQuery({ queryKey: qk.usageByKey(r), queryFn: () => api.usageByKey(r), refetchInterval: 30_000, enabled: adminOnly() });
+/** Keys of the signed-in account (all keys for the owner). Only for account sessions. */
+export const useMyKeys = (enabled = true) =>
+  useQuery({ queryKey: qk.myKeys, queryFn: api.myKeys, refetchInterval: 15_000, enabled });
+export const useMyUsage = (days: number) =>
+  useQuery({ queryKey: qk.myUsage(days), queryFn: () => api.myUsage(days), refetchInterval: 30_000 });
 
 /** Request log. Polls only while the SSE stream is down. */
 export function useRequests(live: boolean) {
@@ -59,6 +88,7 @@ export function useRequests(live: boolean) {
     queryKey: qk.requests,
     queryFn: () => api.requests(200),
     refetchInterval: live ? false : 3000,
+    enabled: hubWide(),
   });
 }
 
@@ -110,11 +140,12 @@ function applyHealth(qc: QueryClient, health: AccountHealth[]) {
  * Global live subscription: prepends request events into the requests cache and
  * patches account health into the providers cache. Returns whether SSE is up.
  */
-export function useHubEvents(): { live: boolean; lastEventAt: number | null } {
+export function useHubEvents(enabled = true): { live: boolean; lastEventAt: number | null } {
   const qc = useQueryClient();
   const [live, setLive] = useState(false);
   const [lastEventAt, setLast] = useState<number | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     return subscribeEvents(
       (e) => {
         setLast(Date.now());
@@ -130,7 +161,7 @@ export function useHubEvents(): { live: boolean; lastEventAt: number | null } {
       },
       setLive,
     );
-  }, [qc]);
+  }, [qc, enabled]);
   return { live, lastEventAt };
 }
 

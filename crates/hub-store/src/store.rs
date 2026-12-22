@@ -152,6 +152,99 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     CREATE INDEX IF NOT EXISTS idx_requests_ok_profile
         ON requests(profile, latency_ms, ts_ms) WHERE status < 400 AND error IS NULL;
     "#,
+    // v3: remote access (ADR-008): users, sessions, hub-issued API keys,
+    // per-key hourly usage rollup and the audit log. `requests.key_id` links a
+    // request to the hub key that made it. The key rollup has an insert trigger
+    // only: log retention pruning must not give quota back.
+    r#"
+    ALTER TABLE requests ADD COLUMN key_id TEXT;
+    CREATE INDEX IF NOT EXISTS idx_requests_key ON requests(key_id, ts_ms) WHERE key_id IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS users (
+        id              TEXT PRIMARY KEY,
+        username        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        role            TEXT NOT NULL CHECK (role IN ('owner', 'user')),
+        password_hash   TEXT NOT NULL,
+        totp_enabled    INTEGER NOT NULL DEFAULT 0,
+        totp_last_step  INTEGER NOT NULL DEFAULT 0,
+        disabled        INTEGER NOT NULL DEFAULT 0,
+        failed_logins   INTEGER NOT NULL DEFAULT 0,
+        locked_until_ms INTEGER NOT NULL DEFAULT 0,
+        created_at_ms   INTEGER NOT NULL,
+        last_login_ms   INTEGER
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_owner ON users(role) WHERE role = 'owner';
+
+    CREATE TABLE IF NOT EXISTS sessions (
+        id_hash       TEXT PRIMARY KEY,
+        user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        csrf          TEXT NOT NULL,
+        created_at_ms INTEGER NOT NULL,
+        expires_at_ms INTEGER NOT NULL,
+        last_seen_ms  INTEGER NOT NULL,
+        ip            TEXT,
+        user_agent    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+    CREATE TABLE IF NOT EXISTS api_keys (
+        id             TEXT PRIMARY KEY,
+        name           TEXT NOT NULL,
+        user_id        TEXT REFERENCES users(id) ON DELETE CASCADE,
+        hash           TEXT NOT NULL UNIQUE,
+        prefix         TEXT NOT NULL,
+        daily_tokens   INTEGER,
+        monthly_tokens INTEGER,
+        daily_usd      REAL,
+        monthly_usd    REAL,
+        rpm            INTEGER,
+        models         TEXT NOT NULL DEFAULT '[]',
+        expires_at_ms  INTEGER,
+        revoked_at_ms  INTEGER,
+        created_at_ms  INTEGER NOT NULL,
+        last_used_ms   INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+
+    CREATE TABLE IF NOT EXISTS key_usage_hourly (
+        key_id        TEXT NOT NULL,
+        hour_ms       INTEGER NOT NULL,
+        day           TEXT NOT NULL,
+        requests      INTEGER NOT NULL DEFAULT 0,
+        errors        INTEGER NOT NULL DEFAULT 0,
+        input_tokens  INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd      REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (key_id, hour_ms)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_key_usage_day ON key_usage_hourly(key_id, day);
+
+    CREATE TRIGGER IF NOT EXISTS requests_key_rollup_insert AFTER INSERT ON requests
+    WHEN NEW.key_id IS NOT NULL BEGIN
+        INSERT INTO key_usage_hourly VALUES (
+            NEW.key_id, (NEW.ts_ms / 3600000) * 3600000, NEW.day, 1,
+            CASE WHEN NEW.status >= 400 OR NEW.error IS NOT NULL THEN 1 ELSE 0 END,
+            NEW.input_tokens, NEW.output_tokens, NEW.cost_usd)
+        ON CONFLICT (key_id, hour_ms) DO UPDATE SET
+            requests = requests + 1,
+            errors = errors + excluded.errors,
+            input_tokens = input_tokens + excluded.input_tokens,
+            output_tokens = output_tokens + excluded.output_tokens,
+            cost_usd = cost_usd + excluded.cost_usd;
+    END;
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+        id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts_ms  INTEGER NOT NULL,
+        actor  TEXT NOT NULL,
+        ip     TEXT,
+        action TEXT NOT NULL,
+        target TEXT,
+        detail TEXT,
+        ok     INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts_ms);
+    "#,
 ];
 
 /// Today in the system time zone.
@@ -192,7 +285,7 @@ pub(crate) fn to_u64(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
-fn row_to_log(r: &Row<'_>) -> rusqlite::Result<RequestLog> {
+pub(crate) fn row_to_log(r: &Row<'_>) -> rusqlite::Result<RequestLog> {
     Ok(RequestLog {
         id: r.get("id")?,
         ts_ms: r.get("ts_ms")?,
@@ -218,6 +311,7 @@ fn row_to_log(r: &Row<'_>) -> rusqlite::Result<RequestLog> {
         attempts: u32::try_from(r.get::<_, i64>("attempts")?).unwrap_or(0),
         route_reason: r.get("route_reason")?,
         error: r.get("error")?,
+        key_id: r.get("key_id")?,
     })
 }
 
@@ -238,9 +332,9 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
             id, ts_ms, day, client_format, client, requested_model, provider, model,
             account_id, profile, tier, status, stream, latency_ms, ttft_ms,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error
+            cost_usd, squeeze_saved_tokens, saved_usd, attempts, route_reason, error, key_id
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+                  ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
     )?
     .execute(params![
         log.id,
@@ -268,6 +362,7 @@ fn insert_log(conn: &Connection, log: &RequestLog) -> Result<()> {
         i64::from(log.attempts),
         log.route_reason,
         log.error,
+        log.key_id,
     ])?;
     Ok(())
 }

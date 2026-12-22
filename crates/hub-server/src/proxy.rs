@@ -14,7 +14,7 @@ use axum::extract::rejection::BytesRejection;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use futures::{Stream, StreamExt};
 use hub_ir::{ChatRequest, ChatResponse, ContentPart, StreamEvent, Usage, WireFormat};
 use hub_registry::AuthKind;
@@ -27,6 +27,8 @@ use hub_translate::{
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::auth::Principal;
+use crate::keys::{Calendar, Reservation};
 use crate::state::AppState;
 use crate::upstream::{self, Target};
 use crate::util;
@@ -44,27 +46,30 @@ pub(crate) const TRUNCATED_MSG: &str = "upstream stream ended unexpectedly";
 
 pub async fn anthropic_messages(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::AnthropicMessages, headers, body).await
+    handle(st, WireFormat::AnthropicMessages, principal, headers, body).await
 }
 
 pub async fn openai_chat(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::OpenaiChat, headers, body).await
+    handle(st, WireFormat::OpenaiChat, principal, headers, body).await
 }
 
 /// `POST /v1/responses` (OpenAI Responses API, stateless; used by Codex CLI).
 pub async fn openai_responses(
     State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    handle(st, WireFormat::OpenaiResponses, headers, body).await
+    handle(st, WireFormat::OpenaiResponses, principal, headers, body).await
 }
 
 /// `POST /v1/messages/count_tokens`: local estimate (no upstream call).
@@ -174,6 +179,8 @@ struct Ctx {
     squeeze_saved: u64,
     /// Responses API request facts (freeform/namespaced tools, dropped hosted tools).
     responses: Option<Arc<ResponsesContext>>,
+    /// Hub-key reservation to settle when the request ends (ADR-008).
+    reservation: Option<Reservation>,
     done: bool,
 }
 
@@ -235,6 +242,14 @@ impl Ctx {
         self.log.error = error.map(|e| util::truncate(&util::redact(&e), 2000));
         self.log.route_reason = util::redact(&self.log.route_reason);
         self.log.latency_ms = self.started.elapsed().as_millis() as u64;
+        if let Some(r) = self.reservation.take() {
+            self.st.key_limiter.settle(
+                &r,
+                self.log.input_tokens + self.log.output_tokens,
+                self.log.cost_usd,
+                &Calendar::now(),
+            );
+        }
         self.st.record(std::mem::take(&mut self.log));
     }
 
@@ -378,10 +393,15 @@ fn class_label(c: ErrorClass) -> &'static str {
 async fn handle(
     st: Arc<AppState>,
     fmt: WireFormat,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     let started = Instant::now();
+    let hub_key = match principal {
+        Some(Extension(Principal::HubKey { key, .. })) => Some(key),
+        _ => None,
+    };
     let client = headers
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
@@ -395,10 +415,12 @@ async fn handle(
             ts_ms: util::now_ms(),
             client_format: fmt.as_str().to_string(),
             client,
+            key_id: hub_key.as_ref().map(|k| k.id.clone()),
             ..Default::default()
         },
         squeeze_saved: 0,
         responses: None,
+        reservation: None,
         done: false,
     };
 
@@ -459,6 +481,25 @@ async fn handle(
             filters = ?sq.filters,
             "squeeze"
         );
+    }
+
+    // Hub-issued key limits: checked (and an estimate reserved) before any
+    // routing or upstream call.
+    if let Some(key) = &hub_key {
+        match st.key_limiter.check_and_reserve(
+            &st,
+            key,
+            &req.model,
+            crate::keys::estimate(&req),
+            Instant::now(),
+            &Calendar::now(),
+        ) {
+            Ok(r) => ctx.reservation = Some(r),
+            Err(e) => {
+                let retry = e.retry_after_s.map(Duration::from_secs);
+                return ctx.fail_with(e.status, &e.message, retry);
+            }
+        }
     }
 
     let route_req = RouteRequest {
@@ -1183,7 +1224,18 @@ async fn pump(
 }
 
 /// `GET /v1/models` (OpenAI list format).
-pub async fn list_models(State(st): State<Arc<AppState>>) -> Response {
+pub async fn list_models(
+    State(st): State<Arc<AppState>>,
+    principal: Option<Extension<Principal>>,
+) -> Response {
+    let key = match principal {
+        Some(Extension(Principal::HubKey { key, .. })) => Some(key),
+        _ => None,
+    };
+    let allowed = |id: &str| {
+        key.as_ref()
+            .is_none_or(|k| crate::keys::model_allowed(&k.limits, id))
+    };
     let cfg = st.router_config();
     let mut data: Vec<Value> = cfg
         .profiles
@@ -1212,5 +1264,6 @@ pub async fn list_models(State(st): State<Arc<AppState>>) -> Response {
             }));
         }
     }
+    data.retain(|m| m["id"].as_str().is_some_and(allowed));
     Json(json!({ "object": "list", "data": data })).into_response()
 }
