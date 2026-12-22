@@ -7,6 +7,7 @@ import {
   subscribeEvents,
   type AccountHealth,
   type AccountPatch,
+  type BridgePatch,
   type Dimension,
   type NewCustomProvider,
   type ProviderView,
@@ -26,6 +27,7 @@ export const qk = {
   models: ["models"] as const,
   breakdown: (r: Range, by: Dimension) => ["breakdown", r, by] as const,
   topology: (w: string) => ["topology", w] as const,
+  bridges: ["bridges"] as const,
   users: ["users"] as const,
   keys: ["keys"] as const,
   audit: ["audit"] as const,
@@ -113,6 +115,27 @@ export function useAccountMutations() {
     remove: useMutation({ mutationFn: (id: string) => api.deleteAccount(id), onSuccess: after }),
     test: useMutation({ mutationFn: (id: string) => api.testAccount(id) }),
   };
+}
+
+/** Subscription CLI bridges (admin only; detection runs `<cli> --version` on the hub). */
+export const useBridges = () =>
+  useQuery({ queryKey: qk.bridges, queryFn: api.bridges, enabled: adminOnly(), refetchInterval: 15_000 });
+
+export function useBridgeMutations() {
+  const inv = useInvalidate();
+  const after = () => inv(qk.bridges, qk.profiles);
+  return {
+    patch: useMutation({
+      mutationFn: ({ id, ...patch }: { id: string } & BridgePatch) => api.patchBridge(id, patch),
+      onSuccess: after,
+    }),
+  };
+}
+
+/** One tiny prompt through a bridge's CLI. Per card, so each keeps its own result. */
+export function useBridgeTest(id: string) {
+  const inv = useInvalidate();
+  return useMutation({ mutationFn: (model?: string) => api.testBridge(id, model), onSuccess: () => inv(qk.bridges) });
 }
 
 export function useCustomProviderMutations() {

@@ -211,6 +211,8 @@ fn build_provider(body: &NewCustomProvider, id: String) -> Result<Provider, Resp
         // Compatible servers usually expose more models than the user lists.
         open_catalog: true,
         models,
+        kind: hub_registry::ProviderKind::Http,
+        bridge: None,
         free_tier: None,
     })
 }

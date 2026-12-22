@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"s2","tools":[],"model":"claude-opus-5-5"}
+{"type":"assistant","message":{"id":"msg_02","type":"message","role":"assistant","content":[{"type":"text","text":"Whole message"}]},"parent_tool_use_id":null,"session_id":"s2"}
+{"type":"result","subtype":"success","is_error":false,"result":"Whole message","session_id":"s2","usage":{"input_tokens":4,"output_tokens":2,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}

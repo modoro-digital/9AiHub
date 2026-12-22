@@ -489,6 +489,16 @@ async fn audited(state: &Arc<AppState>, req: Request, next: Next) -> Response {
     resp
 }
 
+/// Where a `/v1/*` request came from, set by [`require_key`] for the proxy.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RequestOrigin {
+    /// The owner's local proxy key, a loopback peer, no reverse-proxy/tunnel
+    /// headers and not addressed to a public host name. CLI bridges (ADR-009)
+    /// serve only such requests: hub-issued keys and remote users never reach a
+    /// subscription.
+    pub local: bool,
+}
+
 async fn require_proxy(
     state: &Arc<AppState>,
     public: bool,
@@ -522,7 +532,11 @@ async fn require_proxy(
                      Use a hub-issued key (sk-hub-u-…)",
                 );
             }
+            let origin = RequestOrigin {
+                local: !public && peer(&req).is_some_and(is_loopback) && !proxied(req.headers()),
+            };
             req.extensions_mut().insert(Principal::ProxyKey);
+            req.extensions_mut().insert(origin);
             return next.run(req).await;
         }
         return proxy_error(

@@ -1,6 +1,7 @@
 //! `9aihub` — one local endpoint for every AI coding tool.
 #![forbid(unsafe_code)]
 
+mod bridge;
 mod remote;
 mod share;
 
@@ -102,6 +103,12 @@ enum Cmd {
         #[arg(long, value_enum)]
         tunnel: Option<share::Tunnel>,
     },
+    /// Use a subscription through its official CLI (Claude Code, Codex, Gemini CLI).
+    /// Experimental, off by default, local requests only
+    Bridge {
+        #[command(subcommand)]
+        cmd: bridge::BridgeCmd,
+    },
     /// Diagnose configuration, port, database, secrets and client connections
     Doctor {
         /// Also send a tiny test request through each enabled account (needs a running server)
@@ -180,6 +187,7 @@ async fn run(cli: Cli) -> Result<()> {
             )
             .await
         }
+        Cmd::Bridge { cmd } => bridge::run(&paths, cmd).await,
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }
@@ -534,12 +542,22 @@ async fn add_key(
     let cfg = load_config(paths)?;
     let reg = registry(paths);
     let Some(provider) = reg.get(provider_id) else {
-        let ids: Vec<&str> = reg.providers().map(|p| p.id.as_str()).collect();
+        let ids: Vec<&str> = reg
+            .providers()
+            .filter(|p| !p.is_bridge())
+            .map(|p| p.id.as_str())
+            .collect();
         bail!(
             "unknown provider '{provider_id}'. Known: {}",
             ids.join(", ")
         );
     };
+    if provider.is_bridge() {
+        bail!(
+            "{} is a CLI bridge and takes no key: run `9aihub bridge enable {provider_id}`",
+            provider.name
+        );
+    }
     let keyless = provider.auth == AuthKind::None;
     let key = if keyless && std::io::stdin().is_terminal() {
         String::new()
@@ -658,7 +676,7 @@ async fn providers(paths: &Paths) -> Result<()> {
     let accounts = Store::open(&paths.db_file)
         .and_then(|s| s.list_accounts())
         .unwrap_or_default();
-    for p in reg.providers() {
+    for p in reg.providers().filter(|p| !p.is_bridge()) {
         let auth = match &p.auth {
             AuthKind::None => "no key",
             _ => "API key",
@@ -690,6 +708,7 @@ async fn providers(paths: &Paths) -> Result<()> {
         }
     }
     println!("\nAdd a key: echo $KEY | 9aihub add-key <provider>");
+    println!("Subscriptions via official CLIs: 9aihub bridge list");
     Ok(())
 }
 

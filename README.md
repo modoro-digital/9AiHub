@@ -323,8 +323,9 @@ Messages works too: point it at
 
 ## Supported providers
 
-Generated from [`providers/*.toml`](providers/) on `main`: 118 providers, of which 22 ship in v0.2.0 and
-the rest in the next release. Prices and model lists were verified on 2026-12-21 and 2026-12-22.
+Generated from [`providers/*.toml`](providers/) on `main`: 118 API and local providers, of which 22 ship in v0.2.0
+and the rest in the next release (the three opt-in CLI Bridge entries are covered under
+[CLI Bridge](#cli-bridge-experimental-opt-in)). Prices and model lists were verified on 2026-12-21 and 2026-12-22.
 "Catalog prices" means the price and context window come from the models.dev catalog, not from the
 provider's own price page: treat them as approximate. "Costed at $0" means no per-token price is
 recorded, so spend on that provider is under-reported.
@@ -550,16 +551,30 @@ Claude.ai session tokens. See Anthropic's
 [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance).
 Passing your subscription token through a proxy would put your account at risk, so we don't build it.
 
-**Planned, experimental, not released yet:** a *CLI Bridge* that runs **your own installed, unmodified
-official CLI** (for example `claude -p`), which signs in through the vendor's own flow. 9AIHub never
-sees the credential. Because these CLIs are agents with their own tools and prompts, the bridge will
-suit chat, planning and review requests rather than full agent loops. It will be opt-in, local only,
-and carry a per-vendor ToS note.
+### CLI Bridge (experimental, opt-in)
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+The *CLI Bridge* runs **your own installed, unmodified official CLI** (Claude Code `claude -p`,
+`codex exec`, Gemini CLI), which signs in through the vendor's own flow. 9AIHub only starts the CLI
+as a subprocess, in an empty temporary folder with the CLI's own tools off or restricted. It never
+reads the CLI's credential files.
+
+```sh
+claude login                      # the vendor's own sign-in, once
+9aihub bridge test claude-cli
+9aihub bridge enable claude-cli   # then use hub/subscription or claude-cli/default
+```
+
+Honest limitations: text only (requests with client tools skip the bridge by default), a few
+seconds of start-up per request, each CLI adds its own system prompt, local requests only, two
+concurrent runs per CLI by default, and cost shows as $0 "subscription". **It runs your official
+CLI; you are responsible for your vendor's terms, and it is meant for personal, interactive-rate
+use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 
 ## Roadmap
 
 **Next**
-- **CLI Bridge** for official vendor CLIs (opt-in, experimental)
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
 Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.
@@ -590,10 +605,11 @@ See [Supported tools](#supported-tools).
 
 ### Can I use my Claude or ChatGPT subscription?
 
-Not today. 9AIHub works with official API keys and never reads, stores or proxies subscription
-OAuth tokens. A *CLI Bridge* that drives your own installed official CLI is planned as an
-experimental, opt-in feature, but it is not released. Until then, use API keys, free tiers or local
-models. See [Subscriptions & Terms of Service](#subscriptions--terms-of-service).
+Not through its tokens. 9AIHub works with official API keys and never reads, stores or proxies
+subscription OAuth tokens. The experimental, opt-in [CLI Bridge](#cli-bridge-experimental-opt-in)
+drives your own installed official CLI instead (on `main`, coming in the next release). Otherwise use
+API keys, free tiers or local models. See
+[Subscriptions & Terms of Service](#subscriptions--terms-of-service).
 
 ### Why Rust?
 

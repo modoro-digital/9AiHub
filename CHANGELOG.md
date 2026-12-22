@@ -8,7 +8,7 @@ configuration.
 ## [Unreleased]
 
 ### Added
-- **118 providers** (78 new). All are official API-key or local-server endpoints that speak the
+- **118 API and local providers** (78 new). All are official API-key or local-server endpoints that speak the
   OpenAI, Anthropic or Gemini wire formats; no web scraping, MITM or subscription-token reuse.
   - **Local servers (18):** Docker Model Runner, SGLang, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI,
     GPT4All, text-generation-webui, Lemonade, mistral.rs, exo, LMDeploy, llamafile, TGI, LocalAI,
@@ -71,6 +71,28 @@ configuration.
   - Mock mode covers all of it (`?login`, `?as=user`, `?as=owner`).
 - Store schema v3: `users`, `sessions`, `api_keys`, `key_usage_hourly` (trigger-maintained rollup),
   `audit_log`, and `requests.key_id`.
+- **CLI Bridge (experimental, opt-in, ADR-009).** New provider kind `cli-bridge` with built-ins
+  `claude-cli`, `codex-cli` and `gemini-cli`, all disabled until enabled. The hub runs your
+  installed official CLI (`claude -p`, `codex exec`, `gemini`) headless as a subprocess, in an
+  empty temp dir with the CLI's own tools off or restricted, writes one prompt to stdin and parses
+  its JSON event stream into normal responses (streaming and non-streaming). 9AIHub never reads,
+  copies, stores, refreshes or proxies vendor credentials; a canary/atime test enforces this.
+  Auth failures map to `credential` with a "run `claude login` in a terminal" hint, usage limits to
+  `rate_limit`, so routing falls back. Per-bridge concurrency cap (default 2), timeout (300 s) and
+  process-group kill on timeout or client disconnect. Requests with client tools skip bridges by
+  default (`[bridges.<id>].tools`). Local requests only: only the owner's local proxy key, from a
+  loopback peer with no forwarding headers and not on a public host name, reaches a bridge; hub
+  keys (`sk-hub-u-…`) and remote users never do. Cost is $0 and logged as
+  `billing = "subscription"`.
+- Built-in profile `hub/subscription` (bridges first, then the balanced tiers). Existing profiles
+  and the default profile are unchanged; existing configs get the profile appended once
+  (`profiles_added`), like `hub/free`.
+- `9aihub bridge list|enable <id>|disable <id>|test <id>`; admin API `GET /api/bridges`,
+  `PATCH /api/bridges/{id}`, `POST /api/bridges/{id}/test`; config `[bridges.<id>]` and
+  `NINEAIHUB_BRIDGE_PATH`.
+- Desktop: **Providers → Subscriptions (experimental)** with per-CLI detection and version, enable
+  toggle, test button and a terms note; Live shows a "Subscription" badge instead of a price.
+- Request log: new `billing` column (store schema v4).
 - **40 built-in providers** (was 22). New: DeepInfra, Novita AI, Hugging Face Inference Providers,
   Vercel AI Gateway, Requesty, Inception (Mercury), AI21 (Jamba), Upstage (Solar), Scaleway
   Generative APIs, OVHcloud AI Endpoints, Baseten Model APIs, Featherless, SambaNova Cloud, StepFun,
@@ -102,6 +124,13 @@ configuration.
   - The owner's local proxy key gets `401` on `/v1/*` unless *Accept the owner's proxy key* is on.
   - Extra host names (`view_hosts`, `NINEAIHUB_VIEW_HOSTS`) pass the Host allowlist only while
     public access is on.
+
+### Fixed
+- **Concurrent requests could overshoot a tier's daily budget.** Each attempt now reserves its
+  estimated cost (input tokens plus an output allowance capped by `max_tokens`) before dispatch,
+  the tier counts `spent + reserved` against its cap, and the reservation is settled to the actual
+  cost on completion or released on failure. Overshoot is now bounded by about one request. This is
+  separate from the per-key token reservation of hub keys: the two count different limits.
 
 ## [0.2.0] - 2026-12-22
 

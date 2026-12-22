@@ -214,7 +214,15 @@ export function LivePage({ requests, live }: { requests: UseQueryResult<RequestL
                     <td className={cn("text-right tabular", r.squeeze_saved_tokens ? "text-good" : "text-faint")}>
                       {r.squeeze_saved_tokens ? `−${fmtCompact(r.squeeze_saved_tokens)}` : "–"}
                     </td>
-                    <td className="pr-4 text-right text-fg tabular">{fmtUsd(r.cost_usd, { precise: true })}</td>
+                    <td className="pr-4 text-right text-fg tabular">
+                      {r.billing === "subscription" ? (
+                        <Badge tone="accent" title="Served by your subscription via its official CLI: $0 to the hub">
+                          Subscription
+                        </Badge>
+                      ) : (
+                        fmtUsd(r.cost_usd, { precise: true })
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -343,7 +351,10 @@ function RequestDrawer({ log, onClose }: { log: RequestLog | null; onClose: () =
               <Metric label="Output tokens" value={fmtInt(r.output_tokens)} />
               <Metric label="Cache read / write" value={`${fmtCompact(r.cache_read_tokens)} / ${fmtCompact(r.cache_write_tokens)}`} />
               <Metric label="Squeeze saved" value={r.squeeze_saved_tokens ? `${fmtInt(r.squeeze_saved_tokens)} tok` : "–"} good={!!r.squeeze_saved_tokens} />
-              <Metric label="Cost" value={fmtUsd(r.cost_usd, { precise: true })} />
+              <Metric
+                label="Cost"
+                value={r.billing === "subscription" ? "$0 · subscription" : fmtUsd(r.cost_usd, { precise: true })}
+              />
               <Metric label="Saved vs. baseline" value={fmtUsd(r.saved_usd, { precise: true })} good={r.saved_usd > 0} />
             </dl>
           </section>
