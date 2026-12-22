@@ -8,6 +8,29 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **118 providers** (78 new). All are official API-key or local-server endpoints that speak the
+  OpenAI, Anthropic or Gemini wire formats; no web scraping, MITM or subscription-token reuse.
+  - **Local servers (18):** Docker Model Runner, SGLang, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI,
+    GPT4All, text-generation-webui, Lemonade, mistral.rs, exo, LMDeploy, llamafile, TGI, LocalAI,
+    RamaLama, llama-swap and MLX LM, all open catalog with no listed models.
+  - **Clouds and gateways:** Abacus.AI RouteLLM, AI/ML API, Alibaba Cloud Bailian (Qwen, China),
+    Amazon Bedrock (OpenAI-compatible), Amazon Nova Developer API, Arcee AI, Azure OpenAI (v1 API),
+    Baidu Qianfan (ERNIE), Berget AI, BytePlus ModelArk, CloudFerro Sherlock, Cloudflare Workers AI,
+    Cortecs, Crusoe Managed Inference, DigitalOcean Gradient AI, Doubleword, evroc Think, FriendliAI
+    Model APIs, GMI Cloud, Hetzner AI Inference, Huawei Cloud ModelArts MaaS, Infomaniak AI Tools,
+    Kilo AI Gateway, LLM Gateway, LongCat (Meituan), Meta Model API, MiniMax (China), ModelScope
+    API-Inference, Moonshot AI (Kimi, China), Morph, NEAR AI Cloud, Ollama Cloud, OpenCode Console,
+    Oracle OCI Generative AI, Parasail, Phala Confidential AI, Poe API, poolside, Prime Intellect Inference,
+    Qiniu AI Token API, Reflection AI, Regolo.ai, Sakana AI, Sarvam AI Token Factory, SenseNova
+    (SenseTime), SiliconFlow (China), Snowflake Cortex, STACKIT AI Model Serving, Synthetic, Tencent
+    Cloud TokenHub (Hunyuan), Tenstorrent Cloud, Thinking Machines Tinker, Tinfoil, Venice.ai, Volcano
+    Engine Ark (China), Vultr Serverless Inference, W&B Inference (CoreWeave), WRITER (Palmyra),
+    Xiaomi MiMo, Zhipu BigModel (GLM, China).
+  - Prices marked "catalog prices" in the README come from the models.dev catalog, not the provider's
+    own price page; providers with no published price are costed at $0. Prices billed in CNY are
+    converted (noted per file); some EU prices may be EUR shown as-is.
+  - Endpoints with an account or resource id in the URL (Azure OpenAI, Cloudflare Workers AI,
+    Snowflake Cortex, Infomaniak) ship a `YOUR-…` placeholder to replace with `add-key --base-url`.
 - **Remote access on your own domain** (ADR-008, [docs/remote-access.md](docs/remote-access.md)).
   - **Setup.** *Settings › Public access* (or `9aihub public setup`) takes a Cloudflare API token
     (Tunnel:Edit + DNS:Edit + Zone:Read on one zone), lists your zones, and creates a named tunnel and a
