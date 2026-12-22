@@ -9,14 +9,20 @@
 mod accounts;
 pub mod analytics;
 mod fsutil;
+mod sealed;
 mod secrets;
+mod server;
 mod store;
 pub use accounts::{
     lockout_ms, ApiKey, AuditEntry, KeyLimits, KeyUsage, LoginFailure, Session, User, UserRole,
     LOCKOUT_AFTER, LOCKOUT_BASE_MS, LOCKOUT_MAX_MS,
 };
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
+pub use sealed::{SecretsKey, SECRETS_KEY_ENV, SECRETS_KEY_FILE_ENV};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
+pub use server::{
+    ServerConfig, ServerMode, TrustedProxy, PUBLIC_URL_ENV, SERVER_ENV, TRUSTED_PROXIES_ENV,
+};
 #[cfg(test)]
 mod tests;
 
@@ -133,6 +139,9 @@ pub struct Config {
     /// Public access through Cloudflare (ADR-008). Off by default.
     #[serde(default)]
     pub public: PublicConfig,
+    /// Server mode (ADR-010): VPS / Docker behind a reverse proxy. Off by default.
+    #[serde(default, skip_serializing_if = "ServerConfig::is_default")]
+    pub server: ServerConfig,
     /// Built-in profiles introduced after this config was written that have already been
     /// added to `router.profiles` once (see [`PROFILES_ADDED_LATER`]). A profile the user
     /// deletes afterwards stays deleted.
@@ -206,6 +215,7 @@ impl Default for Config {
             view_hosts: Vec::new(),
             bridges: BTreeMap::new(),
             public: PublicConfig::default(),
+            server: ServerConfig::default(),
             profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         }
     }
@@ -226,6 +236,7 @@ struct ConfigFile {
     view_hosts: Option<Vec<String>>,
     bridges: Option<BTreeMap<String, BridgeSettings>>,
     public: Option<PublicConfig>,
+    server: Option<ServerConfig>,
     profiles_added: Option<Vec<String>>,
 }
 
@@ -246,6 +257,7 @@ impl ConfigFile {
             view_hosts: self.view_hosts.unwrap_or_default(),
             bridges: self.bridges.unwrap_or_default(),
             public: self.public.unwrap_or_default(),
+            server: self.server.unwrap_or_default(),
             profiles_added: self.profiles_added.unwrap_or_default(),
         }
     }

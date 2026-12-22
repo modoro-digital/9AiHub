@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Monitor, Moon, Plus, Sun, X } from "lucide-react";
 import { api } from "@/lib/api";
-import { qk, useModels, useSettings, useStatus } from "@/lib/queries";
+import { qk, useModels, useServerMode, useSettings, useStatus } from "@/lib/queries";
 import type { Settings } from "@/lib/types";
 import { fmtInt, fmtUptime } from "@/lib/format";
 import { useTheme, type ThemePref } from "@/lib/theme";
@@ -15,6 +15,7 @@ import { PublicAccessSection } from "@/components/settings/PublicAccessSection";
 export function SettingsPage() {
   const settings = useSettings();
   const status = useStatus();
+  const serverMode = useServerMode();
   const qc = useQueryClient();
   const toast = useToast();
   const [draft, setDraft] = useState<Settings | null>(null);
@@ -96,9 +97,10 @@ export function SettingsPage() {
           )
         )}
 
-        <PublicAccessSection />
+        {/* Server mode: the reverse proxy is the public entrance; no tunnels or viewer links. */}
+        {!serverMode && <PublicAccessSection />}
 
-        <ShareSection />
+        {!serverMode && <ShareSection />}
 
         <AppearanceSection />
 

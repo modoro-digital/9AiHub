@@ -15,6 +15,13 @@
 //! Host allowlist (DNS-rebinding defence) on every route: loopback names, the
 //! configured host, `NINEAIHUB_ALLOWED_HOSTS`, plus the public hostname and
 //! quick-tunnel hosts **only while public access is enabled**.
+//!
+//! **Server mode** (ADR-010): every request is public, whatever its peer,
+//! headers or `Host`; the `public_url` host always passes the allowlist; the
+//! client IP comes from `X-Forwarded-For` only when the peer is a trusted
+//! proxy; local-only features (CLI Bridge, tunnels, viewer links, client
+//! connect) are refused. The only anonymous extra is `/health` for a direct
+//! loopback request (container healthcheck).
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -25,7 +32,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use hub_ir::WireFormat;
-use hub_store::{ApiKey, User, UserRole};
+use hub_store::{ApiKey, ServerMode, User, UserRole};
 
 use crate::crypto::sha256_hex;
 use crate::state::AppState;
@@ -195,6 +202,50 @@ fn is_loopback(ip: IpAddr) -> bool {
     }
 }
 
+fn header_ip(headers: &HeaderMap, name: &str) -> Option<IpAddr> {
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .and_then(|v| v.parse::<IpAddr>().ok())
+}
+
+/// Client IP in server mode (ADR-010 §5): forwarding headers count only when
+/// the TCP peer is loopback or a configured trusted proxy. Then the right-most
+/// `X-Forwarded-For` hop that is not itself a trusted proxy is the client
+/// (falling back to `CF-Connecting-IP` / `X-Real-IP`); otherwise the peer.
+pub fn server_client_ip(
+    peer: Option<IpAddr>,
+    headers: &HeaderMap,
+    server: &ServerMode,
+) -> Option<String> {
+    let peer = peer?;
+    if !server.is_trusted_proxy(peer) {
+        return Some(peer.to_string());
+    }
+    let hops: Vec<IpAddr> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .filter_map(|h| h.trim().parse::<IpAddr>().ok())
+        .collect();
+    if !hops.is_empty() {
+        let client = hops
+            .iter()
+            .rev()
+            .find(|ip| !server.is_trusted_proxy(**ip))
+            .or_else(|| hops.first())
+            .copied()
+            .unwrap_or(peer);
+        return Some(client.to_string());
+    }
+    header_ip(headers, "cf-connecting-ip")
+        .or_else(|| header_ip(headers, "x-real-ip"))
+        .or(Some(peer))
+        .map(|ip| ip.to_string())
+}
+
 /// Client IP for logs: `CF-Connecting-IP` is trusted **only** when the TCP
 /// peer is loopback (i.e. `cloudflared` on this machine); otherwise the peer.
 pub fn client_ip(peer: Option<IpAddr>, headers: &HeaderMap) -> Option<String> {
@@ -308,9 +359,18 @@ fn csrf_error() -> Response {
     )
 }
 
-/// Classify a request: public (tunnel/proxy/public host) or local.
-fn origin_of(req: &Request, public_hosts: &[String]) -> Origin {
+/// Classify a request: public (tunnel/proxy/public host) or local. In server
+/// mode every request is public and TLS is taken from `public_url`, never
+/// from a header.
+fn origin_of(req: &Request, public_hosts: &[String], server: Option<&ServerMode>) -> Origin {
     let h = req.headers();
+    if let Some(server) = server {
+        return Origin {
+            public: true,
+            ip: server_client_ip(peer(req), h, server),
+            https: server.https,
+        };
+    }
     let host = request_host(req).map(|h| host_name(&h)).unwrap_or_default();
     let on_public_host = !host.is_empty() && public_hosts.contains(&host);
     let public = proxied(h) || on_public_host;
@@ -340,6 +400,7 @@ pub async fn require_key(
     let is_view = path == "/view" || path.starts_with("/view/");
     let is_auth = path == "/auth" || path.starts_with("/auth/");
 
+    let server = state.server_mode();
     let (configured, public_enabled, public_hosts) = {
         let cfg = state.config.read();
         let env = std::env::var(crate::viewer::VIEW_HOSTS_ENV).unwrap_or_default();
@@ -356,7 +417,8 @@ pub async fn require_key(
     // Host allowlist on every route (requests without a Host header are let through).
     if let Some(host) = request_host(&req) {
         let name = host_name(&host);
-        let public_ok = public_enabled && public_hosts.contains(&name);
+        let public_ok = (public_enabled && public_hosts.contains(&name))
+            || server.as_ref().is_some_and(|s| s.host == name);
         if !host_allowed(&host, &configured, state.addr.ip()) && !public_ok {
             let msg = format!(
                 "9AIHub does not serve Host '{host}'. Use http://127.0.0.1:{} \
@@ -371,7 +433,12 @@ pub async fn require_key(
         }
     }
 
-    let origin = origin_of(&req, &public_hosts);
+    // Direct loopback request (no proxy headers, loopback Host): only used for
+    // `/health` in server mode.
+    let direct_loopback = peer(&req).is_some_and(is_loopback)
+        && !proxied(req.headers())
+        && request_host(&req).is_some_and(|h| loopback_name(&host_name(&h)));
+    let origin = origin_of(&req, &public_hosts, server.as_deref());
     let public = origin.public;
     req.extensions_mut().insert(origin);
 
@@ -398,6 +465,9 @@ pub async fn require_key(
     }
     if !is_api && !is_proxy {
         if path == "/health" {
+            if server.is_some() && direct_loopback {
+                return next.run(req).await;
+            }
             if public {
                 return api_error(StatusCode::UNAUTHORIZED, "sign in required");
             }
@@ -409,7 +479,7 @@ pub async fn require_key(
     }
 
     if is_api {
-        let resp = require_api(&state, public, req, next).await;
+        let resp = require_api(&state, public, server.is_some(), req, next).await;
         return with_browser_headers(resp, true);
     }
     require_proxy(&state, public, &path, req, next).await
@@ -418,6 +488,7 @@ pub async fn require_key(
 async fn require_api(
     state: &Arc<AppState>,
     public: bool,
+    server_mode: bool,
     mut req: Request,
     next: Next,
 ) -> Response {
@@ -458,8 +529,49 @@ async fn require_api(
             "this account can only see its own keys and usage",
         );
     }
+    if server_mode {
+        if let Some(resp) = server_mode_refusal(req.method(), path) {
+            return resp;
+        }
+    }
     req.extensions_mut().insert(Principal::Session(session));
     audited(state, req, next).await
+}
+
+fn loopback_name(name: &str) -> bool {
+    name == "localhost"
+        || name.ends_with(".localhost")
+        || name.parse::<IpAddr>().is_ok_and(is_loopback)
+}
+
+/// Admin endpoints that do not exist in server mode (ADR-010 §3), checked
+/// after authentication so anonymous callers still get 401.
+fn server_mode_refusal(method: &Method, path: &str) -> Option<Response> {
+    if path == "/api/bridges" || path.starts_with("/api/bridges/") {
+        return Some(api_error(
+            StatusCode::FORBIDDEN,
+            "the CLI Bridge is personal and works only in the desktop/local hub; \
+             it is off in server mode (subscriptions must not be shared)",
+        ));
+    }
+    if !unsafe_method(method) {
+        return None;
+    }
+    let local_only = matches!(
+        path,
+        "/api/public/token" | "/api/public/setup" | "/api/public/quick" | "/api/public/start"
+    ) || path == "/api/share"
+        || (path.starts_with("/api/clients/")
+            && (path.ends_with("/connect")
+                || path.ends_with("/disconnect")
+                || path.ends_with("/preview")));
+    local_only.then(|| {
+        api_error(
+            StatusCode::CONFLICT,
+            "not available in server mode: the reverse proxy is the public entrance, and \
+             client tools are configured on each person's own computer",
+        )
+    })
 }
 
 /// Run an `/api` request and audit it when it changes state.
@@ -685,6 +797,60 @@ mod tests {
         h.insert("cf-connecting-ip", HeaderValue::from_static("not-an-ip"));
         assert_eq!(client_ip(Some(lo), &h).as_deref(), Some("127.0.0.1"));
         assert_eq!(client_ip(None, &h), None);
+    }
+
+    #[test]
+    fn client_ip_trusts_forwarded_only_from_trusted_proxies() {
+        let mode = hub_store::ServerConfig {
+            enabled: true,
+            public_url: Some("https://hub.example.com".into()),
+            trusted_proxies: vec!["172.30.0.0/24".into()],
+        }
+        .resolve()
+        .unwrap()
+        .unwrap();
+        let mut h = HeaderMap::new();
+        h.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("6.6.6.6, 203.0.113.9, 172.30.0.3"),
+        );
+        let ip = |s: &str| Some(s.parse::<IpAddr>().unwrap());
+        // From the trusted proxy: the right-most hop that is not a trusted proxy.
+        // The left-most entry was supplied by the client and is ignored.
+        assert_eq!(
+            server_client_ip(ip("172.30.0.2"), &h, &mode).as_deref(),
+            Some("203.0.113.9")
+        );
+        // Loopback (Caddy/nginx on the same host) is always trusted.
+        assert_eq!(
+            server_client_ip(ip("127.0.0.1"), &h, &mode).as_deref(),
+            Some("203.0.113.9")
+        );
+        // Any other peer cannot set its address with headers.
+        for spoofer in ["198.51.100.4", "172.30.1.2", "10.0.0.1"] {
+            assert_eq!(
+                server_client_ip(ip(spoofer), &h, &mode).as_deref(),
+                Some(spoofer)
+            );
+        }
+        let mut cf = HeaderMap::new();
+        cf.insert("cf-connecting-ip", HeaderValue::from_static("192.0.2.1"));
+        assert_eq!(
+            server_client_ip(ip("198.51.100.4"), &cf, &mode).as_deref(),
+            Some("198.51.100.4")
+        );
+        assert_eq!(
+            server_client_ip(ip("172.30.0.2"), &cf, &mode).as_deref(),
+            Some("192.0.2.1")
+        );
+        // Garbage and no headers fall back to the peer.
+        let mut junk = HeaderMap::new();
+        junk.insert("x-forwarded-for", HeaderValue::from_static("not-an-ip"));
+        assert_eq!(
+            server_client_ip(ip("172.30.0.2"), &junk, &mode).as_deref(),
+            Some("172.30.0.2")
+        );
+        assert_eq!(server_client_ip(None, &h, &mode), None);
     }
 
     #[test]

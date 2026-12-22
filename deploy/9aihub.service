@@ -1,0 +1,66 @@
+# systemd unit for 9AIHub in server mode without Docker (docs/server-mode.md).
+# Put a TLS reverse proxy (e.g. Caddy) on the same host in front of it:
+#   reverse_proxy 127.0.0.1:31391 { flush_interval -1 }
+#
+# Install:
+#   sudo install -m 0755 9aihub /usr/local/bin/9aihub
+#   sudo useradd --system --home-dir /var/lib/9aihub --shell /usr/sbin/nologin 9aihub
+#   sudo install -d -m 0750 -o root -g 9aihub /etc/9aihub
+#   openssl rand -hex 32 | sudo install -m 0440 -o root -g 9aihub /dev/stdin /etc/9aihub/secrets.key
+#   echo 'NINEAIHUB_PUBLIC_URL=https://hub.example.com' | sudo tee /etc/9aihub/9aihub.env
+#   sudo cp 9aihub.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now 9aihub
+#   sudo -u 9aihub NINEAIHUB_HOME=/var/lib/9aihub 9aihub user add admin --owner
+
+[Unit]
+Description=9AIHub company API hub (server mode)
+Documentation=https://github.com/modoro-digital/9AiHub/blob/main/docs/server-mode.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=9aihub
+Group=9aihub
+Environment=NINEAIHUB_HOME=/var/lib/9aihub
+Environment=NINEAIHUB_SERVER=1
+Environment=NINEAIHUB_HOST=127.0.0.1
+Environment=NINEAIHUB_PORT=31391
+Environment=NINEAIHUB_SECRETS=file
+Environment=NINEAIHUB_SECRETS_KEY_FILE=/etc/9aihub/secrets.key
+Environment=RUST_LOG=info
+# NINEAIHUB_PUBLIC_URL (required) and optional NINEAIHUB_TRUSTED_PROXIES.
+EnvironmentFile=/etc/9aihub/9aihub.env
+ExecStart=/usr/local/bin/9aihub serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+StateDirectory=9aihub
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

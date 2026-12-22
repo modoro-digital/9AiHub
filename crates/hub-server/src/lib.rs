@@ -38,7 +38,9 @@ use hub_store::{Account, Config, SecretStore, Store};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 pub use accounts::{check_username, create_user, reset_password, totp_secret_id};
-pub use auth::{client_ip, CSRF_HEADER, KEY_ID_HEADER, PLAIN_COOKIE, SECURE_COOKIE};
+pub use auth::{
+    client_ip, server_client_ip, CSRF_HEADER, KEY_ID_HEADER, PLAIN_COOKIE, SECURE_COOKIE,
+};
 pub use bridge::account_id as bridge_account_id;
 pub use keys::generate as generate_hub_key;
 pub use public::{
@@ -144,7 +146,18 @@ fn is_loopback_host(host: &str) -> bool {
 }
 
 /// Start the server: load config, open the store, bind, and spawn serving.
+/// Server mode comes from `[server]` in the config and the `NINEAIHUB_SERVER*`
+/// environment variables.
 pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
+    start_with_server(opts, None).await
+}
+
+/// [`start`] with explicit server mode settings (ADR-010) that replace
+/// `[server]` + environment for this run (the CLI merges `--server` flags).
+pub async fn start_with_server(
+    opts: ServerOptions,
+    server: Option<hub_store::ServerConfig>,
+) -> anyhow::Result<ServerHandle> {
     let paths = opts.paths;
     paths
         .ensure_dirs()
@@ -160,7 +173,20 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
     if let Some(p) = opts.port {
         config.port = p;
     }
-    if !is_loopback_host(&config.host) {
+    let server_mode = server
+        .unwrap_or_else(|| config.server.clone().with_env())
+        .resolve()
+        .context("invalid server mode settings")?;
+    if let Some(m) = &server_mode {
+        tracing::info!(
+            public_url = %m.public_url,
+            "server mode: every request is public (owner sign-in, hub keys); \
+             CLI Bridge, tunnels and the admin token over HTTP are off"
+        );
+        if !is_loopback_host(&config.host) {
+            tracing::info!(host = %config.host, "server mode: binding a non-loopback address");
+        }
+    } else if !is_loopback_host(&config.host) {
         let allowed = std::env::var(ALLOW_REMOTE_ENV)
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
@@ -189,7 +215,20 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
     let registry = Arc::new(registry);
     let store = Store::open(&paths.db_file)
         .with_context(|| format!("cannot open database {}", paths.db_file.display()))?;
-    let secrets = SecretStore::new(&paths);
+    let secrets = SecretStore::open(&paths).context("invalid secrets key")?;
+    if server_mode.is_some() && !secrets.is_encrypted() {
+        anyhow::bail!(
+            "server mode stores provider keys encrypted at rest: set {} (64 hex characters, \
+             e.g. from `openssl rand -hex 32`) or {} (a file holding it, readable only by the hub)",
+            hub_store::SECRETS_KEY_ENV,
+            hub_store::SECRETS_KEY_FILE_ENV
+        );
+    }
+    if secrets.is_encrypted() {
+        secrets
+            .seal_existing()
+            .context("cannot read the encrypted secrets file")?;
+    }
 
     let bind_host = config
         .host
@@ -216,8 +255,15 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
     };
     let addr = listener.local_addr()?;
 
-    if first_run {
+    if first_run && server_mode.is_none() {
         maybe_add_local_ollama(&store).await;
+    }
+    if server_mode.is_some() && matches!(store.owner(), Ok(None)) {
+        tracing::warn!(
+            "no owner account yet. Create it on the server: `9aihub user add <name> --owner` \
+             (Docker: `docker compose exec 9aihub 9aihub user add <name> --owner`). \
+             The dashboard has no setup page"
+        );
     }
 
     let router = Arc::new(Router::new(registry.clone(), config.router.clone()));
@@ -237,7 +283,7 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<ServerHandle> {
         secrets,
         addr,
     )?);
-    state.reload_accounts();
+    state.set_server_mode(server_mode);
     state.warm_budgets();
     state.prune_logs();
 

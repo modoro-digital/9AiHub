@@ -17,6 +17,10 @@ export interface Status {
   default_profile: string;
   squeeze_enabled: boolean;
   secrets_backend: string;
+  /** Server mode (ADR-010): company hub on a VPS behind a reverse proxy. */
+  server_mode?: boolean;
+  /** Public URL in server mode, e.g. `https://hub.example.com`. */
+  public_url?: string;
   /** Proxy key for AI tools (`/v1/*`). Empty in view-only mode. */
   api_key: string;
   /** `"viewer"` on the read-only API. */

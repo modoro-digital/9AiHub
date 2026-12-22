@@ -22,7 +22,7 @@ import type { ComponentType } from "react";
 import { navigate, type Route } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { cn, modKey } from "@/lib/utils";
-import { usePublic, useStatus } from "@/lib/queries";
+import { usePublic, useServerMode, useStatus } from "@/lib/queries";
 import { currentSession, IS_MOCK, isTauri } from "@/lib/connection";
 import { useIsViewer, useRole, useSignOut } from "@/lib/session";
 import type { Role } from "@/lib/types";
@@ -60,8 +60,10 @@ export const USER_NAV: NavItem[] = [
 /** Pages a read-only viewer can open (everything else writes or needs secrets). */
 export const VIEWER_ROUTES: readonly Route[] = ["overview", "live", "usage", "providers"];
 
-export function navFor(role: Role): NavItem[] {
+export function navFor(role: Role, serverMode = false): NavItem[] {
   if (role === "user") return USER_NAV;
+  // On a server, client tools are configured on each person's own computer.
+  if (serverMode) return navFor(role).filter((n) => n.id !== "connect");
   if (role === "viewer")
     return NAV.filter((n) => VIEWER_ROUTES.includes(n.id)).map((n) => (n.id === "providers" ? { ...n, label: "Provider health" } : n));
   // The owner signed in with an account also manages their own password and 2FA.
@@ -75,7 +77,9 @@ export function navFor(role: Role): NavItem[] {
 export function PublicBadge({ className }: { className?: string }) {
   const role = useRole();
   const pub = usePublic();
+  const server = useServerMode();
   const p = pub.data;
+  if (server) return <ServerBadge className={className} />;
   if (role !== "admin" || !p?.enabled) return null;
   const up = p.tunnel.state === "running";
   const host = p.hostname ?? p.quick_hosts[0] ?? p.tunnel.url?.replace(/^https?:\/\//, "") ?? "public";
@@ -96,6 +100,23 @@ export function PublicBadge({ className }: { className?: string }) {
     >
       <Globe className="size-3" aria-hidden /> Public
     </a>
+  );
+}
+
+/** Shown while the hub runs in server mode (company hub behind a reverse proxy). */
+export function ServerBadge({ className }: { className?: string }) {
+  const status = useStatus();
+  const url = status.data?.public_url;
+  return (
+    <span
+      title={`Server mode${url ? `: ${url}` : ""}. Everyone signs in or uses a hub key; CLI Bridge and tunnels are off.`}
+      className={cn(
+        "inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-accent uppercase",
+        className,
+      )}
+    >
+      <Server className="size-3" aria-hidden /> Server
+    </span>
   );
 }
 

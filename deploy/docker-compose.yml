@@ -1,0 +1,75 @@
+# 9AIHub as a company API hub on one VPS (ADR-010, docs/server-mode.md).
+#
+#   cd deploy
+#   cp .env.example .env              # set HUB_DOMAIN and ACME_EMAIL
+#   mkdir -p secrets && openssl rand -hex 32 > secrets/9aihub_secrets_key
+#   sudo chown 10001:10001 secrets/9aihub_secrets_key && sudo chmod 400 secrets/9aihub_secrets_key
+#   docker compose up -d
+#   docker compose exec 9aihub 9aihub user add admin --owner
+#
+# Only Caddy publishes ports (80/443). The hub listens inside the private
+# network and treats every request as public: owner sign-in, hub keys.
+name: 9aihub
+
+services:
+  9aihub:
+    image: ghcr.io/modoro-digital/9aihub:${NINEAIHUB_VERSION:-latest}
+    # Or build from this checkout: `docker compose build` with
+    # build: { context: .., dockerfile: Dockerfile }
+    restart: unless-stopped
+    environment:
+      NINEAIHUB_PUBLIC_URL: https://${HUB_DOMAIN:?set HUB_DOMAIN in deploy/.env}
+      # Only Caddy (fixed address below) may report the client IP.
+      NINEAIHUB_TRUSTED_PROXIES: 172.30.0.10
+      NINEAIHUB_SECRETS_KEY_FILE: /run/secrets/9aihub_secrets_key
+      RUST_LOG: ${RUST_LOG:-info}
+    secrets:
+      - 9aihub_secrets_key
+    volumes:
+      - 9aihub-data:/data
+    expose:
+      - "31391"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      hub:
+        ipv4_address: 172.30.0.20
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - 9aihub
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      HUB_DOMAIN: ${HUB_DOMAIN:?set HUB_DOMAIN in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      hub:
+        ipv4_address: 172.30.0.10
+
+networks:
+  hub:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  9aihub-data:
+  caddy-data:
+  caddy-config:
+
+secrets:
+  9aihub_secrets_key:
+    file: ./secrets/9aihub_secrets_key
