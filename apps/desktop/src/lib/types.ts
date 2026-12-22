@@ -120,13 +120,18 @@ export interface StatsResponse {
 export interface AccountHealth {
   account_id: string;
   provider: string;
-  /** "ok" | "cooldown" | "disabled" */
-  state: "ok" | "cooldown" | "disabled" | (string & {});
+  /** "ok" | "cooldown" | "disabled" | "exhausted" (manual quota reached, ADR-011) */
+  state: "ok" | "cooldown" | "disabled" | "exhausted" | (string & {});
   cooldown_ms: number;
   last_error?: string;
   latency_ms_ewma: number | null;
   successes: number;
   failures: number;
+  /** Highest known quota use 0–100 (provider headers or a manual limit). */
+  quota_used_pct?: number;
+  /** Milliseconds until that quota window resets. */
+  quota_reset_ms?: number;
+  quota_source?: "headers" | "manual";
 }
 
 /** hub-store::Account */
@@ -704,4 +709,130 @@ export interface KeyUsageRow {
 export interface TotpSetup {
   secret: string;
   uri: string;
+}
+
+// ---------------------------------------------------------------- quota (ADR-011)
+
+/** hub-store::ManualLimits (`[quota.accounts.<id>]` / `[quota.providers.<id>]`). */
+export interface ManualLimits {
+  daily_requests?: number;
+  monthly_requests?: number;
+  daily_tokens?: number;
+  monthly_tokens?: number;
+  monthly_usd?: number;
+  /** Local hour 0–23 at which daily windows reset. */
+  reset_hour: number;
+  /** Day of month 1–28 at which monthly windows reset. */
+  reset_day: number;
+  /** IANA timezone; absent = the hub machine's. */
+  timezone?: string;
+}
+
+/** hub-store::QuotaConfig */
+export interface QuotaConfig {
+  probe_key_info: boolean;
+  accounts?: Record<string, ManualLimits>;
+  providers?: Record<string, ManualLimits>;
+}
+
+export interface QuotaLine {
+  name: string;
+  unit: "requests" | "tokens" | "usd";
+  used: number;
+  limit: number;
+  used_pct: number;
+  reset_at_ms: number;
+}
+
+export interface QuotaWindow {
+  model: string;
+  /** e.g. `requests`, `tokens`, `input-tokens`, `tokens-per-day`. */
+  name: string;
+  limit: number | null;
+  remaining: number | null;
+  used_pct: number | null;
+  reset_at_ms: number | null;
+  observed_at_ms: number;
+}
+
+export interface KeyInfo {
+  fetched_at_ms: number;
+  credit_limit_usd?: number;
+  credit_remaining_usd?: number;
+  credit_reset?: string;
+  usage_usd?: number;
+  usage_daily_usd?: number;
+  usage_monthly_usd?: number;
+  free_requests_limit?: number;
+  free_requests_remaining?: number;
+  balances?: { currency: string; total: number }[];
+  available?: boolean;
+  error?: string;
+}
+
+export type QuotaStatus = "ok" | "warning" | "exhausted" | "unknown";
+
+export interface AccountQuota {
+  /** Absent on the viewer API. */
+  account_id?: string;
+  provider: string;
+  provider_name: string;
+  label?: string;
+  enabled: boolean;
+  status: QuotaStatus;
+  source: "headers" | "manual" | "key_info" | "none";
+  used_pct: number | null;
+  reset_at_ms: number | null;
+  windows: QuotaWindow[];
+  manual?: { limits: ManualLimits; inherited: boolean; lines: QuotaLine[] };
+  key_info?: KeyInfo;
+  key_info_supported: boolean;
+  suggested?: { daily_requests?: number; daily_tokens?: number; notes?: string };
+  bridge: boolean;
+}
+
+export interface KeyQuota {
+  key_id: string;
+  name: string;
+  prefix: string;
+  username: string | null;
+  status: QuotaStatus | "revoked" | "expired";
+  used_pct: number | null;
+  reset_at_ms: number | null;
+  lines: QuotaLine[];
+}
+
+export interface QuotaDoc {
+  warn_at_pct: number;
+  /** Owner only. */
+  config?: QuotaConfig;
+  accounts: AccountQuota[];
+  keys: KeyQuota[];
+}
+
+// ---------------------------------------------------------------- combos (ADR-012)
+
+export type ComboStrategy = "fallback" | "round-robin" | "cheapest-first";
+
+export interface ComboTarget {
+  target: string;
+  weight: number;
+}
+
+/** hub-router::Combo (`[[router.combos]]`). */
+export interface Combo {
+  name: string;
+  description?: string;
+  strategy: ComboStrategy;
+  targets: ComboTarget[];
+}
+
+export interface ComboTest {
+  ok: boolean;
+  answered_by: string | null;
+  attempts: number | null;
+  latency_ms: number;
+  status: number;
+  reply: string | null;
+  error: string | null;
 }

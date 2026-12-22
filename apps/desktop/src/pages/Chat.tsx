@@ -546,7 +546,7 @@ function Welcome({ model, id, onPrompt }: { model: PickerModel | undefined; id: 
 function Suggestions({ catalog, onPick }: { catalog: Catalog; onPick: (id: string) => void }) {
   const profiles = catalog.groups.find((g) => g.key === "hub")?.items.filter((m) => m.available) ?? [];
   const models = catalog.groups
-    .filter((g) => g.key !== "hub")
+    .filter((g) => g.key !== "hub" && g.key !== "combo")
     .map((g) => g.items[0])
     .filter(Boolean)
     .slice(0, 3);

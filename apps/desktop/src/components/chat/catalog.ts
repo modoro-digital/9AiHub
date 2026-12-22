@@ -67,8 +67,28 @@ export function useCatalog() {
     }
 
     const groupsByProv = new Map<string, PickerGroup>();
+    const comboItems: PickerModel[] = [];
     for (const e of entries) {
       if (e.provider === "hub") continue;
+      if (e.provider === "combo") {
+        // ADR-012: user-named models are called by their bare name.
+        const item: PickerModel = {
+          id: e.id,
+          provider: "hub",
+          providerName: "Combo",
+          label: e.id,
+          sub: e.name ?? "Combo model",
+          context: e.context,
+          input_per_mtok: 0,
+          output_per_mtok: 0,
+          caps: e.caps,
+          isProfile: true,
+          available: e.available,
+        };
+        all.set(item.id, item);
+        comboItems.push(item);
+        continue;
+      }
       const modelId = e.id.slice(e.provider.length + 1);
       const item: PickerModel = {
         id: e.id,
@@ -95,6 +115,7 @@ export function useCatalog() {
 
     const groups: PickerGroup[] = [];
     if (profileItems.length) groups.push({ key: "hub", label: "Profiles", provider: "hub", items: profileItems });
+    if (comboItems.length) groups.push({ key: "combo", label: "Combos", provider: "hub", items: comboItems });
     groups.push(...[...groupsByProv.values()].sort((a, b) => a.label.localeCompare(b.label)));
 
     return {

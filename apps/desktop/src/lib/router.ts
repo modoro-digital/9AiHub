@@ -8,6 +8,8 @@ export const ROUTES = [
   "keys",
   "providers",
   "profiles",
+  "combos",
+  "quota",
   "connect",
   "users",
   "audit",

@@ -79,7 +79,7 @@ export function TierBadge({ tier }: { tier: string }) {
 export function healthDot(h: AccountHealth | undefined): DotState {
   if (!h) return "idle";
   if (h.state === "ok") return "ok";
-  if (h.state === "cooldown") return "cooldown";
+  if (h.state === "cooldown" || h.state === "exhausted") return "cooldown";
   return "disabled";
 }
 
@@ -89,6 +89,13 @@ export function HealthPill({ health, remainingMs }: { health: AccountHealth; rem
     return (
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-good">
         <StatusDot state="ok" /> Healthy
+      </span>
+    );
+  if (health.state === "exhausted")
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-bad tabular">
+        <StatusDot state="error" /> Quota exhausted
+        {health.quota_reset_ms ? ` · resets in ${fmtCountdown(health.quota_reset_ms)}` : ""}
       </span>
     );
   if (health.state === "cooldown" && left > 0)

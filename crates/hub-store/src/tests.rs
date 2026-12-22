@@ -4,6 +4,7 @@ use pretty_assertions::assert_eq;
 
 fn router() -> RouterConfig {
     RouterConfig {
+        combos: Vec::new(),
         profiles: vec![],
         default_profile: "balanced".into(),
         model_map: Default::default(),
@@ -25,6 +26,7 @@ fn config() -> Config {
         public: PublicConfig::default(),
         server: ServerConfig::default(),
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
+        quota: Default::default(),
     }
 }
 

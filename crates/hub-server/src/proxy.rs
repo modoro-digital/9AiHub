@@ -436,7 +436,7 @@ fn class_label(c: ErrorClass) -> &'static str {
     }
 }
 
-async fn handle(
+pub(crate) async fn handle(
     st: Arc<AppState>,
     fmt: WireFormat,
     principal: Option<Extension<Principal>>,
@@ -556,6 +556,11 @@ async fn handle(
         needs_vision: req.has_images(),
         approx_input_tokens: req.approx_input_tokens(),
         local,
+        // ADR-012: a hub key's allowlist also filters the targets of a combo.
+        allowed_models: hub_key
+            .as_ref()
+            .map(|k| k.limits.models.clone())
+            .filter(|m| !m.is_empty()),
     };
     st.router.roll_day(&util::today());
     let attempts = match st.router.plan_or_cooling(&route_req, Instant::now()) {
@@ -580,6 +585,7 @@ async fn handle(
                 let e = f.error;
                 let status = match e {
                     RouteError::UnknownModel(_) => 400,
+                    RouteError::NotAllowed(_) => 403,
                     _ => 503,
                 };
                 let msg = match &e {
@@ -755,6 +761,8 @@ async fn run_attempts(
                 continue;
             }
         };
+        // ADR-011: passive quota signal from the provider's rate-limit headers.
+        crate::quota::observe_headers(&st, a, resp.headers());
 
         let status = resp.status().as_u16();
         if !(200..300).contains(&status) {
@@ -1445,6 +1453,15 @@ pub async fn list_models(
             })
         })
         .collect();
+    // Combos (ADR-012) are called by their bare name.
+    for c in &cfg.combos {
+        data.push(json!({
+            "id": c.name,
+            "object": "model",
+            "created": 0,
+            "owned_by": "9aihub-combo",
+        }));
+    }
     let accounts = st.accounts();
     let registry = st.registry();
     for p in registry.providers() {

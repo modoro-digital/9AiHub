@@ -7,6 +7,15 @@
 //! [`AccountHealth`], [`classify`], [`default_profiles`].
 #![forbid(unsafe_code)]
 
+mod combo;
+pub mod quota;
+
+pub use combo::{
+    allow_glob, explicitly_granted, find_combo, valid_combo_name, validate_combo, validate_combos,
+    Combo, ComboStrategy, ComboTarget, MAX_COMBO_TARGETS, MAX_COMBO_WEIGHT,
+};
+pub use quota::{parse_rate_limit_headers, parse_reset, RateWindow};
+
 use hub_registry::{Capability, Registry};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
@@ -190,6 +199,9 @@ pub struct RouterConfig {
     /// Glob (`*` wildcard) on the client model name → target (`hub/<profile>` or `provider/model`).
     /// Checked before anything else. Example: `"claude-*" = "hub/balanced"`.
     pub model_map: BTreeMap<String, String>,
+    /// User-named model aliases (ADR-012), e.g. `my-coder` → ordered targets.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub combos: Vec<Combo>,
 }
 
 impl Default for RouterConfig {
@@ -198,6 +210,7 @@ impl Default for RouterConfig {
             profiles: default_profiles(),
             default_profile: "balanced".into(),
             model_map: BTreeMap::new(),
+            combos: Vec::new(),
         }
     }
 }
@@ -220,6 +233,10 @@ pub struct RouteRequest {
     /// The request came straight from this computer (loopback peer, no proxy headers).
     /// CLI-bridge providers (ADR-009) are only planned when this is true.
     pub local: bool,
+    /// Hub-key model allowlist (globs). When set and the model is a combo, only the
+    /// combo targets matching it are planned, unless the list names the combo exactly
+    /// (ADR-012). `None` = no restriction.
+    pub allowed_models: Option<Vec<String>>,
 }
 
 /// One concrete upstream try, in order.
@@ -265,6 +282,9 @@ pub enum RouteError {
     NoAccounts(String),
     #[error("all candidates unavailable: {}", .0.join("; "))]
     AllUnavailable(Vec<String>),
+    /// Every target of a combo is outside the caller's model allowlist.
+    #[error("{0}")]
+    NotAllowed(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,7 +375,63 @@ pub struct AccountHealth {
     pub latency_ms_ewma: Option<f64>,
     pub successes: u64,
     pub failures: u64,
+    /// Highest known quota use of this account (0–100), from provider headers or a
+    /// manual limit (ADR-011).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_used_pct: Option<f64>,
+    /// Milliseconds until that quota window resets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_reset_ms: Option<u64>,
+    /// `headers` or `manual`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_source: Option<String>,
 }
+
+/// A manual quota state computed by the server from its own request log (ADR-011).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ManualQuota {
+    /// Highest use across the configured limits, `0.0..=1.0+`.
+    pub used_fraction: f64,
+    /// Time until the window with the highest use resets.
+    pub resets_in: Duration,
+    /// A limit is reached: skip the account until `resets_in` passes.
+    pub exhausted: bool,
+    /// Human-readable summary, e.g. `daily requests 100/100`.
+    pub detail: String,
+}
+
+/// One provider-reported window as seen by [`Router::quota_snapshot`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WindowSnapshot {
+    pub model: String,
+    pub name: String,
+    pub limit: Option<u64>,
+    pub remaining: Option<u64>,
+    /// 0–100 when limit and remaining are known.
+    pub used_pct: Option<f64>,
+    pub reset_in_ms: Option<u64>,
+    pub observed_ago_ms: u64,
+}
+
+/// Quota state of one account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccountQuotaSnapshot {
+    pub account_id: String,
+    pub provider: String,
+    pub windows: Vec<WindowSnapshot>,
+    /// Manual-limit use 0–100 (None when no manual limit applies).
+    pub manual_used_pct: Option<f64>,
+    pub manual_reset_in_ms: Option<u64>,
+    pub manual_detail: Option<String>,
+    /// The account is skipped until its quota resets.
+    pub exhausted: bool,
+}
+
+/// Accounts at or above this fraction of a known quota window go to the back of the
+/// rotation (deprioritised, not skipped).
+pub const QUOTA_DEPRIORITIZE_AT: f64 = 0.9;
+/// Longest a header-reported reset can park an account+model.
+const QUOTA_RESET_CAP: Duration = Duration::from_secs(25 * 3600);
 
 /// Maximum attempts returned by [`Router::plan`].
 pub const MAX_ATTEMPTS: usize = 8;
@@ -388,6 +464,47 @@ struct Health {
     ewma: Option<f64>,
     successes: u64,
     failures: u64,
+    /// Provider rate-limit windows per model, from response headers (ADR-011).
+    windows: HashMap<String, ModelWindows>,
+    /// Manual limit state and the account-level block it implies.
+    manual: Option<(ManualQuota, Instant)>,
+    quota_until: Option<Instant>,
+}
+
+#[derive(Debug, Clone)]
+struct StoredWindow {
+    name: String,
+    limit: Option<u64>,
+    remaining: Option<u64>,
+    reset_at: Option<Instant>,
+}
+
+impl StoredWindow {
+    /// Window as of `now`: a reset that has passed restores the full limit.
+    fn current(&self, now: Instant) -> (Option<u64>, Option<f64>, Option<Duration>) {
+        match self.reset_at {
+            Some(r) if r <= now => (self.limit, self.limit.map(|_| 0.0), None),
+            _ => {
+                let used = match (self.limit, self.remaining) {
+                    (Some(l), Some(rem)) if l > 0 => {
+                        Some((1.0 - rem as f64 / l as f64).clamp(0.0, 1.0))
+                    }
+                    _ => None,
+                };
+                (
+                    self.remaining,
+                    used,
+                    self.reset_at.map(|r| r.saturating_duration_since(now)),
+                )
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ModelWindows {
+    observed: Instant,
+    windows: Vec<StoredWindow>,
 }
 
 impl Health {
@@ -397,7 +514,58 @@ impl Health {
             .unwrap_or_default()
     }
     fn account_remaining(&self, now: Instant) -> Duration {
-        Self::remaining(self.account_until, now)
+        Self::remaining(self.account_until, now).max(self.quota_remaining(now))
+    }
+    /// Remaining time of a manual-quota block.
+    fn quota_remaining(&self, now: Instant) -> Duration {
+        Self::remaining(self.quota_until, now)
+    }
+    /// Header windows of `model` that are at zero with a pending reset: the latest reset.
+    fn header_exhausted_until(&self, model: &str, now: Instant) -> Option<Instant> {
+        self.windows.get(model).and_then(|mw| {
+            mw.windows
+                .iter()
+                .filter(|w| w.remaining == Some(0))
+                .filter_map(|w| w.reset_at)
+                .filter(|r| *r > now)
+                .max()
+        })
+    }
+    /// Highest known quota use (`0.0..=1.0`) for `model` (or any model when `None`),
+    /// with the reset of that window and its source.
+    fn quota_pressure(
+        &self,
+        model: Option<&str>,
+        now: Instant,
+    ) -> Option<(f64, Option<Duration>, &'static str)> {
+        let mut best: Option<(f64, Option<Duration>, &'static str)> = None;
+        let mut consider = |used: f64, reset: Option<Duration>, src: &'static str| {
+            if best.is_none_or(|(b, _, _)| used > b) {
+                best = Some((used, reset, src));
+            }
+        };
+        for (m, mw) in &self.windows {
+            if model.is_some_and(|x| x != m) {
+                continue;
+            }
+            for w in &mw.windows {
+                let (_, used, reset) = w.current(now);
+                if let Some(u) = used {
+                    consider(u, reset, "headers");
+                }
+            }
+        }
+        if let Some((mq, at)) = &self.manual {
+            let elapsed = now.saturating_duration_since(*at);
+            if mq.resets_in > elapsed {
+                consider(
+                    mq.used_fraction.max(0.0),
+                    Some(mq.resets_in - elapsed),
+                    "manual",
+                );
+            }
+        }
+        best
     }
     fn model_remaining(&self, model: &str, now: Instant) -> Duration {
         Self::remaining(self.model_until.get(model).copied(), now)
@@ -633,6 +801,51 @@ impl Router {
             name = target.clone();
         }
 
+        // (a') combos (ADR-012): resolved like a one-tier profile.
+        if let Some(combo) = find_combo(&cfg.combos, &name).cloned() {
+            let registry = self.registry();
+            let counter = st
+                .round_robin
+                .entry(format!("combo:{}", combo.name))
+                .or_insert(0);
+            let mut targets = combo::ordered_targets(&combo, &registry, counter);
+            if let Some(allow) = req.allowed_models.as_ref().filter(|a| !a.is_empty()) {
+                if !explicitly_granted(allow, &combo.name) {
+                    let (ok, denied): (Vec<String>, Vec<String>) = targets
+                        .into_iter()
+                        .partition(|t| allow.iter().any(|g| allow_glob(g, t)));
+                    if ok.is_empty() {
+                        return Err(fail(RouteError::NotAllowed(format!(
+                            "none of the targets of combo '{}' is allowed for this key",
+                            combo.name
+                        ))));
+                    }
+                    if !denied.is_empty() {
+                        notes.push(format!("not allowed for this key: {}", denied.join(", ")));
+                    }
+                    targets = ok;
+                }
+            }
+            notes.push(format!(
+                "combo '{}' ({})",
+                combo.name,
+                combo.strategy.as_str()
+            ));
+            let groups = vec![Group {
+                profile: Some(combo.name.clone()),
+                tier: Some(combo.strategy.as_str().to_string()),
+                budget: None,
+                targets: targets
+                    .iter()
+                    .filter_map(|s| {
+                        s.split_once('/')
+                            .map(|(p, m)| (p.to_string(), m.to_string()))
+                    })
+                    .collect(),
+            }];
+            return self.finish_plan(&mut st, req, &groups, &notes.join("; "), now);
+        }
+
         let resolved = self.resolve_name(&cfg, &name).map_err(fail)?;
         let default_groups = || Self::profile_groups(&cfg, &cfg.default_profile);
         let groups = match resolved {
@@ -668,9 +881,19 @@ impl Router {
             }
         };
 
-        let note = notes.join("; ");
+        self.finish_plan(&mut st, req, &groups, &notes.join("; "), now)
+    }
+
+    fn finish_plan(
+        &self,
+        st: &mut State,
+        req: &RouteRequest,
+        groups: &[Group],
+        note: &str,
+        now: Instant,
+    ) -> Result<Vec<Attempt>, PlanFailure> {
         let mut cooling = Vec::new();
-        match self.build_attempts(&mut st, req, &groups, &note, now, &mut cooling) {
+        match self.build_attempts(st, req, groups, note, now, &mut cooling) {
             Ok(a) => Ok(a),
             Err(error) => {
                 cooling.sort_by_key(|c| c.remaining);
@@ -793,7 +1016,14 @@ impl Router {
                     }
                     rotated.insert(prov_id.clone(), accts);
                 }
-                let accts = rotated.get(prov_id).cloned().unwrap_or_default();
+                let mut accts = rotated.get(prov_id).cloned().unwrap_or_default();
+                // ADR-011: accounts close to a known quota limit go last (stable sort).
+                accts.sort_by_key(|a| {
+                    st.health
+                        .get(&a.id)
+                        .and_then(|h| h.quota_pressure(Some(&model), now))
+                        .is_some_and(|(u, _, _)| u >= QUOTA_DEPRIORITIZE_AT)
+                });
                 if accts.is_empty() {
                     skip(
                         format!("{target}: no enabled {prov_id} account"),
@@ -807,6 +1037,23 @@ impl Router {
                         continue;
                     }
                     if let Some(h) = st.health.get(&acct.id) {
+                        let q = h.quota_remaining(now);
+                        if !q.is_zero() {
+                            let detail = h
+                                .manual
+                                .as_ref()
+                                .map(|(m, _)| format!(" ({})", m.detail))
+                                .unwrap_or_default();
+                            skip(
+                                format!(
+                                    "{prov_id} key '{}' quota exhausted{detail}, resets in {}s",
+                                    acct.label,
+                                    ceil_secs(q)
+                                ),
+                                &mut skipped_since_last,
+                            );
+                            continue;
+                        }
                         let acc = h.account_remaining(now);
                         if !acc.is_zero() {
                             skip(
@@ -910,6 +1157,12 @@ impl Router {
                 h.model_class.remove(&model);
                 h.model_until.remove(&model);
                 h.account_until = None;
+                // A success can still report an empty window (this request used the last
+                // slot): keep the account+model parked until the reported reset.
+                if let Some(until) = h.header_exhausted_until(&model, now) {
+                    h.model_class.insert(model.clone(), ErrorClass::RateLimit);
+                    h.model_until.insert(model, until);
+                }
             }
             Outcome::Failure {
                 class,
@@ -1094,6 +1347,121 @@ impl Router {
             .unwrap_or(0.0)
     }
 
+    /// Record the rate-limit windows a provider reported for `account_id` + `model`
+    /// (ADR-011). A window at zero with a pending reset parks the account+model in the
+    /// regular rate-limit cooldown until that reset (capped at 25 h).
+    pub fn observe_rate_limits(
+        &self,
+        account_id: &str,
+        model: &str,
+        windows: &[RateWindow],
+        now: Instant,
+    ) {
+        if windows.is_empty() {
+            return;
+        }
+        let mut st = self.state.lock();
+        if !st.accounts.iter().any(|a| a.id == account_id) {
+            return;
+        }
+        let h = st.health.entry(account_id.to_string()).or_default();
+        let stored = windows
+            .iter()
+            .map(|w| StoredWindow {
+                name: w.name.clone(),
+                limit: w.limit,
+                remaining: w.remaining,
+                reset_at: w.reset_after.map(|d| now + d.min(QUOTA_RESET_CAP)),
+            })
+            .collect();
+        h.windows.insert(
+            model.to_string(),
+            ModelWindows {
+                observed: now,
+                windows: stored,
+            },
+        );
+        if let Some(until) = h.header_exhausted_until(model, now) {
+            let cur = h.model_until.get(model).copied();
+            if cur.is_none_or(|c| c < until) {
+                h.model_until.insert(model.to_string(), until);
+                h.model_class
+                    .insert(model.to_string(), ErrorClass::RateLimit);
+            }
+        }
+    }
+
+    /// Set (or clear with `None`) the manual quota state of an account (ADR-011).
+    /// An exhausted quota blocks the whole account until it resets.
+    pub fn set_manual_quota(&self, account_id: &str, q: Option<ManualQuota>, now: Instant) {
+        let mut st = self.state.lock();
+        if q.is_none() && !st.health.contains_key(account_id) {
+            return;
+        }
+        let h = st.health.entry(account_id.to_string()).or_default();
+        h.quota_until = q
+            .as_ref()
+            .filter(|q| q.exhausted)
+            .map(|q| now + q.resets_in.min(Duration::from_secs(40 * 86_400)));
+        h.manual = q.map(|q| (q, now));
+    }
+
+    /// Quota state of every configured account.
+    pub fn quota_snapshot(&self, now: Instant) -> Vec<AccountQuotaSnapshot> {
+        let st = self.state.lock();
+        st.accounts
+            .iter()
+            .map(|a| {
+                let h = st.health.get(&a.id);
+                let mut windows = Vec::new();
+                let mut manual = (None, None, None);
+                let mut exhausted = false;
+                if let Some(h) = h {
+                    for (model, mw) in &h.windows {
+                        for w in &mw.windows {
+                            let (remaining, used, reset) = w.current(now);
+                            windows.push(WindowSnapshot {
+                                model: model.clone(),
+                                name: w.name.clone(),
+                                limit: w.limit,
+                                remaining,
+                                used_pct: used.map(|u| (u * 1000.0).round() / 10.0),
+                                reset_in_ms: reset.map(dur_ms),
+                                observed_ago_ms: dur_ms(now.saturating_duration_since(mw.observed)),
+                            });
+                        }
+                        if h.header_exhausted_until(model, now).is_some() {
+                            exhausted = true;
+                        }
+                    }
+                    if let Some((mq, at)) = &h.manual {
+                        let left = mq
+                            .resets_in
+                            .saturating_sub(now.saturating_duration_since(*at));
+                        manual = (
+                            Some((mq.used_fraction * 1000.0).round() / 10.0),
+                            Some(dur_ms(left)),
+                            Some(mq.detail.clone()),
+                        );
+                    }
+                    if !h.quota_remaining(now).is_zero() {
+                        exhausted = true;
+                    }
+                }
+                windows.sort_by(|x, y| x.model.cmp(&y.model).then(x.name.cmp(&y.name)));
+                AccountQuotaSnapshot {
+                    account_id: a.id.clone(),
+                    provider: a.provider.clone(),
+                    windows,
+                    manual_used_pct: manual.0,
+                    manual_reset_in_ms: manual.1,
+                    manual_detail: manual.2,
+                    exhausted,
+                }
+            })
+            .collect()
+    }
+
     pub fn health_snapshot(&self, now: Instant) -> Vec<AccountHealth> {
         let st = self.state.lock();
         st.accounts
@@ -1101,8 +1469,11 @@ impl Router {
             .map(|a| {
                 let h = st.health.get(&a.id);
                 let cooldown = h.map(|h| h.max_remaining(now)).unwrap_or_default();
+                let quota = h.and_then(|h| h.quota_pressure(None, now));
                 let state = if !a.enabled {
                     "disabled"
+                } else if h.is_some_and(|h| !h.quota_remaining(now).is_zero()) {
+                    "exhausted"
                 } else if !cooldown.is_zero() {
                     "cooldown"
                 } else {
@@ -1117,10 +1488,17 @@ impl Router {
                     latency_ms_ewma: h.and_then(|h| h.ewma),
                     successes: h.map(|h| h.successes).unwrap_or(0),
                     failures: h.map(|h| h.failures).unwrap_or(0),
+                    quota_used_pct: quota.map(|(u, _, _)| (u * 1000.0).round() / 10.0),
+                    quota_reset_ms: quota.and_then(|(_, r, _)| r).map(dur_ms),
+                    quota_source: quota.map(|(_, _, s)| s.to_string()),
                 }
             })
             .collect()
     }
+}
+
+fn dur_ms(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn roll_day(spend: &mut Spend, day: &str) {
@@ -1325,6 +1703,7 @@ mod tests {
                 profiles: profiles(),
                 default_profile: "main".into(),
                 model_map: BTreeMap::new(),
+                combos: Vec::new(),
             },
         );
         r.set_accounts(vec![
@@ -1895,6 +2274,7 @@ mod tests {
             }],
             default_profile: "x".into(),
             model_map: BTreeMap::new(),
+            combos: Vec::new(),
         };
         let r = Router::new(Arc::new(reg), cfg);
         r.set_accounts(
@@ -2165,6 +2545,7 @@ mod tests {
                 }],
                 default_profile: "sub".into(),
                 model_map: BTreeMap::new(),
+                combos: Vec::new(),
             },
         );
         r.set_accounts(vec![
@@ -2319,5 +2700,347 @@ mod tests {
         assert!(admitted < N, "later requests fell through to the next tier");
         assert_eq!(r.tier_reserved("main", "primary"), 0.0, "nothing leaks");
         assert!(r.tier_spend("main", "cheap") > 0.0);
+    }
+
+    // ------------------------------------------------------------ quota (ADR-011)
+
+    fn win(name: &str, limit: u64, remaining: u64, reset_s: u64) -> RateWindow {
+        RateWindow {
+            name: name.into(),
+            limit: Some(limit),
+            remaining: Some(remaining),
+            reset_after: Some(Duration::from_secs(reset_s)),
+        }
+    }
+
+    #[test]
+    fn header_exhausted_account_is_skipped_until_reset() {
+        let r = router();
+        let now = Instant::now();
+        let first = r.plan(&req("alpha/alpha-big"), now).unwrap();
+        // Successful response that used the last request of a1's window.
+        r.observe_rate_limits("a1", "alpha-big", &[win("requests", 100, 0, 30)], now);
+        r.report(&first[0], &Outcome::Success { latency_ms: 10 }, now);
+        for _ in 0..3 {
+            let p = r.plan(&req("alpha/alpha-big"), now).unwrap();
+            assert_eq!(ids(&p), vec!["a2:alpha/alpha-big"], "a1 skipped");
+        }
+        // Other models of the same account are not affected.
+        let small = r.plan(&req("alpha/alpha-small"), now).unwrap();
+        assert!(ids(&small).contains(&"a1:alpha/alpha-small".to_string()));
+        // After the reset, a1 is back.
+        let later = now + Duration::from_secs(31);
+        let p = r.plan(&req("alpha/alpha-big"), later).unwrap();
+        assert_eq!(p.len(), 2);
+        let snap = r.quota_snapshot(later);
+        let a1 = snap.iter().find(|s| s.account_id == "a1").unwrap();
+        assert!(!a1.exhausted);
+        assert_eq!(a1.windows[0].used_pct, Some(0.0), "reset passed");
+    }
+
+    #[test]
+    fn header_exhausted_everywhere_reports_cooling_with_reset() {
+        let r = router();
+        let now = Instant::now();
+        r.observe_rate_limits("a1", "alpha-big", &[win("tokens", 10, 0, 40)], now);
+        r.observe_rate_limits("a2", "alpha-big", &[win("tokens", 10, 0, 20)], now);
+        let f = r.plan_or_cooling(&req("alpha/alpha-big"), now).unwrap_err();
+        assert_eq!(f.cooling.len(), 2);
+        assert_eq!(f.cooling[0].attempt.account_id, "a2");
+        assert_eq!(f.cooling[0].remaining, Duration::from_secs(20));
+        assert_eq!(f.cooling[0].class, ErrorClass::RateLimit);
+    }
+
+    #[test]
+    fn near_exhausted_account_is_deprioritised() {
+        let r = router();
+        let now = Instant::now();
+        r.observe_rate_limits("a1", "alpha-big", &[win("requests", 100, 5, 60)], now);
+        for _ in 0..4 {
+            let p = r.plan(&req("alpha/alpha-big"), now).unwrap();
+            assert_eq!(ids(&p), vec!["a2:alpha/alpha-big", "a1:alpha/alpha-big"]);
+        }
+        let h = r.health_snapshot(now);
+        let a1 = h.iter().find(|h| h.account_id == "a1").unwrap();
+        assert_eq!(a1.quota_used_pct, Some(95.0));
+        assert_eq!(a1.quota_reset_ms, Some(60_000));
+        assert_eq!(a1.quota_source.as_deref(), Some("headers"));
+        assert_eq!(a1.state, "ok");
+    }
+
+    #[test]
+    fn manual_quota_blocks_account_and_returns_after_reset() {
+        let r = router();
+        let now = Instant::now();
+        r.set_manual_quota(
+            "a1",
+            Some(ManualQuota {
+                used_fraction: 1.0,
+                resets_in: Duration::from_secs(3600),
+                exhausted: true,
+                detail: "daily requests 100/100".into(),
+            }),
+            now,
+        );
+        for _ in 0..2 {
+            let p = r.plan(&req("alpha/alpha-big"), now).unwrap();
+            assert_eq!(ids(&p), vec!["a2:alpha/alpha-big"]);
+        }
+        r.set_manual_quota(
+            "b1",
+            Some(ManualQuota {
+                used_fraction: 1.0,
+                resets_in: Duration::from_secs(60),
+                exhausted: true,
+                detail: "daily requests 100/100".into(),
+            }),
+            now,
+        );
+        let e = r.plan(&req("beta/beta-mid"), now).unwrap_err().to_string();
+        assert!(
+            e.contains("quota exhausted (daily requests 100/100), resets in 60s"),
+            "{e}"
+        );
+        // A success on another model does not lift a manual block.
+        r.report(
+            &Attempt {
+                provider: "alpha".into(),
+                model: "alpha-small".into(),
+                account_id: "a1".into(),
+                profile: None,
+                tier: None,
+                reason: String::new(),
+            },
+            &Outcome::Success { latency_ms: 1 },
+            now,
+        );
+        let h = r.health_snapshot(now);
+        let a1 = h.iter().find(|h| h.account_id == "a1").unwrap();
+        assert_eq!(a1.state, "exhausted");
+        assert_eq!(a1.quota_used_pct, Some(100.0));
+        assert_eq!(a1.quota_source.as_deref(), Some("manual"));
+        let later = now + Duration::from_secs(3601);
+        assert_eq!(r.plan(&req("alpha/alpha-big"), later).unwrap().len(), 2);
+        // Clearing removes the state.
+        r.set_manual_quota("a1", None, later);
+        assert!(r.quota_snapshot(later)[0].manual_used_pct.is_none());
+    }
+
+    #[test]
+    fn observe_ignores_unknown_accounts_and_empty_windows() {
+        let r = router();
+        let now = Instant::now();
+        r.observe_rate_limits("nope", "alpha-big", &[win("requests", 1, 0, 9)], now);
+        r.observe_rate_limits("a1", "alpha-big", &[], now);
+        assert!(r.quota_snapshot(now).iter().all(|s| s.windows.is_empty()));
+    }
+
+    // ------------------------------------------------------------ combos (ADR-012)
+
+    fn combo(name: &str, strategy: ComboStrategy, targets: &[(&str, u32)]) -> Combo {
+        Combo {
+            name: name.into(),
+            description: String::new(),
+            strategy,
+            targets: targets
+                .iter()
+                .map(|(t, w)| ComboTarget {
+                    target: t.to_string(),
+                    weight: *w,
+                })
+                .collect(),
+        }
+    }
+
+    fn router_with(combos: Vec<Combo>) -> Router {
+        let r = router();
+        let mut cfg = r.config();
+        cfg.combos = combos;
+        r.set_config(cfg);
+        r
+    }
+
+    #[test]
+    fn combo_fallback_resolves_in_order() {
+        let r = router_with(vec![combo(
+            "my-coder",
+            ComboStrategy::Fallback,
+            &[("beta/beta-mid", 1), ("alpha/alpha-big", 1)],
+        )]);
+        let now = Instant::now();
+        for name in ["my-coder", "MY-CODER", "hub/my-coder"] {
+            let p = r.plan(&req(name), now).unwrap();
+            assert_eq!(p[0].provider, "beta", "{name}");
+            assert_eq!(p[0].profile.as_deref(), Some("my-coder"));
+            assert_eq!(p[0].tier.as_deref(), Some("fallback"));
+            assert!(p[0].reason.contains("combo 'my-coder' (fallback)"));
+            assert_eq!(p.len(), 3);
+        }
+        // model_map can point at a combo.
+        let mut cfg = r.config();
+        cfg.model_map.insert("gpt-*".into(), "my-coder".into());
+        r.set_config(cfg);
+        assert_eq!(r.plan(&req("gpt-9"), now).unwrap()[0].provider, "beta");
+    }
+
+    #[test]
+    fn combo_round_robin_respects_weights() {
+        let r = router_with(vec![combo(
+            "rr",
+            ComboStrategy::RoundRobin,
+            &[("alpha/alpha-big", 3), ("beta/beta-mid", 1)],
+        )]);
+        let now = Instant::now();
+        let firsts: Vec<String> = (0..8)
+            .map(|_| r.plan(&req("rr"), now).unwrap()[0].provider.clone())
+            .collect();
+        assert_eq!(firsts.iter().filter(|p| *p == "alpha").count(), 6);
+        assert_eq!(firsts.iter().filter(|p| *p == "beta").count(), 2);
+        // The non-first targets stay as fallbacks.
+        assert!(r
+            .plan(&req("rr"), now)
+            .unwrap()
+            .iter()
+            .any(|a| a.provider == "beta"));
+    }
+
+    #[test]
+    fn combo_cheapest_first_orders_by_price() {
+        let mut reg = (*registry()).clone();
+        let mut cheap = model("cheapo", 1000, ALL);
+        cheap.input_per_mtok = 0.1;
+        cheap.output_per_mtok = 0.1;
+        reg.insert(provider("delta", false, vec![cheap]));
+        let r = Router::new(Arc::new(reg), r_cfg());
+        r.set_accounts(vec![acct("a1", "alpha", "A"), acct("d1", "delta", "D")]);
+        let mut cfg = r.config();
+        cfg.combos = vec![combo(
+            "cheap",
+            ComboStrategy::CheapestFirst,
+            &[("alpha/alpha-big", 1), ("delta/cheapo", 1)],
+        )];
+        r.set_config(cfg);
+        let p = r.plan(&req("cheap"), Instant::now()).unwrap();
+        assert_eq!(ids(&p), vec!["d1:delta/cheapo", "a1:alpha/alpha-big"]);
+    }
+
+    fn r_cfg() -> RouterConfig {
+        RouterConfig {
+            profiles: profiles(),
+            default_profile: "main".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn combo_allowlist_filters_targets() {
+        let r = router_with(vec![combo(
+            "my-coder",
+            ComboStrategy::Fallback,
+            &[("beta/beta-mid", 1), ("alpha/alpha-big", 1)],
+        )]);
+        let now = Instant::now();
+        let with = |allow: &[&str]| RouteRequest {
+            model: "my-coder".into(),
+            allowed_models: Some(allow.iter().map(|s| s.to_string()).collect()),
+            ..Default::default()
+        };
+        // A glob grants only the targets it matches.
+        let p = r.plan(&with(&["my-*", "alpha/*"]), now).unwrap();
+        assert!(p.iter().all(|a| a.provider == "alpha"));
+        assert!(p[0]
+            .reason
+            .contains("not allowed for this key: beta/beta-mid"));
+        // Naming the combo exactly grants all of it.
+        let p = r.plan(&with(&["my-coder"]), now).unwrap();
+        assert_eq!(p[0].provider, "beta");
+        let p = r.plan(&with(&["hub/my-coder"]), now).unwrap();
+        assert_eq!(p[0].provider, "beta");
+        // Nothing allowed → NotAllowed.
+        let e = r.plan(&with(&["my-*"]), now).unwrap_err();
+        assert!(matches!(e, RouteError::NotAllowed(_)), "{e:?}");
+        // No allowlist → everything.
+        assert_eq!(r.plan(&req("my-coder"), now).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn combo_uses_cooldowns_and_quota() {
+        let r = router_with(vec![combo(
+            "c",
+            ComboStrategy::Fallback,
+            &[("alpha/alpha-big", 1), ("beta/beta-mid", 1)],
+        )]);
+        let now = Instant::now();
+        r.observe_rate_limits("a1", "alpha-big", &[win("requests", 5, 0, 60)], now);
+        r.observe_rate_limits("a2", "alpha-big", &[win("requests", 5, 0, 60)], now);
+        let p = r.plan(&req("c"), now).unwrap();
+        assert_eq!(ids(&p), vec!["b1:beta/beta-mid"]);
+    }
+
+    #[test]
+    fn combo_validation() {
+        let reg = registry();
+        let profiles = profiles();
+        let ok = |c: &mut Combo| validate_combo(c, &reg, &profiles, &[]);
+        let mut c = combo(
+            "  My-Coder ",
+            ComboStrategy::Fallback,
+            &[(" alpha/alpha-big ", 1)],
+        );
+        ok(&mut c).unwrap();
+        assert_eq!(c.name, "my-coder");
+        assert_eq!(c.targets[0].target, "alpha/alpha-big");
+        let mut c = combo(
+            "hub/x1",
+            ComboStrategy::Fallback,
+            &[("orx/anything/goes", 1)],
+        );
+        ok(&mut c).unwrap();
+        assert_eq!(c.name, "x1");
+        for (name, targets, why) in [
+            ("main", vec![("alpha/alpha-big", 1)], "profile"),
+            ("alpha", vec![("alpha/alpha-big", 1)], "provider"),
+            ("shared", vec![("alpha/alpha-big", 1)], "model"),
+            ("hubby", vec![("alpha/alpha-big", 1)], "hub"),
+            ("bad name", vec![("alpha/alpha-big", 1)], "must be"),
+            ("-x", vec![("alpha/alpha-big", 1)], "must be"),
+            ("x", vec![], "targets"),
+            ("x", vec![("alpha", 1)], "provider/model"),
+            ("x", vec![("zeta/m", 1)], "unknown provider"),
+            ("x", vec![("alpha/nope", 1)], "catalog"),
+            ("x", vec![("alpha/alpha-big", 0)], "weight"),
+            (
+                "x",
+                vec![("alpha/alpha-big", 1), ("alpha/alpha-big", 1)],
+                "twice",
+            ),
+        ] {
+            let mut c = combo(name, ComboStrategy::Fallback, &targets);
+            let e = ok(&mut c).unwrap_err();
+            assert!(e.contains(why), "{name}: {e}");
+        }
+        let mut list = vec![
+            combo("a1", ComboStrategy::Fallback, &[("alpha/alpha-big", 1)]),
+            combo("A1", ComboStrategy::Fallback, &[("alpha/alpha-big", 1)]),
+        ];
+        let e = validate_combos(&mut list, &reg, &profiles).unwrap_err();
+        assert!(e.contains("already exists"), "{e}");
+    }
+
+    #[test]
+    fn combo_config_toml_shorthand() {
+        let cfg: RouterConfig = serde_json::from_value(serde_json::json!({
+            "combos": [{
+                "name": "x",
+                "strategy": "round-robin",
+                "targets": ["alpha/alpha-big", {"target": "beta/beta-mid", "weight": 3}]
+            }]
+        }))
+        .unwrap();
+        let c = &cfg.combos[0];
+        assert_eq!(c.strategy, ComboStrategy::RoundRobin);
+        assert_eq!(c.targets[0].weight, 1);
+        assert_eq!(c.targets[1].weight, 3);
+        assert_eq!(cfg.default_profile, "balanced");
     }
 }

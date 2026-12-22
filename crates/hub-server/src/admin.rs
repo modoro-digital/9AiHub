@@ -177,6 +177,9 @@ fn default_health(a: &Account) -> AccountHealth {
         latency_ms_ewma: None,
         successes: 0,
         failures: 0,
+        quota_used_pct: None,
+        quota_reset_ms: None,
+        quota_source: None,
     }
 }
 
@@ -700,6 +703,9 @@ fn validate_profiles(st: &AppState, doc: &mut ProfilesDoc) -> Result<(), String>
         if !ids.insert(p.id.to_ascii_lowercase()) {
             return Err(format!("duplicate profile id '{}'", p.id));
         }
+        if hub_router::find_combo(&st.router_config().combos, &p.id).is_some() {
+            return Err(format!("profile id '{}' clashes with a combo", p.id));
+        }
         if p.tiers.is_empty() {
             return Err(format!("profile '{}' has no tiers", p.id));
         }
@@ -830,6 +836,8 @@ pub async fn put_settings(State(st): St, Json(mut doc): Json<SettingsDoc>) -> Re
                     format!("model_map '{pat}': unknown profile {target}"),
                 );
             }
+        } else if hub_router::find_combo(&cfg.router.combos, &target).is_some() {
+            // A combo name (ADR-012).
         } else if let Err(e) = validate_target(&st, &target) {
             return api_error(StatusCode::BAD_REQUEST, format!("model_map '{pat}': {e}"));
         }
@@ -976,10 +984,40 @@ pub(crate) fn model_list(st: &AppState, keep: impl Fn(&str) -> bool) -> Response
     let accounts = st.accounts();
     let registry = st.registry();
     let mut out: Vec<ModelEntry> = Vec::new();
-    for p in &cfg.profiles {
+    let groups = cfg
+        .profiles
+        .iter()
+        .map(|p| {
+            (
+                format!("{PROFILE_PREFIX}{}", p.id),
+                "hub",
+                p.description.clone(),
+                p.tiers
+                    .iter()
+                    .flat_map(|t| t.targets.iter().cloned())
+                    .collect::<Vec<String>>(),
+            )
+        })
+        .chain(cfg.combos.iter().map(|c| {
+            (
+                c.name.clone(),
+                "combo",
+                if c.description.is_empty() {
+                    format!(
+                        "Combo ({}): {} targets",
+                        c.strategy.as_str(),
+                        c.targets.len()
+                    )
+                } else {
+                    c.description.clone()
+                },
+                c.targets.iter().map(|t| t.target.clone()).collect(),
+            )
+        }));
+    for (id, kind, description, targets) in groups {
         let mut available = false;
         let mut caps: Vec<hub_registry::Capability> = Vec::new();
-        for t in p.tiers.iter().flat_map(|t| &t.targets) {
+        for t in &targets {
             let Some((prov, model)) = t.split_once('/') else {
                 continue;
             };
@@ -996,9 +1034,9 @@ pub(crate) fn model_list(st: &AppState, keep: impl Fn(&str) -> bool) -> Response
             }
         }
         out.push(ModelEntry {
-            id: format!("{PROFILE_PREFIX}{}", p.id),
-            provider: "hub".into(),
-            name: (!p.description.is_empty()).then(|| p.description.clone()),
+            id,
+            provider: kind.into(),
+            name: (!description.is_empty()).then_some(description),
             context: 0,
             max_output: None,
             input_per_mtok: 0.0,

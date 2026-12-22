@@ -208,7 +208,7 @@ function ProfileEditor({
   const items: ComboItem[] = useMemo(
     () =>
       models
-        .filter((m) => m.provider !== "hub")
+        .filter((m) => m.provider !== "hub" && m.provider !== "combo")
         .map((m) => ({
           value: m.id,
           label: m.id,
