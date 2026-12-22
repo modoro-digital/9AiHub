@@ -96,9 +96,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 The desktop builds are not code-signed yet, so your OS will warn the first time you open them.
 Verify the SHA-256 sum from the release page first if you want to be sure the file is ours.
 
-- **macOS:** open the `.dmg` and drag 9AIHub to Applications. The first time, right-click the app
-  and choose **Open**, then **Open** again. If macOS says the app "is damaged", run
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
+- **macOS:** open the `.dmg` and drag 9AIHub to Applications, then open it once. macOS blocks it.
+  Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
+  (On macOS 15 Sequoia and later, right-click → Open no longer works for unsigned apps.)
+  If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/9AIHub.app` once.
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` and run it, or install the `.deb`.
 

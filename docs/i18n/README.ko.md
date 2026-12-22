@@ -107,9 +107,10 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 데스크톱 빌드는 아직 코드 서명이 되어 있지 않아서, 처음 열 때 OS가 경고를 띄웁니다.
 파일이 정말 우리 것인지 확인하려면 먼저 릴리스 페이지의 SHA-256 체크섬을 대조하세요.
 
-- **macOS:** `.dmg`를 열고 9AIHub를 Applications로 드래그합니다. 처음에는 앱을 오른쪽 클릭해
-  **Open**을 고르고 다시 **Open**을 누릅니다. macOS가 앱이 "is damaged"라고 하면
-  `xattr -dr com.apple.quarantine /Applications/9AIHub.app`을 한 번 실행하세요.
+- **macOS:** `.dmg`를 열고 9AIHub를 Applications로 드래그한 뒤 한 번 실행하세요. macOS가 차단합니다.
+  **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 스크롤해 **그래도 열기**를 누르고 확인하세요.
+  (macOS 15 Sequoia부터는 서명되지 않은 앱을 우클릭 → 열기로 열 수 없습니다.)
+  앱이 "손상되었다"는 메시지가 나오면 `xattr -dr com.apple.quarantine /Applications/9AIHub.app`을 한 번 실행하세요.
 - **Windows:** SmartScreen에 "Windows protected your PC"가 뜹니다. **More info**, 이어서 **Run anyway**를 클릭합니다.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` 후 실행하거나 `.deb`를 설치합니다.
 
