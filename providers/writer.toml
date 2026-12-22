@@ -1,0 +1,23 @@
+# verified: 2026-12-22 https://dev.writer.com/api-reference/completion-api/chat-completion.md
+# verified: 2026-12-22 https://dev.writer.com/home/pricing
+# WRITER chat API: POST https://api.writer.com/v1/chat (bearer key). The request and response follow the
+# OpenAI Chat Completions shape (messages, tools, tool_choice, stream_options) at a different path, so
+# `path` is set; responses add WRITER-specific fields that are ignored. Prices in USD per 1M tokens
+# (API use). palmyra-x5 is deprecated on 2026-12-14 and not listed.
+id = "writer"
+name = "WRITER (Palmyra)"
+wire = "openai-chat"
+base_url = "https://api.writer.com"
+path = "/v1/chat"
+auth = { kind = "bearer" }
+docs = "https://dev.writer.com"
+signup_url = "https://writer.com"
+tier = "paid"
+
+[[models]]
+id = "palmyra-x6"
+name = "Palmyra X6"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 8.0
+caps = ["tools", "vision", "streaming"]

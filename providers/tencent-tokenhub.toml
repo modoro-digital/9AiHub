@@ -1,0 +1,28 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/tencent-tokenhub.md
+# Tencent Cloud TokenHub (Hunyuan / Hy models), OpenAI-compatible at https://tokenhub.tencentmaas.com/v1.
+# Hy3 has no price in the catalog ($0).
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "tencent-tokenhub"
+name = "Tencent Cloud TokenHub (Hunyuan)"
+wire = "openai-chat"
+base_url = "https://tokenhub.tencentmaas.com"
+auth = { kind = "bearer" }
+docs = "https://cloud.tencent.com/document/product/1823/130050"
+signup_url = "https://cloud.tencent.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "hy4-preview"
+name = "Hy4 Preview"
+context = 1000000
+input_per_mtok = 0.83
+output_per_mtok = 3.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "hy3"
+name = "Hy3"
+context = 256000
+caps = ["tools", "streaming", "thinking"]

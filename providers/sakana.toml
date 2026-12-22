@@ -1,0 +1,37 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/sakana.md
+# Sakana AI's Fugu models, OpenAI-compatible at https://api.sakana.ai/v1.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "sakana"
+name = "Sakana AI"
+wire = "openai-chat"
+base_url = "https://api.sakana.ai"
+auth = { kind = "bearer" }
+docs = "https://console.sakana.ai/models"
+signup_url = "https://console.sakana.ai"
+tier = "paid"
+
+[[models]]
+id = "fugu-ultra"
+name = "Fugu Ultra"
+context = 1000000
+input_per_mtok = 5.0
+output_per_mtok = 30.0
+caps = ["tools", "vision", "streaming", "thinking"]
+aliases = ["fugu-ultra-20260615"]
+
+[[models]]
+id = "fugu-max"
+name = "Fugu Max"
+context = 1000000
+input_per_mtok = 1.0
+output_per_mtok = 4.5
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "sakana-namazu"
+name = "Sakana Namazu"
+context = 262144
+input_per_mtok = 0.95
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]

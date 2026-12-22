@@ -1,0 +1,40 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/snowflake-cortex.md
+# Snowflake Cortex REST API, OpenAI-compatible at https://{account}.snowflakecomputing.com/api/v2/cortex/v1
+# with a programmatic access token (PAT) as the bearer key. The host contains your account
+# identifier: add the account with --base-url and replace YOUR_ACCOUNT. Snowflake bills credits;
+# the USD figures are the catalog's.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "snowflake-cortex"
+name = "Snowflake Cortex"
+wire = "openai-chat"
+base_url = "https://YOUR_ACCOUNT.snowflakecomputing.com/api/v2/cortex"
+auth = { kind = "bearer" }
+docs = "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api"
+signup_url = "https://www.snowflake.com"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "claude-sonnet-5"
+name = "Claude Sonnet 5 (Cortex)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai-gpt-5.6-terra"
+name = "GPT-5.6 Terra (Cortex)"
+context = 1050000
+input_per_mtok = 2.0
+output_per_mtok = 12.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "claude-haiku-4-5"
+name = "Claude Haiku 4.5 (Cortex)"
+context = 200000
+input_per_mtok = 1.0
+output_per_mtok = 5.0
+caps = ["tools", "vision", "streaming", "thinking"]

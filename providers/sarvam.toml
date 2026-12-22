@@ -1,0 +1,40 @@
+# verified: 2026-12-22 https://docs.sarvam.ai/api/token-factory/chat-completions.md
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/sarvam.md (prices, context)
+# Sarvam AI (India) Token Factory: POST https://api.sarvam.ai/v2/chat/completions, so `path` is set.
+# The endpoint accepts `Authorization: Bearer <key>` (and its own api-subscription-key header). Model
+# ids are case-sensitive. Prices are billed in INR; the USD figures and context windows are from the
+# models.dev catalog (as shown on mastra.ai). Open catalog: sarvam-105b and others route unpriced.
+id = "sarvam"
+name = "Sarvam AI Token Factory"
+wire = "openai-chat"
+base_url = "https://api.sarvam.ai"
+path = "/v2/chat/completions"
+auth = { kind = "bearer" }
+docs = "https://docs.sarvam.ai"
+signup_url = "https://www.sarvam.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "glm5.3"
+name = "GLM-5.3 (Sarvam)"
+context = 1000000
+input_per_mtok = 1.34042553
+output_per_mtok = 4.14893617
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseekv4.1-flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (Sarvam)"
+context = 1000000
+input_per_mtok = 0.14893617
+output_per_mtok = 0.58510638
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "gemma4"
+name = "Gemma 4 (Sarvam)"
+context = 262144
+input_per_mtok = 0.37234043
+output_per_mtok = 0.95744681
+caps = ["tools", "vision", "streaming"]

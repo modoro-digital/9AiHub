@@ -1,0 +1,45 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/llmgateway.md
+# LLM Gateway (open-source, hosted), OpenAI-compatible at https://api.llmgateway.io/v1. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "llmgateway"
+name = "LLM Gateway"
+wire = "openai-chat"
+base_url = "https://api.llmgateway.io"
+auth = { kind = "bearer" }
+docs = "https://llmgateway.io/docs"
+signup_url = "https://llmgateway.io"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "claude-opus-5-6"
+name = "Claude Opus 5.6 (LLM Gateway)"
+context = 1000000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gpt-6-sol"
+name = "GPT-6 Sol (LLM Gateway)"
+context = 1050000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gemini-3.5-flash"
+name = "Gemini 3.5 Flash (LLM Gateway)"
+context = 1000000
+input_per_mtok = 1.5
+output_per_mtok = 9.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "grok-4-7"
+name = "Grok 4.7 (LLM Gateway)"
+context = 524288
+input_per_mtok = 2.0
+output_per_mtok = 6.0
+caps = ["tools", "vision", "streaming", "thinking"]

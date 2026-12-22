@@ -1,0 +1,40 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/byteplus.md
+# BytePlus ModelArk (international Volcano Engine Ark), OpenAI-compatible at
+# https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions, so `path` is set. Model ids are
+# dated version ids; open catalog for endpoint ids.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "byteplus"
+name = "BytePlus ModelArk"
+wire = "openai-chat"
+base_url = "https://ark.ap-southeast.bytepluses.com/api/v3"
+path = "/chat/completions"
+auth = { kind = "bearer" }
+docs = "https://docs.byteplus.com/en/docs/ModelArk/1529329"
+signup_url = "https://www.byteplus.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "deepseek-v4-pro-ga-260813"
+name = "DeepSeek V4 Pro (BytePlus)"
+context = 1000000
+input_per_mtok = 1.0
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "glm-5-2-260617"
+name = "GLM-5.2 (BytePlus)"
+context = 1000000
+input_per_mtok = 1.0
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "seed-2-0-pro-260328"
+name = "Seed 2.0 Pro (BytePlus)"
+context = 256000
+input_per_mtok = 0.5
+output_per_mtok = 3.0
+caps = ["tools", "vision", "streaming", "thinking"]

@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/huawei-maas.md
+# Huawei Cloud ModelArts MaaS, OpenAI-compatible at https://api.modelarts-maas.com/openai/v1.
+# Billed in CNY; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "huawei-maas"
+name = "Huawei Cloud ModelArts MaaS"
+wire = "openai-chat"
+base_url = "https://api.modelarts-maas.com/openai"
+auth = { kind = "bearer" }
+docs = "https://support.huaweicloud.com/model-call-maas/model-call-021.html"
+signup_url = "https://www.huaweicloud.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "glm-5.3"
+name = "GLM-5.3 (Huawei MaaS)"
+context = 1000000
+input_per_mtok = 1.0
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash (Huawei MaaS)"
+context = 1000000
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "openpangu-2.0-pro"
+name = "openPangu 2.0 Pro (Huawei MaaS)"
+context = 524288
+input_per_mtok = 0.48
+output_per_mtok = 2.0
+caps = ["tools", "streaming", "thinking"]

@@ -1,0 +1,48 @@
+# verified: 2026-12-22 https://developers.cloudflare.com/workers-ai/models/
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/cloudflare-workers-ai.md
+# Workers AI OpenAI-compatible endpoint: .../accounts/{account_id}/ai/v1/chat/completions with a
+# Cloudflare API token (Workers AI permission) as the bearer key. The base URL contains your
+# account id: add the account with --base-url and replace YOUR_ACCOUNT_ID. Open catalog: any
+# `@cf/...` model id.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "cloudflare-workers-ai"
+name = "Cloudflare Workers AI"
+wire = "openai-chat"
+base_url = "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai"
+auth = { kind = "bearer" }
+docs = "https://developers.cloudflare.com/workers-ai/"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "@cf/zai-org/glm-5.3"
+name = "GLM-5.3 (Workers AI)"
+context = 1000000
+input_per_mtok = 1.0
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "@cf/qwen/qwen3.8-27b"
+name = "Qwen 3.8 27B (Workers AI)"
+context = 262144
+input_per_mtok = 0.45
+output_per_mtok = 3.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "@cf/deepseek-ai/deepseek-v4.1-flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (Workers AI)"
+context = 1000000
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "@cf/openai/gpt-oss-120b"
+name = "GPT-OSS 120B (Workers AI)"
+context = 128000
+input_per_mtok = 0.35
+output_per_mtok = 0.75
+caps = ["tools", "streaming", "thinking"]

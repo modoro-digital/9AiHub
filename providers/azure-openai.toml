@@ -1,0 +1,14 @@
+# verified: 2026-12-22 https://learn.microsoft.com/azure/foundry/openai/api-version-lifecycle
+# Azure OpenAI / Foundry v1 API: https://{resource}.openai.azure.com/openai/v1/ with no api-version
+# parameter, key in the `api-key` header. The host is your resource: add the account with
+# --base-url and replace YOUR-RESOURCE-NAME (the *.services.ai.azure.com form also works).
+# The `model` is your deployment name, so no models are listed and costs are recorded as $0.
+id = "azure-openai"
+name = "Azure OpenAI (v1 API)"
+wire = "openai-chat"
+base_url = "https://YOUR-RESOURCE-NAME.openai.azure.com/openai"
+auth = { kind = "header", header = "api-key" }
+docs = "https://learn.microsoft.com/azure/foundry/openai/api-version-lifecycle"
+signup_url = "https://ai.azure.com"
+tier = "paid"
+open_catalog = true

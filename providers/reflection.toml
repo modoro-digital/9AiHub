@@ -1,0 +1,17 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/reflection.md
+# Reflection AI's API, OpenAI-compatible at https://api.reflection.ai/openai/v1. The catalog lists no
+# price, so costs are recorded as $0. Context window from the models.dev catalog (via mastra.ai).
+id = "reflection"
+name = "Reflection AI"
+wire = "openai-chat"
+base_url = "https://api.reflection.ai/openai"
+auth = { kind = "bearer" }
+docs = "https://developers.reflection.ai/models"
+signup_url = "https://developers.reflection.ai"
+tier = "paid"
+
+[[models]]
+id = "Beam-1.0-501B-A23B"
+name = "Beam 1.0"
+context = 1000000
+caps = ["tools", "streaming", "thinking"]

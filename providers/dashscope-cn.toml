@@ -1,0 +1,40 @@
+# verified: 2026-12-22 https://www.alibabacloud.com/help/en/model-studio/models
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/alibaba-cn.md
+# Alibaba Cloud Model Studio, China (Beijing) region: OpenAI-compatible mode at
+# https://dashscope.aliyuncs.com/compatible-mode/v1. Keys are region-bound (use the `dashscope`
+# provider for the international region). Prices are billed in CNY; the USD figures below are
+# the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "dashscope-cn"
+name = "Alibaba Cloud Bailian (Qwen, China)"
+wire = "openai-chat"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode"
+auth = { kind = "bearer" }
+docs = "https://www.alibabacloud.com/help/en/model-studio/models"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "qwen4-max"
+name = "Qwen4 Max (China)"
+context = 1000000
+input_per_mtok = 1.497163
+output_per_mtok = 4.491489
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "qwen3.8-max"
+name = "Qwen3.8 Max (China)"
+context = 1000000
+input_per_mtok = 1.77744
+output_per_mtok = 5.33231
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "glm-5.4"
+name = "GLM-5.4 (Bailian)"
+context = 1000000
+input_per_mtok = 1.19672
+output_per_mtok = 4.188521
+caps = ["tools", "streaming", "thinking"]

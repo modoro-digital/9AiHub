@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/regolo-ai.md
+# Regolo.ai (Seeweb, Italy; EU-hosted), OpenAI-compatible at https://api.regolo.ai/v1.
+# Regolo prices in EUR; figures may be EUR shown as-is.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "regolo"
+name = "Regolo.ai"
+wire = "openai-chat"
+base_url = "https://api.regolo.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.regolo.ai/"
+signup_url = "https://regolo.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash (Regolo)"
+context = 750000
+input_per_mtok = 0.49
+output_per_mtok = 1.95
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "gpt-oss-120b"
+name = "GPT-OSS 120B (Regolo)"
+context = 128000
+input_per_mtok = 0.22
+output_per_mtok = 0.76
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "apertus-70b"
+name = "Apertus 70B (Regolo)"
+context = 30000
+input_per_mtok = 1.08
+output_per_mtok = 3.68
+caps = ["tools", "streaming"]

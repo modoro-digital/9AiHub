@@ -1,0 +1,54 @@
+# verified: 2026-12-22 https://docs.parasail.io/parasail-docs/llms-full.txt
+# Parasail serverless, OpenAI-compatible (https://api.parasail.io/v1, bearer key). Prices in USD per
+# 1M tokens from Parasail's daily-generated catalog; `-fast` variants cost more. Open catalog: any
+# serverless `parasail-*` id can be routed. Context windows are not in that catalog and follow the
+# model vendors (DeepSeek, Kimi and GLM 1M; Qwen 3.8 27B 262K; GPT-OSS 131K).
+id = "parasail"
+name = "Parasail"
+wire = "openai-chat"
+base_url = "https://api.parasail.io"
+auth = { kind = "bearer" }
+docs = "https://docs.parasail.io"
+signup_url = "https://www.parasail.io"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "parasail-kimi-k31-pro"
+name = "Kimi K3.1 Pro (Parasail)"
+context = 1048576
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "parasail-glm-53"
+name = "GLM-5.3 (Parasail)"
+context = 1000000
+input_per_mtok = 1.4
+output_per_mtok = 4.4
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "parasail-deepseek-v4-pro-0813"
+name = "DeepSeek V4 Pro 0813 (Parasail)"
+context = 1000000
+input_per_mtok = 1.32
+output_per_mtok = 3.96
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "parasail-qwen38-27b"
+name = "Qwen 3.8 27B (Parasail)"
+context = 262144
+input_per_mtok = 0.24
+output_per_mtok = 2.2
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "parasail-gpt-oss-120b"
+name = "GPT-OSS 120B (Parasail)"
+context = 131072
+input_per_mtok = 0.1
+output_per_mtok = 0.75
+caps = ["tools", "streaming", "thinking"]

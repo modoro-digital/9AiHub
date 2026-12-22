@@ -1,0 +1,38 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/cloudferro-sherlock.md
+# CloudFerro Sherlock (EU-hosted) OpenAI-compatible API at
+# https://api-sherlock.cloudferro.com/openai/v1. Prices may be EUR shown as-is.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "cloudferro"
+name = "CloudFerro Sherlock"
+wire = "openai-chat"
+base_url = "https://api-sherlock.cloudferro.com/openai"
+auth = { kind = "bearer" }
+docs = "https://docs.sherlock.cloudferro.com/"
+signup_url = "https://cloudferro.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Sherlock)"
+context = 262144
+input_per_mtok = 0.34
+output_per_mtok = 4.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "MiniMaxAI/MiniMax-M2.5"
+name = "MiniMax M2.5 (Sherlock)"
+context = 196608
+input_per_mtok = 0.3
+output_per_mtok = 1.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "meta-llama/Llama-3.3-70B-Instruct"
+name = "Llama 3.3 70B (Sherlock)"
+context = 70000
+input_per_mtok = 3.0
+output_per_mtok = 3.0
+caps = ["tools", "streaming"]

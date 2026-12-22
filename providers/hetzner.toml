@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/hetzner.md
+# Hetzner's EU-hosted inference API, OpenAI-compatible at https://inference.hetzner.com/v1.
+# Hetzner prices in EUR; the figures may be EUR shown as-is.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "hetzner"
+name = "Hetzner AI Inference"
+wire = "openai-chat"
+base_url = "https://inference.hetzner.com"
+auth = { kind = "bearer" }
+docs = "https://docs.hetzner.com"
+signup_url = "https://www.hetzner.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Hetzner)"
+context = 1000000
+input_per_mtok = 0.74
+output_per_mtok = 2.97
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/GLM-5.3-Flash"
+name = "GLM-5.3 Flash (Hetzner)"
+context = 1000000
+input_per_mtok = 0.12
+output_per_mtok = 0.47
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen4-35B-A3B"
+name = "Qwen4 35B A3B (Hetzner)"
+context = 1000000
+input_per_mtok = 0.065
+output_per_mtok = 0.389
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Aleph-Alpha/Kolibri-1"
+name = "Kolibri 1 (Hetzner)"
+context = 262144
+input_per_mtok = 0.08
+output_per_mtok = 0.33
+caps = ["tools", "streaming"]

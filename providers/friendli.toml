@@ -1,0 +1,49 @@
+# verified: 2026-12-22 https://friendli.ai/docs/guides/model-apis/quickstart.md
+# verified: 2026-12-22 https://friendli.ai/pricing/serverless-endpoints
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/friendli.md (context windows)
+# FriendliAI serverless Model APIs, OpenAI-compatible at https://api.friendli.ai/serverless/v1
+# (bearer token). Prices in USD per 1M tokens. GLM-5.3 shows a 10% discount on the pricing page;
+# the discounted rate is listed (list price $1.40 / $4.40). Open catalog.
+id = "friendli"
+name = "FriendliAI Model APIs"
+wire = "openai-chat"
+base_url = "https://api.friendli.ai/serverless"
+auth = { kind = "bearer" }
+docs = "https://friendli.ai/docs"
+signup_url = "https://friendli.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.4"
+name = "GLM-5.4 (Friendli)"
+context = 1000000
+input_per_mtok = 1.4
+output_per_mtok = 4.4
+cache_read_per_mtok = 0.26
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (Friendli)"
+context = 1000000
+input_per_mtok = 1.26
+output_per_mtok = 3.96
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/GLM-5.3-Flash"
+name = "GLM-5.3 Flash (Friendli)"
+context = 1000000
+input_per_mtok = 0.15
+output_per_mtok = 0.5
+cache_read_per_mtok = 0.03
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "google/gemma-4-31B-it"
+name = "Gemma 4 31B (Friendli)"
+context = 262144
+input_per_mtok = 0.14
+output_per_mtok = 0.4
+caps = ["tools", "vision", "streaming"]

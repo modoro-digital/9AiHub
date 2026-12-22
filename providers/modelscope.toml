@@ -1,0 +1,31 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/modelscope.md
+# ModelScope (Alibaba) API-Inference, OpenAI-compatible at https://api-inference.modelscope.cn/v1
+# with a ModelScope access token. No per-token price is listed (daily free quota), so costs are
+# recorded as $0. Open catalog: any ModelScope model id served by API-Inference.
+id = "modelscope"
+name = "ModelScope API-Inference"
+wire = "openai-chat"
+base_url = "https://api-inference.modelscope.cn"
+auth = { kind = "bearer" }
+docs = "https://modelscope.cn/docs/model-service/API-Inference/intro"
+signup_url = "https://modelscope.cn"
+tier = "free"
+open_catalog = true
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4-Pro-0813"
+name = "DeepSeek V4 Pro 0813 (ModelScope)"
+context = 1000000
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+name = "DeepSeek V4.1 Flash 1017 (ModelScope)"
+context = 1000000
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen3.5-122B-A10B"
+name = "Qwen 3.5 122B A10B (ModelScope)"
+context = 262144
+caps = ["tools", "streaming", "thinking"]

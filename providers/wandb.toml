@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/wandb.md
+# Weights & Biases Inference (CoreWeave), OpenAI-compatible at https://api.inference.wandb.ai/v1
+# with a W&B API key. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "wandb"
+name = "W&B Inference (CoreWeave)"
+wire = "openai-chat"
+base_url = "https://api.inference.wandb.ai"
+auth = { kind = "bearer" }
+docs = "https://docs.coreweave.com"
+signup_url = "https://wandb.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (W&B)"
+context = 1000000
+input_per_mtok = 0.75
+output_per_mtok = 3.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4-Pro-0813"
+name = "DeepSeek V4 Pro 0813 (W&B)"
+context = 1000000
+input_per_mtok = 1.27
+output_per_mtok = 3.96
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "moonshotai/Kimi-K2.6"
+name = "Kimi K2.6 (W&B)"
+context = 262144
+input_per_mtok = 0.65
+output_per_mtok = 3.41
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "MiniMaxAI/MiniMax-M3"
+name = "MiniMax M3 (W&B)"
+context = 262144
+input_per_mtok = 0.23
+output_per_mtok = 0.96
+caps = ["tools", "streaming", "thinking"]

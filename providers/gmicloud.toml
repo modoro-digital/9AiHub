@@ -1,0 +1,45 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/gmicloud.md
+# GMI Cloud inference engine, OpenAI-compatible at https://api.gmi-serving.com/v1. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "gmicloud"
+name = "GMI Cloud"
+wire = "openai-chat"
+base_url = "https://api.gmi-serving.com"
+auth = { kind = "bearer" }
+docs = "https://docs.gmicloud.ai"
+signup_url = "https://www.gmicloud.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.2-FP8"
+name = "GLM-5.2 FP8 (GMI)"
+context = 1000000
+input_per_mtok = 0.98
+output_per_mtok = 3.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen3.7-Max"
+name = "Qwen 3.7 Max (GMI)"
+context = 1000000
+input_per_mtok = 3.0
+output_per_mtok = 8.0
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "anthropic/claude-opus-4.8"
+name = "Claude Opus 4.8 (GMI)"
+context = 1000000
+input_per_mtok = 5.0
+output_per_mtok = 25.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai/gpt-5.5"
+name = "GPT-5.5 (GMI)"
+context = 1050000
+input_per_mtok = 5.0
+output_per_mtok = 30.0
+caps = ["tools", "vision", "streaming", "thinking"]

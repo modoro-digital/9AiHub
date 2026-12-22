@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/evroc.md
+# evroc Think (Swedish sovereign cloud), OpenAI-compatible at https://models.think.evroc.com/v1.
+# Billed in EUR/SEK; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "evroc"
+name = "evroc Think"
+wire = "openai-chat"
+base_url = "https://models.think.evroc.com"
+auth = { kind = "bearer" }
+docs = "https://docs.evroc.com/products/think/think.html"
+signup_url = "https://evroc.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.2"
+name = "GLM-5.2 (evroc)"
+context = 524288
+input_per_mtok = 1.4375
+output_per_mtok = 5.75
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "moonshotai/Kimi-K2.6"
+name = "Kimi K2.6 (evroc)"
+context = 262144
+input_per_mtok = 1.4375
+output_per_mtok = 5.75
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "mistralai/Mistral-Medium-3.5-128B"
+name = "Mistral Medium 3.5 (evroc)"
+context = 262144
+input_per_mtok = 1.725
+output_per_mtok = 6.9
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "openai/gpt-oss-120b"
+name = "GPT-OSS 120B (evroc)"
+context = 65536
+input_per_mtok = 0.23
+output_per_mtok = 0.92
+caps = ["tools", "streaming", "thinking"]

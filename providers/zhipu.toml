@@ -1,0 +1,42 @@
+# verified: 2026-12-22 https://docs.bigmodel.cn/cn/guide/start/pricing
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/zhipuai.md (endpoint)
+# Zhipu's China platform (open.bigmodel.cn), OpenAI-compatible at /api/paas/v4/chat/completions; the
+# international platform is the `zai` provider and keys are not interchangeable. Prices are
+# published in CNY per 1M tokens (GLM-5.4/5.3: 8 / 28, cache hit 2; GLM-5.3-Flash: 0.8 / 2.8,
+# cache hit 0.23) and are converted here at 7.0 CNY per USD. Cache storage is free for a limited time.
+id = "zhipu"
+name = "Zhipu BigModel (GLM, China)"
+wire = "openai-chat"
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+path = "/chat/completions"
+auth = { kind = "bearer" }
+docs = "https://docs.bigmodel.cn"
+signup_url = "https://open.bigmodel.cn"
+tier = "cheap"
+
+[[models]]
+id = "glm-5.4"
+name = "GLM-5.4 (BigModel)"
+context = 1000000
+input_per_mtok = 1.1429
+output_per_mtok = 4.0
+cache_read_per_mtok = 0.2857
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "glm-5.3"
+name = "GLM-5.3 (BigModel)"
+context = 1000000
+input_per_mtok = 1.1429
+output_per_mtok = 4.0
+cache_read_per_mtok = 0.2857
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "glm-5.3-flash"
+name = "GLM-5.3 Flash (BigModel)"
+context = 1000000
+input_per_mtok = 0.1143
+output_per_mtok = 0.4
+cache_read_per_mtok = 0.0329
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

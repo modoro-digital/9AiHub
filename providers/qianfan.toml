@@ -1,0 +1,36 @@
+# verified: 2026-12-22 https://docs.openclaw.ai/providers/qianfan.md (third-party integration docs: endpoint, models, price)
+# Baidu AI Cloud Qianfan, OpenAI-compatible at https://qianfan.baidubce.com/v2/chat/completions with a
+# Qianfan API key (`bce-v3/ALTAK-...`) as the bearer token. Endpoint, model ids and context windows
+# come from OpenClaw's Qianfan integration docs. Only DeepSeek V4 Pro has a price there (currency
+# not stated; it matches a CNY-to-USD conversion); the ERNIE models are costed at $0.
+id = "qianfan"
+name = "Baidu Qianfan (ERNIE)"
+wire = "openai-chat"
+base_url = "https://qianfan.baidubce.com/v2"
+path = "/chat/completions"
+auth = { kind = "bearer" }
+docs = "https://cloud.baidu.com/doc/qianfan/index.html"
+signup_url = "https://cloud.baidu.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "deepseek-v4-pro"
+name = "DeepSeek V4 Pro (Qianfan)"
+context = 1000000
+input_per_mtok = 1.771957
+output_per_mtok = 3.543915
+cache_read_per_mtok = 0.147663
+caps = ["tools", "streaming", "thinking", "prompt_cache"]
+
+[[models]]
+id = "ernie-5.1"
+name = "ERNIE 5.1"
+context = 128000
+caps = ["tools", "streaming"]
+
+[[models]]
+id = "ernie-5.0"
+name = "ERNIE 5.0"
+context = 128000
+caps = ["tools", "vision", "streaming", "thinking"]

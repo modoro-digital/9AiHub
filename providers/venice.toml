@@ -1,0 +1,54 @@
+# verified: 2026-12-22 https://docs.venice.ai/overview/pricing
+# verified: 2026-12-22 https://docs.venice.ai/api-reference/endpoint/models/list.md
+# Venice.ai API, OpenAI-compatible at https://api.venice.ai/api/v1 (bearer key). Prices in USD per 1M
+# tokens from Venice's pricing page. Venice publishes context windows only through GET /models;
+# the windows below follow the model vendors. Models change often; open catalog.
+id = "venice"
+name = "Venice.ai"
+wire = "openai-chat"
+base_url = "https://api.venice.ai/api"
+auth = { kind = "bearer" }
+docs = "https://docs.venice.ai"
+signup_url = "https://venice.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "claude-opus-5-6"
+name = "Claude Opus 5.6 (Venice)"
+context = 1000000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "claude-sonnet-5-6"
+name = "Claude Sonnet 5.6 (Venice)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "openai-gpt-62-sol"
+name = "GPT-6.2 Sol (Venice)"
+context = 1050000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "grok-4-7"
+name = "Grok 4.7 (Venice)"
+context = 500000
+input_per_mtok = 2.27
+output_per_mtok = 6.8
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-v4-1-flash-1214"
+name = "DeepSeek V4.1 Flash 1214 (Venice)"
+context = 1000000
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]

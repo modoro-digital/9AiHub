@@ -1,0 +1,45 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/abacus.md
+# Abacus.AI RouteLLM API, OpenAI-compatible at https://routellm.abacus.ai/v1. Open catalog.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "abacus"
+name = "Abacus.AI RouteLLM"
+wire = "openai-chat"
+base_url = "https://routellm.abacus.ai"
+auth = { kind = "bearer" }
+docs = "https://abacus.ai"
+signup_url = "https://abacus.ai"
+tier = "paid"
+open_catalog = true
+
+[[models]]
+id = "claude-opus-5-6"
+name = "Claude Opus 5.6 (Abacus)"
+context = 1000000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gpt-5.6-sol"
+name = "GPT-5.6 Sol (Abacus)"
+context = 1000000
+input_per_mtok = 5.0
+output_per_mtok = 30.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "gemini-3.1-pro-preview"
+name = "Gemini 3.1 Pro Preview (Abacus)"
+context = 1000000
+input_per_mtok = 2.0
+output_per_mtok = 12.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "grok-4.7"
+name = "Grok 4.7 (Abacus)"
+context = 500000
+input_per_mtok = 2.0
+output_per_mtok = 6.0
+caps = ["tools", "vision", "streaming", "thinking"]

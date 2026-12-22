@@ -1,0 +1,53 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/morph.md
+# Morph (fast-apply and hosted models), OpenAI-compatible at https://api.morphllm.com/v1.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "morph"
+name = "Morph"
+wire = "openai-chat"
+base_url = "https://api.morphllm.com"
+auth = { kind = "bearer" }
+docs = "https://docs.morphllm.com/introduction"
+signup_url = "https://morphllm.com"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "morph-v3-fast"
+name = "Morph V3 Fast"
+context = 262144
+input_per_mtok = 0.8
+output_per_mtok = 1.2
+caps = ["streaming"]
+
+[[models]]
+id = "morph-v3-large"
+name = "Morph V3 Large"
+context = 262144
+input_per_mtok = 0.9
+output_per_mtok = 1.9
+caps = ["streaming"]
+
+[[models]]
+id = "morph-glm53-744b"
+name = "GLM-5.3 (Morph)"
+context = 1000000
+input_per_mtok = 1.68
+output_per_mtok = 5.28
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "morph-kimik31"
+name = "Kimi K3.1 (Morph)"
+context = 1000000
+input_per_mtok = 2.5
+output_per_mtok = 14.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "morph-dsv41flash"
+name = "DeepSeek V4.1 Flash (Morph)"
+context = 1000000
+input_per_mtok = 0.12
+output_per_mtok = 0.8
+caps = ["tools", "streaming", "thinking"]

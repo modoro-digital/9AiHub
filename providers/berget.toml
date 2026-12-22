@@ -1,0 +1,46 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/berget.md
+# Berget AI (Sweden, EU-hosted), OpenAI-compatible at https://api.berget.ai/v1. Berget prices
+# in EUR/SEK; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "berget"
+name = "Berget AI"
+wire = "openai-chat"
+base_url = "https://api.berget.ai"
+auth = { kind = "bearer" }
+docs = "https://api.berget.ai"
+signup_url = "https://berget.ai"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "moonshotai/Kimi-K3.1-Pro"
+name = "Kimi K3.1 Pro (Berget)"
+context = 327680
+input_per_mtok = 3.2967
+output_per_mtok = 10.989
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "zai-org/GLM-5.3-Flash"
+name = "GLM-5.3 Flash (Berget)"
+context = 1000000
+input_per_mtok = 0.29
+output_per_mtok = 0.58
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "google/gemma-4-31B-it"
+name = "Gemma 4 31B (Berget)"
+context = 262144
+input_per_mtok = 0.280375
+output_per_mtok = 0.56075
+caps = ["tools", "vision", "streaming"]
+
+[[models]]
+id = "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
+name = "Mistral Small 3.2 (Berget)"
+context = 32768
+input_per_mtok = 0.33645
+output_per_mtok = 0.33645
+caps = ["tools", "vision", "streaming"]

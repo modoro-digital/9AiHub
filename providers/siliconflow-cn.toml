@@ -1,0 +1,47 @@
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/siliconflow-cn.md
+# SiliconFlow's China site (api.siliconflow.cn); the international site is the `siliconflow`
+# provider and keys are not interchangeable. Open catalog.
+# Billed in CNY; the USD figures are the catalog's conversion.
+# Prices and context windows are from the models.dev catalog (as shown on mastra.ai), not from the
+# provider's own price page; treat them as approximate.
+id = "siliconflow-cn"
+name = "SiliconFlow (China)"
+wire = "openai-chat"
+base_url = "https://api.siliconflow.cn"
+auth = { kind = "bearer" }
+docs = "https://cloud.siliconflow.cn"
+signup_url = "https://cloud.siliconflow.cn"
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "zai-org/GLM-5.3"
+name = "GLM-5.3 (SiliconFlow CN)"
+context = 1000000
+input_per_mtok = 1.19947835
+output_per_mtok = 4.19817421
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "deepseek-ai/DeepSeek-V4-Pro"
+name = "DeepSeek V4 Pro (SiliconFlow CN)"
+context = 1000000
+input_per_mtok = 1.79336973
+output_per_mtok = 3.58673947
+caps = ["tools", "streaming", "thinking"]
+
+[[models]]
+id = "Pro/moonshotai/Kimi-K2.6"
+name = "Kimi K2.6 (SiliconFlow CN)"
+context = 262144
+input_per_mtok = 0.97140861
+output_per_mtok = 4.0350819
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "Qwen/Qwen3.6-27B"
+name = "Qwen 3.6 27B (SiliconFlow CN)"
+context = 262144
+input_per_mtok = 0.44980438
+output_per_mtok = 2.69882628
+caps = ["tools", "streaming", "thinking"]

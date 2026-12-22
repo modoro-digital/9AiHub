@@ -1,0 +1,33 @@
+# verified: 2026-12-22 https://platform.minimax.cn/docs/guides/quickstart-preparation
+# verified: 2026-12-22 models.dev catalog via https://mastra.ai/models/providers/minimax-cn.md (models, prices)
+# MiniMax China platform through its Anthropic-compatible endpoint (https://api.minimax.cn/anthropic;
+# OpenAI-compatible: https://api.minimax.cn/v1). The international platform is `minimax`; keys are
+# not interchangeable. Billed in CNY; the USD prices and context windows are from the models.dev
+# catalog (as shown on mastra.ai), not from MiniMax's price page.
+id = "minimax-cn"
+name = "MiniMax (China)"
+wire = "anthropic-messages"
+base_url = "https://api.minimax.cn/anthropic"
+auth = { kind = "bearer" }
+docs = "https://platform.minimax.cn/docs"
+signup_url = "https://platform.minimax.cn"
+tier = "cheap"
+
+[headers]
+anthropic-version = "2023-06-01"
+
+[[models]]
+id = "MiniMax-M3"
+name = "MiniMax M3 (China)"
+context = 1000000
+input_per_mtok = 0.31
+output_per_mtok = 1.0
+caps = ["tools", "vision", "streaming", "thinking"]
+
+[[models]]
+id = "MiniMax-M3.1-Flash"
+name = "MiniMax M3.1 Flash (China)"
+context = 1000000
+input_per_mtok = 0.15
+output_per_mtok = 0.6
+caps = ["tools", "streaming", "thinking"]
