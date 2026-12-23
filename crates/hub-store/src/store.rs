@@ -251,6 +251,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE requests ADD COLUMN billing TEXT;
     "#,
+    // v5: Runaway Guard per-key session caps (ADR-015).
+    r#"
+    ALTER TABLE api_keys ADD COLUMN session_tokens INTEGER;
+    ALTER TABLE api_keys ADD COLUMN session_usd REAL;
+    "#,
 ];
 
 /// Today in the system time zone.

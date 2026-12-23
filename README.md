@@ -254,6 +254,34 @@ token is streamed, so you never get half an answer from one model and half from 
 
 Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md#session-stickiness).
 
+### Runaway Guard: stop agents that loop
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Agents sometimes get stuck: the same tool call with the same arguments and the same result, over and
+over, or a session that burns tokens far beyond any normal task. The hub watches each agent session
+(hashes only, in memory) for repeated identical turns (6 by default), more than 120 requests a
+minute, or more than 50 M tokens / $20 in one session. The first time it **warns** (route note,
+`x-9aihub-guard: warn`, dashboard); if the loop goes on it **blocks** the session for 10 minutes
+with a clear error in your tool's own format: *"9AIHub Runaway Guard stopped this session: … Resume
+in the dashboard or wait 10 min."* Blocked requests never reach a provider. Resume from the
+dashboard's Guard panel or with `9aihub guard resume <id>`; hub keys can carry their own session
+caps. Details: [docs/runaway-guard.md](docs/runaway-guard.md).
+
+### Secret Shield: keys never leave your machine
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Before a request goes upstream, the hub masks API keys and tokens it finds in prompts and tool
+results (OpenAI, Anthropic, Google, AWS, GitHub, Slack, Stripe, JWTs, private keys, high-entropy
+`.env` secrets, 9AIHub keys, and every provider key stored in the hub by exact match) with stable
+placeholders such as `[REDACTED:openai_key:3f2a]`. When the model writes a placeholder back (say, an
+agent writing your `.env`), the hub restores the real value on the way to your tool, streams
+included. The map lives only for that request. The route reason says `shield: masked 2 secrets`; the
+dashboard counts types, never values. `[shield] mode = "off" | "mask" | "mask_restore"`, allowlist
+patterns, and on a server it can be made mandatory for hub keys.
+Details: [docs/secret-shield.md](docs/secret-shield.md).
+
 ### Squeeze: smaller tool output, same signal
 
 Coding agents paste raw command output into context: 300-line passing test runs, `npm install`
@@ -636,6 +664,13 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
   If no keychain is available, keys go to a `0600` file and 9AIHub warns you. The backend chosen on
   first use is remembered, so keys do not "disappear" when keychain availability changes. Keys never
   go into SQLite or logs.
+- **Secrets are masked before they leave.** The [Secret Shield](docs/secret-shield.md) replaces
+  API keys, tokens, private keys, `.env` secrets and every provider key stored in the hub with
+  placeholders before a request goes to any provider, and restores them only in the answer to your
+  local tool (mask + restore by default, `[shield] mode`). The mapping lives in memory for one
+  request; logs and the dashboard see counts and types only. Thinking blocks are not scanned.
+- **Runaway agents are stopped.** The [Runaway Guard](docs/runaway-guard.md) warns, then blocks an
+  agent session that loops or overspends, in memory and from hashes only.
 - **Metadata-only logs.** The ledger stores model, tokens, cost, latency, status and route reason,
   not your prompts or completions. Upstream error text is capped at 300 characters and anything that
   looks like a key is redacted.
@@ -710,7 +745,8 @@ local models through Ollama.
 No. There is no 9AIHub server in the middle. The router runs on your machine, binds to `127.0.0.1`
 and sends each request straight to the provider your profile picks. There is no telemetry, and the
 ledger stores metadata only, never prompts or completions. A prompt sent to a cloud provider does
-leave your machine, because that provider has to read it. Route to Ollama if you want it to stay local.
+leave your machine, because that provider has to read it, but API keys and tokens in it are masked
+first by the [Secret Shield](docs/secret-shield.md). Route to Ollama if you want it to stay local.
 See [Privacy & security](#privacy--security).
 
 ### Which tools work?

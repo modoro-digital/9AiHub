@@ -24,6 +24,8 @@ import { ProviderAvatar, StatusCode } from "@/components/common";
 import { KpiCard } from "@/components/overview/KpiCard";
 import { LiveFlow } from "@/components/overview/LiveFlow";
 import { InsightsPanel } from "@/components/overview/InsightsPanel";
+import { GuardPanel } from "@/components/overview/GuardPanel";
+import { currentRole } from "@/lib/connection";
 import { SavingsTimeline } from "@/components/overview/SavingsTimeline";
 import { CACHE_COLOR, pctText, RANGE_OPTIONS, rangeLong } from "@/components/overview/shared";
 
@@ -193,6 +195,8 @@ export function OverviewPage({ requests }: { requests: UseQueryResult<RequestLog
           </div>
         </Card>
       </div>
+
+      {currentRole() === "admin" && <GuardPanel className="mt-3" />}
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-2">

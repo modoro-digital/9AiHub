@@ -593,6 +593,9 @@ export interface KeyLimits {
   rpm?: number | null;
   /** Model globs (empty = any model). */
   models?: string[];
+  /** Runaway Guard caps per agent session (ADR-015); replace the `[guard]` defaults. */
+  session_tokens?: number | null;
+  session_usd?: number | null;
 }
 
 export interface KeyUsage {
@@ -861,4 +864,84 @@ export interface CatalogStatus {
   providers_updated: number;
   providers_added: number;
   skipped: string[];
+}
+
+// ---- Runaway Guard + Secret Shield (ADR-015)
+
+export type GuardMode = "off" | "warn" | "block";
+export type GuardState = "ok" | "warned" | "blocked";
+
+export interface GuardConfig {
+  mode: GuardMode;
+  repeat_turns: number;
+  max_rpm: number;
+  session_tokens: number;
+  session_usd: number;
+  block_after: number;
+  cooldown_secs: number;
+  idle_secs: number;
+  max_sessions: number;
+  block_status: "auto" | "429" | "400";
+}
+
+export interface GuardSession {
+  /** First 12 hex chars of the session hash (no prompt text). */
+  id: string;
+  state: GuardState;
+  reason: string | null;
+  since_ms: number | null;
+  blocked_until_ms: number | null;
+  key_id: string | null;
+  key_name: string | null;
+  client: string | null;
+  model: string;
+  first_seen_ms: number;
+  last_seen_ms: number;
+  requests: number;
+  tokens: number;
+  cost_usd: number;
+  requests_last_minute: number;
+  blocked_requests: number;
+  saved_tokens: number;
+  saved_usd: number;
+}
+
+export interface GuardTotals {
+  warnings: number;
+  blocks: number;
+  blocked_requests: number;
+  saved_tokens: number;
+  saved_usd: number;
+  resumed: number;
+}
+
+export interface ShieldStats {
+  requests_scanned: number;
+  requests_masked: number;
+  secrets_masked: number;
+  /** Counts by secret type, never values. */
+  by_type: Record<string, number>;
+  restored: number;
+}
+
+export interface GuardDoc {
+  config: GuardConfig;
+  sessions: GuardSession[];
+  totals: GuardTotals;
+  tracked_sessions: number;
+  shield: {
+    config: { mode: "off" | "mask" | "mask_restore"; allowlist?: string[]; mandatory_for_hub_keys?: boolean };
+    stats: ShieldStats;
+  };
+}
+
+/** `guard` SSE event: a session was warned, blocked, resumed, cleared or expired. */
+export interface GuardEvent {
+  id: string;
+  action: "warn" | "block" | "resume" | "cleared" | "expired";
+  reason: string | null;
+  key_name: string | null;
+  client: string | null;
+  ts_ms: number;
+  blocked_until_ms: number | null;
 }

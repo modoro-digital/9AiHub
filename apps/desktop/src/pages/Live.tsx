@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, Skeleton, StatusDot } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/overlay";
 import { ProviderAvatar, StatusCode } from "@/components/common";
+import { GuardPanel } from "@/components/overview/GuardPanel";
+import { currentRole } from "@/lib/connection";
 
 type Filter = "all" | "errors" | "fallback";
 
@@ -104,6 +106,8 @@ export function LivePage({ requests, live }: { requests: UseQueryResult<RequestL
         <MiniStat icon={<RouteIcon />} label="Fell back" value={`${totals.fallback}`} sub={totals.errors ? `${totals.errors} failed` : "0 failed"} />
         <MiniStat icon={<Sparkles />} label="Tokens squeezed" value={fmtCompact(totals.saved)} />
       </div>
+
+      {currentRole() === "admin" && <GuardPanel className="mb-3" />}
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
