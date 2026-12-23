@@ -6,12 +6,19 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[[bin]]
+# Maintainer / CI tool for the signed catalog (ADR-013): keygen, build, sign, verify.
+name = "catalog-tool"
+path = "src/bin/catalog-tool.rs"
+
 [dependencies]
 hub-ir.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 thiserror.workspace = true
+ed25519-dalek.workspace = true
+rand.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

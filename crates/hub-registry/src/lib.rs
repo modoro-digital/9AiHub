@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub mod catalog;
+
 #[derive(Debug, thiserror::Error)]
 pub enum RegistryError {
     #[error("{file}: {message}")]
@@ -921,8 +923,15 @@ impl Registry {
     /// A missing `dir` is not an error. Files are applied in file-name order.
     pub fn with_overrides(dir: &Path) -> Result<Self, RegistryError> {
         let mut reg = Self::builtin();
+        reg.apply_user_dir(dir)?;
+        Ok(reg)
+    }
+
+    /// Insert every `*.toml` provider file of `dir` (file-name order; same id replaces).
+    /// A missing `dir` is not an error.
+    pub fn apply_user_dir(&mut self, dir: &Path) -> Result<(), RegistryError> {
         if !dir.exists() {
-            return Ok(reg);
+            return Ok(());
         }
         let mut files = Vec::new();
         for entry in std::fs::read_dir(dir)? {
@@ -938,9 +947,9 @@ impl Registry {
         for path in files {
             let src = std::fs::read_to_string(&path)?;
             let p = Self::parse_provider(&path.display().to_string(), &src)?;
-            reg.insert(p);
+            self.insert(p);
         }
-        Ok(reg)
+        Ok(())
     }
 
     /// Parse and validate one provider file. `file` is only used in error messages.

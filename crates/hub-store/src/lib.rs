@@ -8,6 +8,7 @@
 
 mod accounts;
 pub mod analytics;
+pub mod catalog;
 mod fsutil;
 pub mod quota;
 mod sealed;
@@ -19,6 +20,7 @@ pub use accounts::{
     LOCKOUT_AFTER, LOCKOUT_BASE_MS, LOCKOUT_MAX_MS,
 };
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
+pub use catalog::{CatalogConfig, CATALOG_AUTO_UPDATE_ENV};
 pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
 pub use sealed::{SecretsKey, SECRETS_KEY_ENV, SECRETS_KEY_FILE_ENV};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
@@ -152,6 +154,9 @@ pub struct Config {
     /// Quota tracking (ADR-011): manual limits and the key-info opt-in.
     #[serde(default)]
     pub quota: QuotaConfig,
+    /// Signed model & price catalog (ADR-013). Auto-update on by default.
+    #[serde(default, skip_serializing_if = "CatalogConfig::is_default")]
+    pub catalog: CatalogConfig,
 }
 
 /// How the hub is exposed publicly.
@@ -223,6 +228,7 @@ impl Default for Config {
             server: ServerConfig::default(),
             profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
             quota: QuotaConfig::default(),
+            catalog: CatalogConfig::default(),
         }
     }
 }
@@ -245,6 +251,7 @@ struct ConfigFile {
     server: Option<ServerConfig>,
     profiles_added: Option<Vec<String>>,
     quota: Option<QuotaConfig>,
+    catalog: Option<CatalogConfig>,
 }
 
 impl ConfigFile {
@@ -267,6 +274,7 @@ impl ConfigFile {
             server: self.server.unwrap_or_default(),
             profiles_added: self.profiles_added.unwrap_or_default(),
             quota: self.quota.unwrap_or_default(),
+            catalog: self.catalog.unwrap_or_default(),
         }
     }
 }
