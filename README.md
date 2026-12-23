@@ -9,7 +9,7 @@
 
 **Built in Rust 🦀.** One local endpoint for Claude Code, Codex, Cline, OpenCode and more.
 
-A single ~15 MB native binary, memory-safe, about 26 MB of RAM at idle. No Node, no Docker.<br>
+A single ~15 MB native binary, memory-safe, about 26 MB of RAM at idle. No Node, no Docker required.<br>
 Smart fallback, multi-account keys, explainable routing, and fewer tokens spent on noisy tool output.
 
 [![CI](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml/badge.svg)](https://github.com/modoro-digital/9AiHub/actions/workflows/ci.yml)
@@ -20,7 +20,7 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)](https://github.com/modoro-digital/9AiHub/releases)
 [![GitHub stars](https://img.shields.io/github/stars/modoro-digital/9AiHub?style=social)](https://github.com/modoro-digital/9AiHub/stargazers)
 
-[Quick start](#quick-start) · [Features](#features) · [Supported tools](#supported-tools) · [Providers](#providers) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Features](#features) · [Team / VPS](#run-it-for-your-team-vps--docker) · [Supported tools](#supported-tools) · [Providers](#providers) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 🇬🇧 **English** · [🇨🇳 简体中文](docs/i18n/README.zh-CN.md) · [🇯🇵 日本語](docs/i18n/README.ja.md) · [🇰🇷 한국어](docs/i18n/README.ko.md) · [🇪🇸 Español](docs/i18n/README.es.md) · [🇧🇷 Português (Brasil)](docs/i18n/README.pt-BR.md) · [🇷🇺 Русский](docs/i18n/README.ru.md) · [🇩🇪 Deutsch](docs/i18n/README.de.md) · [🇫🇷 Français](docs/i18n/README.fr.md) · [🇻🇳 Tiếng Việt](docs/i18n/README.vi.md) · [🇮🇩 Bahasa Indonesia](docs/i18n/README.id.md)
 
@@ -32,6 +32,21 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 > (118 on `main`, shipping in the next release) and 13 coding tools. It is early software: expect rough
 > edges and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
+
+**What's in the download vs. on `main`**
+
+| | v0.2.0 download | `main` (next release) |
+|---|:---:|:---:|
+| Router, fallback tiers, multi-account keys, Squeeze, savings ledger, budgets | ✅ | ✅ |
+| Desktop app, web dashboard, read-only sharing, Codex via `/v1/responses` | ✅ | ✅ |
+| Providers | 22 | 118 |
+| Free tiers + `hub/free` profile | | ✅ |
+| [Quota tracking](#quota-tracking) and [combo models](#combo-models) | | ✅ |
+| [Accounts, hub keys with limits, your own domain](#remote-access-accounts-and-hub-keys) | | ✅ |
+| [Team hub on a VPS (Docker + HTTPS)](#run-it-for-your-team-vps--docker) | | ✅ |
+| [CLI Bridge](#cli-bridge-experimental-opt-in) (experimental) | | ✅ |
+
+To try `main` today, build from source (see [Install](#1-install)).
 
 ---
 
@@ -342,6 +357,9 @@ docker compose up -d                                  # 9AIHub + Caddy (automati
 docker compose exec 9aihub 9aihub user add admin --owner
 ```
 
+The `ghcr.io/modoro-digital/9aihub` image is published with the next release. Until then, uncomment
+the `build:` line in `deploy/docker-compose.yml` to build the image from this checkout.
+
 Then sign in at `https://hub.example.com`. Without Docker: `9aihub serve --server --public-url
 https://hub.example.com` behind any TLS reverse proxy, with the systemd unit in
 [`deploy/9aihub.service`](deploy/9aihub.service). Backups, upgrades, key rotation and firewall:
@@ -628,7 +646,9 @@ use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 **Next**
 - **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
 
-Out of scope: web-scraped "free" providers, MITM interception, image/audio endpoints, multi-user server mode.
+- **Signed desktop builds** (macOS notarization, Windows code signing) and a Homebrew tap
+
+Out of scope: web-scraped "free" providers, MITM interception, reusing subscription tokens, image/audio endpoints.
 
 ## FAQ
 
@@ -661,6 +681,14 @@ subscription OAuth tokens. The experimental, opt-in [CLI Bridge](#cli-bridge-exp
 drives your own installed official CLI instead (on `main`, coming in the next release). Otherwise use
 API keys, free tiers or local models. See
 [Subscriptions & Terms of Service](#subscriptions--terms-of-service).
+
+### Can my team share one hub?
+
+Yes, on `main` (next release). Run it on a VPS in [server mode](#run-it-for-your-team-vps--docker):
+the admin adds the API keys the company pays for and gives each person an account and a hub key with
+its own token, USD, rate and model limits, with an audit log. Share API keys this way, not consumer
+subscriptions: Claude Pro/Max, ChatGPT Plus and similar plans are per person, so the CLI Bridge is
+off in server mode.
 
 ### Why Rust?
 

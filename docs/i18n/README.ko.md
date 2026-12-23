@@ -24,6 +24,8 @@
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · 🇰🇷 **한국어** · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> 이 번역은 v0.2.0 다운로드 버전 기준입니다. `main`의 새 기능(118개 제공자, 무료 티어, 할당량 추적, 콤보 모델, 계정과 허브 키, VPS 팀 배포, CLI Bridge)은 [영어 README](../../README.md)를 참고하세요.
+
 ![9AIHub 데스크톱 앱: 개요](../../docs/images/overview.png)
 
 </div>

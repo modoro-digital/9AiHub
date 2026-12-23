@@ -24,6 +24,8 @@ Fallback intelligent, plusieurs clés par fournisseur, routage explicable et moi
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · 🇫🇷 **Français** · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> Cette traduction couvre le téléchargement v0.2.0. Pour les nouveautés sur `main` (118 fournisseurs, offres gratuites, suivi des quotas, modèles combo, comptes et clés du hub, hub d'équipe sur un VPS, CLI Bridge), voir le [README en anglais](../../README.md).
+
 ![Application de bureau 9AIHub : vue d'ensemble](../../docs/images/overview.png)
 
 </div>

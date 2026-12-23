@@ -24,6 +24,8 @@
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · 🇷🇺 **Русский** · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> Этот перевод описывает загрузку v0.2.0. Новое в `main` (118 провайдеров, бесплатные тарифы, отслеживание квот, комбо-модели, аккаунты и ключи хаба, командный хаб на VPS, CLI Bridge) — в [английском README](../../README.md).
+
 ![Десктопное приложение 9AIHub: обзор](../../docs/images/overview.png)
 
 </div>
