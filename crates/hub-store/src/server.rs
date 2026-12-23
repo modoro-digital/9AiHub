@@ -12,6 +12,8 @@ pub const SERVER_ENV: &str = "NINEAIHUB_SERVER";
 pub const PUBLIC_URL_ENV: &str = "NINEAIHUB_PUBLIC_URL";
 /// Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is trusted.
 pub const TRUSTED_PROXIES_ENV: &str = "NINEAIHUB_TRUSTED_PROXIES";
+/// `1`/`true` keeps trial-only providers (NVIDIA NIM, Cohere) in `hub/free` (ADR-014).
+pub const FREE_INCLUDE_TRIAL_ENV: &str = "NINEAIHUB_FREE_INCLUDE_TRIAL";
 
 /// `[server]` in `config.toml`. Off by default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -26,6 +28,11 @@ pub struct ServerConfig {
     /// `X-Forwarded-For`. Loopback is always trusted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub trusted_proxies: Vec<String>,
+    /// Keep trial-only providers (NVIDIA API Catalog, Cohere trial keys) in the built-in
+    /// `hub/free` profile on a shared server (ADR-014). Off by default: their trial terms
+    /// cover the key owner's own testing/evaluation, not a company-wide production hub.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free_include_trial_providers: bool,
 }
 
 fn truthy(v: &str) -> bool {
@@ -52,6 +59,9 @@ impl ServerConfig {
         }
         if let Some(v) = get(PUBLIC_URL_ENV).filter(|v| !v.trim().is_empty()) {
             self.public_url = Some(v.trim().to_string());
+        }
+        if let Some(v) = get(FREE_INCLUDE_TRIAL_ENV).filter(|v| !v.trim().is_empty()) {
+            self.free_include_trial_providers = truthy(&v);
         }
         if let Some(v) = get(TRUSTED_PROXIES_ENV).filter(|v| !v.trim().is_empty()) {
             self.trusted_proxies = v
@@ -87,6 +97,7 @@ impl ServerConfig {
             host,
             https,
             trusted_proxies,
+            free_include_trial_providers: self.free_include_trial_providers,
         }))
     }
 }
@@ -147,6 +158,8 @@ pub struct ServerMode {
     pub https: bool,
     /// Proxies whose forwarding headers are trusted for the client IP.
     pub trusted_proxies: Vec<TrustedProxy>,
+    /// `[server] free_include_trial_providers` (ADR-014).
+    pub free_include_trial_providers: bool,
 }
 
 impl ServerMode {
@@ -271,11 +284,26 @@ mod tests {
     }
 
     #[test]
+    fn free_include_trial_providers_from_file_and_env() {
+        let c: ServerConfig = toml::from_str("enabled = true\npublic_url = \"https://h.example.com\"\nfree_include_trial_providers = true").unwrap();
+        assert!(c.free_include_trial_providers);
+        assert!(c.resolve().unwrap().unwrap().free_include_trial_providers);
+        let d = ServerConfig::default();
+        assert!(!d.free_include_trial_providers);
+        let e = d.with_vars(|k| (k == FREE_INCLUDE_TRIAL_ENV).then(|| "1".to_string()));
+        assert!(e.free_include_trial_providers);
+        // Not written back when off.
+        let out = toml::to_string(&ServerConfig::default()).unwrap();
+        assert!(!out.contains("free_include"));
+    }
+
+    #[test]
     fn rejects_unsafe_public_urls() {
         let on = |u: &str| ServerConfig {
             enabled: true,
             public_url: Some(u.into()),
             trusted_proxies: vec![],
+            ..Default::default()
         };
         assert!(ServerConfig {
             enabled: true,

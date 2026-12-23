@@ -8,6 +8,7 @@ fn router() -> RouterConfig {
         profiles: vec![],
         default_profile: "balanced".into(),
         model_map: Default::default(),
+        ..Default::default()
     }
 }
 

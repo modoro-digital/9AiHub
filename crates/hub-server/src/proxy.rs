@@ -16,7 +16,9 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use futures::{Stream, StreamExt};
-use hub_ir::{ChatRequest, ChatResponse, ContentPart, StreamEvent, Usage, WireFormat};
+use hub_ir::{
+    ChatRequest, ChatResponse, ContentPart, StopReason, StreamEvent, Tool, Usage, WireFormat,
+};
 use hub_registry::AuthKind;
 use hub_router::{
     classify, Attempt, BudgetReservation, ErrorClass, Outcome, RouteError, RouteRequest,
@@ -24,7 +26,8 @@ use hub_router::{
 use hub_store::{RequestLog, BILLING_SUBSCRIPTION};
 use hub_translate::{
     decode_request, decode_response, encode_error, encode_request, encode_response,
-    encode_responses_response, ResponsesContext, SseParser, StreamDecoder, StreamEncoder,
+    encode_responses_response, recover_response, ResponsesContext, SseParser, StreamDecoder,
+    StreamEncoder, StreamRecovery,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -46,6 +49,11 @@ const NON_STREAM_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_MODEL_CHARS: usize = 256;
 /// Error recorded when the upstream stream hits EOF without a terminal event.
 pub(crate) const TRUNCATED_MSG: &str = "upstream stream ended unexpectedly";
+/// Upstream bytes held before the first meaningful stream event; past this the
+/// stream commits anyway (ADR-014 empty-reply failover is best effort).
+const PRECOMMIT_MAX_BYTES: usize = 1 << 20;
+/// Failure text for a 200 answer without content (ADR-014).
+const EMPTY_REPLY_MSG: &str = "empty reply (no text or tool call)";
 
 fn origin_local(origin: Option<Extension<RequestOrigin>>) -> bool {
     origin.is_some_and(|o| o.0.local)
@@ -220,6 +228,12 @@ struct Ctx {
     /// the tier-budget reservation above: one counts per-key limits, the other a
     /// profile tier's daily budget.
     key_reservation: Option<Reservation>,
+    /// Session hash for stickiness (ADR-014); pinned to the attempt that answers.
+    session: Option<String>,
+    /// Declared tools when text tool-call recovery applies (ADR-014).
+    recover_tools: Option<Arc<Vec<Tool>>>,
+    /// Fail over on an empty 200 answer while other attempts remain (ADR-014).
+    empty_failover: bool,
     done: bool,
 }
 
@@ -331,6 +345,9 @@ impl Ctx {
         let cost = registry.cost_on_tier(&a.provider, &a.model, &cost_usage, on_free_tier);
         let latency = self.started.elapsed().as_millis() as u64;
         let now = Instant::now();
+        if let (None, Some(s)) = (&error, &self.session) {
+            st.router.stick(s, a, now);
+        }
         match &error {
             None => st.router.report(
                 a,
@@ -469,6 +486,9 @@ pub(crate) async fn handle(
         responses: None,
         reservation: None,
         key_reservation: None,
+        session: None,
+        recover_tools: None,
+        empty_failover: false,
         done: false,
     };
 
@@ -550,6 +570,23 @@ pub(crate) async fn handle(
         }
     }
 
+    let (sticky_on, recover_on, empty_on) = {
+        let cfg = st.config.read();
+        (
+            cfg.router.sticky.enabled,
+            cfg.router.recover_tool_calls,
+            cfg.router.empty_reply_failover,
+        )
+    };
+    if sticky_on {
+        let scope = hub_key.as_ref().map_or("owner", |k| k.id.as_str());
+        ctx.session = Some(crate::session::session_key(scope, &headers, &req).hash);
+    }
+    if recover_on && hub_translate::recover::applies(&req.tools, req.tool_choice.as_ref()) {
+        ctx.recover_tools = Some(Arc::new(req.tools.clone()));
+    }
+    ctx.empty_failover = empty_on;
+
     let route_req = RouteRequest {
         model: req.model.clone(),
         needs_tools: !req.tools.is_empty(),
@@ -561,6 +598,7 @@ pub(crate) async fn handle(
             .as_ref()
             .map(|k| k.limits.models.clone())
             .filter(|m| !m.is_empty()),
+        session: ctx.session.clone(),
     };
     st.router.roll_day(&util::today());
     let attempts = match st.router.plan_or_cooling(&route_req, Instant::now()) {
@@ -847,6 +885,17 @@ async fn run_attempts(
             if resp_ir.model.is_empty() {
                 resp_ir.model = a.model.clone();
             }
+            let recovered = ctx
+                .recover_tools
+                .as_ref()
+                .map_or(0, |t| recover_response(&mut resp_ir, t));
+            if ctx.empty_failover && n < attempts.len() && is_empty_reply(&resp_ir) {
+                report_failure(&st, a, ErrorClass::Transient, None, EMPTY_REPLY_MSG);
+                tracing::info!(route = %format!("{}/{}", a.provider, a.model), "empty reply; trying the next candidate");
+                fail_with(&mut failures, EMPTY_REPLY_MSG, ErrorClass::Transient);
+                continue;
+            }
+            let recovered_note = recovered_note(recovered);
             ctx.set_attempt(a, n);
             ctx.log.route_reason = explain(&a.reason, &failures);
             ctx.reservation = reservation.take();
@@ -860,19 +909,17 @@ async fn run_attempts(
                 }
                 frames.extend(enc.finish());
                 let ttft = ctx_elapsed(&ctx);
-                ctx.complete(
-                    a,
-                    usage,
-                    Some(ttft),
-                    None,
+                let note = join_notes(
                     Some("upstream answered stream:true with JSON; re-streamed"),
+                    recovered_note.as_deref(),
                 );
+                ctx.complete(a, usage, Some(ttft), None, note.as_deref());
                 let mut out = sse_response(Body::from(frames.concat()));
                 route_headers_with(&mut out, a, n, warning.as_deref());
                 return out;
             }
             let body = ctx.encode_client_response(&resp_ir);
-            ctx.complete(a, usage, None, None, None);
+            ctx.complete(a, usage, None, None, recovered_note.as_deref());
             let mut out = Json(body).into_response();
             route_headers_with(&mut out, a, n, warning.as_deref());
             return out;
@@ -882,7 +929,8 @@ async fn run_attempts(
         let mut upstream_stream: UpstreamStream = Box::pin(resp.bytes_stream());
         let mut parser = SseParser::new();
         let mut decoder = StreamDecoder::new(provider.wire);
-        let pre = precommit(&mut upstream_stream, &mut parser, &mut decoder).await;
+        let allow_empty = ctx.empty_failover && n < attempts.len();
+        let pre = precommit(&mut upstream_stream, &mut parser, &mut decoder, allow_empty).await;
         let pre = match pre {
             Ok(v) => v,
             Err(e) => {
@@ -1068,14 +1116,48 @@ type UpstreamStream =
 /// `Start`, role-only chunks, usage and empty block starts do not commit, so an
 /// upstream error right after `message_start` still falls back.
 fn commits(ev: &StreamEvent) -> bool {
-    matches!(
-        ev,
-        StreamEvent::TextDelta { .. }
-            | StreamEvent::ThinkingDelta { .. }
-            | StreamEvent::ToolUseStart { .. }
-            | StreamEvent::RedactedThinking { .. }
-            | StreamEvent::Stop { .. }
-    )
+    meaningful(ev)
+        || matches!(
+            ev,
+            StreamEvent::TextDelta { .. }
+                | StreamEvent::ThinkingDelta { .. }
+                | StreamEvent::Stop { .. }
+        )
+}
+
+/// Content a client can use (ADR-014): non-blank text or reasoning, a tool call.
+fn meaningful(ev: &StreamEvent) -> bool {
+    match ev {
+        StreamEvent::TextDelta { text, .. } | StreamEvent::ThinkingDelta { text, .. } => {
+            !text.trim().is_empty()
+        }
+        StreamEvent::ToolUseStart { .. } | StreamEvent::RedactedThinking { .. } => true,
+        _ => false,
+    }
+}
+
+/// A 200 answer with nothing in it (ADR-014). A content-filter stop is a real answer.
+pub(crate) fn is_empty_reply(r: &ChatResponse) -> bool {
+    r.stop_reason != StopReason::ContentFilter
+        && !r.content.iter().any(|p| match p {
+            ContentPart::Text { text, .. } | ContentPart::Thinking { text, .. } => {
+                !text.trim().is_empty()
+            }
+            ContentPart::ToolUse { .. } | ContentPart::RedactedThinking { .. } => true,
+            _ => false,
+        })
+}
+
+fn recovered_note(n: usize) -> Option<String> {
+    (n > 0).then(|| format!("recovered {n} tool call(s) from text"))
+}
+
+fn join_notes(a: Option<&str>, b: Option<&str>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+        (Some(x), None) | (None, Some(x)) => Some(x.to_string()),
+        (None, None) => None,
+    }
 }
 
 /// Parse `chunk` and decode its events into `out`. `Err` = unusable upstream data.
@@ -1166,25 +1248,46 @@ fn first_error(events: &[StreamEvent]) -> Option<PreFail> {
 
 /// Read until the stream commits (first content event). `Err` = fall back to
 /// the next attempt; nothing has been sent to the client yet.
+///
+/// With `allow_empty` (ADR-014: another attempt remains), only meaningful content
+/// commits; an answer that stops without any is an empty reply → `Err`.
 async fn precommit<S>(
     upstream: &mut S,
     parser: &mut SseParser,
     decoder: &mut StreamDecoder,
+    allow_empty: bool,
 ) -> Result<Pre, PreFail>
 where
     S: Stream<Item = Result<Bytes, reqwest::Error>> + Unpin,
 {
     let mut events: Vec<StreamEvent> = Vec::new();
     let deadline = Instant::now() + FIRST_EVENT_TIMEOUT;
+    let mut held_bytes = 0usize;
+    let commit = |events: &[StreamEvent], held_bytes: usize| -> Option<Result<(), PreFail>> {
+        if !allow_empty || held_bytes > PRECOMMIT_MAX_BYTES {
+            return events.iter().any(commits).then_some(Ok(()));
+        }
+        if events.iter().any(meaningful) {
+            return Some(Ok(()));
+        }
+        events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::Stop { .. }))
+            .then(|| Err(PreFail::transient(EMPTY_REPLY_MSG)))
+    };
     loop {
         if let Some(f) = first_error(&events) {
             return Err(f);
         }
-        if events.iter().any(commits) {
-            return Ok(Pre {
-                events,
-                ended: false,
-            });
+        match commit(&events, held_bytes) {
+            Some(Ok(())) => {
+                return Ok(Pre {
+                    events,
+                    ended: false,
+                })
+            }
+            Some(Err(f)) => return Err(f),
+            None => {}
         }
         let left = deadline.saturating_duration_since(Instant::now());
         match tokio::time::timeout(left, upstream.next()).await {
@@ -1206,11 +1309,15 @@ where
                         "upstream stream ended before any content"
                     }));
                 }
-                if events.iter().any(commits) {
-                    return Ok(Pre {
-                        events,
-                        ended: true,
-                    });
+                match commit(&events, held_bytes) {
+                    Some(Ok(())) => {
+                        return Ok(Pre {
+                            events,
+                            ended: true,
+                        })
+                    }
+                    Some(Err(f)) => return Err(f),
+                    None => {}
                 }
                 return Err(PreFail::transient(
                     "upstream stream ended before any content",
@@ -1218,6 +1325,7 @@ where
             }
             Ok(Some(Err(e))) => return Err(PreFail::transient(transport_message(&e))),
             Ok(Some(Ok(chunk))) => {
+                held_bytes += chunk.len();
                 feed_chunk(parser, decoder, &chunk, &mut events).map_err(PreFail::transient)?;
             }
         }
@@ -1289,7 +1397,17 @@ async fn pump(
     };
     let mut ended = pre.ended;
     let mut client_gone = false;
-    let frames = ps.frames(&pre.events);
+    let mut recovery = ctx
+        .recover_tools
+        .as_ref()
+        .map(|t| StreamRecovery::new((**t).clone()));
+    let mut filter = |evs: Vec<StreamEvent>| -> Vec<StreamEvent> {
+        match recovery.as_mut() {
+            Some(r) => evs.into_iter().flat_map(|e| r.push(e)).collect(),
+            None => evs,
+        }
+    };
+    let frames = ps.frames(&filter(pre.events));
     if !send_frames(&tx, frames).await {
         client_gone = true;
     }
@@ -1330,24 +1448,35 @@ async fn pump(
         if evs.iter().any(|e| matches!(e, StreamEvent::Error { .. })) {
             ended = true;
         }
-        let frames = ps.frames(&evs);
+        let frames = ps.frames(&filter(evs));
         if !send_frames(&tx, frames).await {
             client_gone = true;
         }
         // Parsing is CPU work: let other tasks run between upstream chunks.
         tokio::task::yield_now().await;
     }
+    let recovered = match recovery.as_mut() {
+        Some(r) => {
+            let held = r.finish();
+            if !client_gone && !send_frames(&tx, ps.frames(&held)).await {
+                client_gone = true;
+            }
+            r.recovered()
+        }
+        None => 0,
+    };
     if !client_gone {
         let tail = ps.enc.finish();
         let _ = send_frames(&tx, tail).await;
     }
     drop(tx);
     drop(upstream);
-    let note = if client_gone {
-        Some("client closed the stream early")
-    } else {
-        None
-    };
+    let recovered = recovered_note(recovered);
+    let note = join_notes(
+        client_gone.then_some("client closed the stream early"),
+        recovered.as_deref(),
+    );
+    let note = note.as_deref();
     let PumpState {
         usage,
         ttft_ms,

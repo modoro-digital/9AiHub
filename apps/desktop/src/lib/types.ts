@@ -188,6 +188,8 @@ export interface ProviderView {
   docs?: string | null;
   /** Official free tier (`[free_tier]` in the provider file). */
   free_tier?: FreeTier | null;
+  /** Server mode (ADR-014): why `hub/free` skips this provider (trial-only terms). */
+  free_profile_excluded?: string | null;
   /** "bearer" | "header" | "none" */
   auth_kind: string;
   open_catalog: boolean;

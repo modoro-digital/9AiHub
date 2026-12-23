@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 mod anthropic;
 mod gemini;
 mod openai;
+pub mod recover;
 mod responses;
 mod sse;
 mod stream_decode;
@@ -21,6 +22,7 @@ mod util;
 
 pub use anthropic::DEFAULT_MAX_TOKENS;
 pub use gemini::clean_schema as clean_gemini_schema;
+pub use recover::{recover_response, StreamRecovery};
 pub use responses::ResponsesContext;
 
 #[derive(Debug, thiserror::Error)]

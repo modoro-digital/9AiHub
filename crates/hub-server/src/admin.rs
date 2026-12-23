@@ -151,6 +151,9 @@ struct ProviderView<'a> {
     /// Official free tier (`[free_tier]`), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     free_tier: Option<&'a hub_registry::FreeTier>,
+    /// Why `hub/free` skips this provider (server mode, ADR-014).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free_profile_excluded: Option<String>,
     auth_kind: &'static str,
     open_catalog: bool,
     /// Created from the app (`POST /api/custom-providers`); deletable.
@@ -223,6 +226,7 @@ pub(crate) fn provider_list(st: &AppState, viewer: bool) -> Response {
             signup_url: p.signup_url.as_deref(),
             docs: p.docs.as_deref(),
             free_tier: p.free_tier.as_ref(),
+            free_profile_excluded: st.router.free_exclusion(&p.id),
             auth_kind: auth_kind(&p.auth),
             open_catalog: p.open_catalog,
             custom: crate::custom::is_custom_id(&p.id),

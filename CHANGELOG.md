@@ -8,6 +8,27 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Routing reliability** (ADR-014).
+  - *Session stickiness:* follow-up turns prefer the account + model that served the previous turn
+    while it is healthy and allowed, so provider prompt caches keep hitting. Session key from
+    `x-claude-code-session-id` (+ agent id), Codex `session-id`/`session_id`, body
+    `prompt_cache_key`, `x-session-id`/`x-session-affinity`, or a hash of the system prompt and first
+    user message; scoped per hub key and requested model; SHA-256 only, in memory, sliding 1 h TTL
+    (`[router.sticky]`). Broken on cooldown, quota, budget, allowlist or capability; route reasons
+    start with `sticky:` or say the pin was dropped.
+  - *Tool-call recovery:* text tool calls (Hermes/Qwen `<tool_call>`, Mistral `[TOOL_CALLS]`, Llama
+    `<|python_tag|>`, fenced or bare JSON) become real tool calls in every client format when they
+    name a declared tool and the arguments fit its schema; streaming holds only text that still
+    looks like a call (≤ 64 KiB). `[router] recover_tool_calls` (default on); route note
+    `recovered N tool call(s) from text`.
+  - *Empty-reply failover:* a 200 with no text, tool call or reasoning (non-streaming, JSON answers
+    to `stream: true`, and streams before the first byte) cools that key + model down briefly and
+    tries the next candidate; the last candidate's empty answer is returned. `[router]
+    empty_reply_failover` (default on). Removed from the roadmap.
+  - *Server mode:* `hub/free` skips NVIDIA API Catalog and Cohere trial keys (their trial terms do
+    not cover a shared production hub); `[server] free_include_trial_providers = true` or
+    `NINEAIHUB_FREE_INCLUDE_TRIAL=1` opts back in. `/api/providers` carries
+    `free_profile_excluded`, shown on the Providers → Free tiers cards.
 - **Quota tracking** (ADR-011). A Quota page shows % used and time to reset per provider account and
   per hub key, with warning (≥ 80 %) and exhausted badges on provider cards and the health page.
   Sources: rate-limit headers read passively from normal responses (OpenAI/Groq-style

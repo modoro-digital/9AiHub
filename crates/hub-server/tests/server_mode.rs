@@ -29,6 +29,7 @@ async fn server() -> Srv {
         enabled: true,
         public_url: Some(format!("https://{HOST}")),
         trusted_proxies: vec![],
+        ..Default::default()
     };
     let handle = start_with_server(
         ServerOptions {
@@ -387,10 +388,100 @@ async fn rejects_insecure_public_url() {
             enabled: true,
             public_url: Some("http://hub.example.com".into()),
             trusted_proxies: vec![],
+            ..Default::default()
         }),
     )
     .await
     .err()
     .expect("plain http public URL must be refused");
     assert!(format!("{err:#}").contains("https"), "{err:#}");
+}
+
+#[tokio::test]
+async fn hub_free_skips_trial_only_providers_unless_opted_in() {
+    let srv = server().await;
+    let st = srv.handle.state().clone();
+    hub_server::create_user(&st.store, "owner", OWNER_PW, UserRole::Owner).unwrap();
+    let owner = srv.login("owner", OWNER_PW, Via::Proxy).await;
+    let up = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "c1", "object": "chat.completion", "created": 1, "model": "m",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "free"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4}
+        })))
+        .mount(&up)
+        .await;
+    for p in ["nvidia", "cohere", "groq"] {
+        let r = srv
+            .as_session(
+                Method::POST,
+                &format!("/api/providers/{p}/accounts"),
+                Via::Proxy,
+                &owner,
+            )
+            .json(&json!({"label": p, "api_key": format!("key-{p}"), "base_url": up.uri()}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 201, "{p}");
+    }
+    let provs: Value = srv
+        .as_session(Method::GET, "/api/providers", Via::Proxy, &owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let find = |id: &str| {
+        provs
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    assert!(find("nvidia")["free_profile_excluded"]
+        .as_str()
+        .unwrap()
+        .contains("NVIDIA API Catalog trial terms"));
+    assert!(find("cohere")["free_profile_excluded"].is_string());
+    assert!(find("groq").get("free_profile_excluded").is_none());
+
+    // hub/free uses only the non-trial provider, and the route reason says why.
+    let plan = st
+        .router
+        .plan(
+            &hub_router::RouteRequest {
+                model: "hub/free".into(),
+                ..Default::default()
+            },
+            std::time::Instant::now(),
+        )
+        .unwrap();
+    assert!(plan.iter().all(|a| a.provider == "groq"), "{plan:?}");
+    assert!(plan[0].reason.contains("nvidia/"));
+
+    // The admin can opt back in.
+    let mut mode = (*st.server_mode().unwrap()).clone();
+    mode.free_include_trial_providers = true;
+    st.set_server_mode(Some(mode));
+    assert!(st.router.free_exclusion("nvidia").is_none());
+    let plan = st
+        .router
+        .plan(
+            &hub_router::RouteRequest {
+                model: "hub/free".into(),
+                ..Default::default()
+            },
+            std::time::Instant::now(),
+        )
+        .unwrap();
+    assert_eq!(plan[0].provider, "nvidia");
+    // Outside server mode nothing is excluded.
+    st.set_server_mode(None);
+    assert!(st.router.free_exclusion("cohere").is_none());
+    srv.handle.shutdown().await;
 }

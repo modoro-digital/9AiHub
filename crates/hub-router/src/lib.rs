@@ -9,12 +9,14 @@
 
 mod combo;
 pub mod quota;
+mod sticky;
 
 pub use combo::{
     allow_glob, explicitly_granted, find_combo, valid_combo_name, validate_combo, validate_combos,
     Combo, ComboStrategy, ComboTarget, MAX_COMBO_TARGETS, MAX_COMBO_WEIGHT,
 };
 pub use quota::{parse_rate_limit_headers, parse_reset, RateWindow};
+pub use sticky::{StickyConfig, StickyTarget};
 
 use hub_registry::{Capability, Registry};
 use parking_lot::{Mutex, RwLock};
@@ -32,6 +34,30 @@ pub const PROFILE_PREFIX: &str = "hub/";
 pub const FREE_PROFILE: &str = "free";
 /// Id of the built-in profile that tries CLI bridges first (ADR-009).
 pub const SUBSCRIPTION_PROFILE: &str = "subscription";
+
+/// Providers whose free access is a personal trial, skipped by `hub/free` when the hub
+/// runs as a shared server (ADR-010 server mode, ADR-014). The admin can opt back in
+/// with `[server] free_include_trial_providers = true`.
+///
+/// - NVIDIA API Catalog (build.nvidia.com): the API Trial Terms of Service allow use
+///   "for internal testing and evaluation purposes, not in production" (§1.4), "without
+///   use … in production" (§1.2), and forbid making the service "available to others"
+///   (§4.2). <https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf>
+/// - Cohere trial keys: not for production or commercial use (<https://cohere.com/pricing>);
+///   trial keys are for testing and proofs of concept (<https://docs.cohere.com/docs/cohere-faqs>).
+pub const SERVER_FREE_EXCLUDED: &[(&str, &str)] = &[
+    (
+        "nvidia",
+        "NVIDIA API Catalog trial terms allow internal testing and evaluation only, not \
+         production or sharing (server mode; set [server] free_include_trial_providers to \
+         override)",
+    ),
+    (
+        "cohere",
+        "Cohere trial keys are not for production or commercial use (server mode; set \
+         [server] free_include_trial_providers to override)",
+    ),
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tier {
@@ -202,6 +228,19 @@ pub struct RouterConfig {
     /// User-named model aliases (ADR-012), e.g. `my-coder` → ordered targets.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub combos: Vec<Combo>,
+    /// Session stickiness (ADR-014): follow-up turns prefer the previous account + model.
+    #[serde(skip_serializing_if = "StickyConfig::is_default")]
+    pub sticky: StickyConfig,
+    /// Turn tool calls that a model wrote as text into real tool calls (ADR-014).
+    #[serde(skip_serializing_if = "is_true")]
+    pub recover_tool_calls: bool,
+    /// Treat an empty 200 answer as a failure and try the next candidate (ADR-014).
+    #[serde(skip_serializing_if = "is_true")]
+    pub empty_reply_failover: bool,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 impl Default for RouterConfig {
@@ -211,6 +250,9 @@ impl Default for RouterConfig {
             default_profile: "balanced".into(),
             model_map: BTreeMap::new(),
             combos: Vec::new(),
+            sticky: StickyConfig::default(),
+            recover_tool_calls: true,
+            empty_reply_failover: true,
         }
     }
 }
@@ -237,6 +279,9 @@ pub struct RouteRequest {
     /// combo targets matching it are planned, unless the list names the combo exactly
     /// (ADR-012). `None` = no restriction.
     pub allowed_models: Option<Vec<String>>,
+    /// Opaque session hash (ADR-014). When set and stickiness is on, the account + model
+    /// that served this session's previous turn goes first if it is still usable.
+    pub session: Option<String>,
 }
 
 /// One concrete upstream try, in order.
@@ -593,6 +638,9 @@ struct State {
     round_robin: HashMap<String, u64>,
     health: HashMap<String, Health>,
     spend: Spend,
+    sticky: sticky::StickyCache,
+    /// Providers skipped in `hub/free` (ADR-014, server mode), with the reason.
+    free_excluded: Vec<(String, String)>,
 }
 
 /// A resolved group of targets: one profile tier, or a direct model.
@@ -671,6 +719,8 @@ impl Router {
                 round_robin: HashMap::new(),
                 health: HashMap::new(),
                 spend: Spend::default(),
+                sticky: sticky::StickyCache::default(),
+                free_excluded: Vec::new(),
             }),
         }
     }
@@ -686,15 +736,68 @@ impl Router {
     pub fn config(&self) -> RouterConfig {
         self.state.lock().config.clone()
     }
+    /// Replace the routing config. Session pins are dropped when the profiles,
+    /// combos or model map change, so an edited route takes effect at once.
     pub fn set_config(&self, config: RouterConfig) {
-        self.state.lock().config = config;
+        let mut st = self.state.lock();
+        let routes_changed = st.config.profiles != config.profiles
+            || st.config.combos != config.combos
+            || st.config.model_map != config.model_map
+            || st.config.default_profile != config.default_profile;
+        if routes_changed || !config.sticky.enabled {
+            st.sticky = sticky::StickyCache::default();
+        }
+        st.config = config;
     }
     /// Replace the account list. Health of accounts that still exist is kept.
     pub fn set_accounts(&self, accounts: Vec<AccountRef>) {
         let mut st = self.state.lock();
         let ids: HashSet<&str> = accounts.iter().map(|a| a.id.as_str()).collect();
         st.health.retain(|id, _| ids.contains(id.as_str()));
+        st.sticky.retain_accounts(&ids);
         st.accounts = accounts;
+    }
+
+    /// Providers the built-in `hub/free` profile must skip, each with the reason shown in
+    /// the route explanation (ADR-014: trial-only providers in server mode).
+    pub fn set_free_exclusions(&self, excluded: Vec<(String, String)>) {
+        self.state.lock().free_excluded = excluded;
+    }
+
+    /// Why `provider` is skipped in `hub/free`, if it is.
+    pub fn free_exclusion(&self, provider: &str) -> Option<String> {
+        self.state
+            .lock()
+            .free_excluded
+            .iter()
+            .find(|(p, _)| p == provider)
+            .map(|(_, r)| r.clone())
+    }
+
+    /// Remember that `attempt` served `session` (call after a successful answer).
+    pub fn stick(&self, session: &str, attempt: &Attempt, now: Instant) {
+        let mut st = self.state.lock();
+        if !st.config.sticky.enabled {
+            return;
+        }
+        let cap = st.config.sticky.max_sessions;
+        st.sticky.put(
+            session,
+            StickyTarget {
+                provider: attempt.provider.clone(),
+                model: attempt.model.clone(),
+                account_id: attempt.account_id.clone(),
+            },
+            cap,
+            now,
+        );
+    }
+
+    /// The remembered target of `session`, if still live.
+    pub fn sticky_target(&self, session: &str, now: Instant) -> Option<StickyTarget> {
+        let mut st = self.state.lock();
+        let ttl = st.config.sticky.ttl();
+        st.sticky.get(session, ttl, now)
     }
 
     /// Resolve `provider/model` (step c). Returns None when the provider is unknown or
@@ -893,15 +996,39 @@ impl Router {
         now: Instant,
     ) -> Result<Vec<Attempt>, PlanFailure> {
         let mut cooling = Vec::new();
-        match self.build_attempts(st, req, groups, note, now, &mut cooling) {
-            Ok(a) => Ok(a),
+        let sticky = match req.session.as_deref() {
+            Some(s) if st.config.sticky.enabled => {
+                let ttl = st.config.sticky.ttl();
+                st.sticky.get(s, ttl, now).map(|t| (s.to_string(), t))
+            }
+            _ => None,
+        };
+        // With a sticky target, plan every candidate so a healthy target late in the
+        // list is not cut off by the attempt cap; the list is trimmed afterwards.
+        let cap = if sticky.is_some() {
+            usize::MAX
+        } else {
+            MAX_ATTEMPTS
+        };
+        match self.build_attempts(st, req, groups, note, now, &mut cooling, cap) {
+            Ok(mut a) => {
+                if let Some((session, target)) = sticky {
+                    apply_sticky(&mut st.sticky, &session, &target, &mut a);
+                }
+                a.truncate(MAX_ATTEMPTS);
+                Ok(a)
+            }
             Err(error) => {
+                if let Some((session, _)) = sticky {
+                    st.sticky.remove(&session);
+                }
                 cooling.sort_by_key(|c| c.remaining);
                 Err(PlanFailure { error, cooling })
             }
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build_attempts(
         &self,
         st: &mut State,
@@ -910,6 +1037,7 @@ impl Router {
         note: &str,
         now: Instant,
         cooling: &mut Vec<CoolingCandidate>,
+        cap: usize,
     ) -> Result<Vec<Attempt>, RouteError> {
         let registry = self.registry();
         let mut attempts: Vec<Attempt> = Vec::new();
@@ -961,6 +1089,12 @@ impl Router {
                         &mut skipped_since_last,
                     );
                     continue;
+                }
+                if g.profile.as_deref() == Some(FREE_PROFILE) {
+                    if let Some((_, why)) = st.free_excluded.iter().find(|(p, _)| p == prov_id) {
+                        skip(format!("{target}: {why}"), &mut skipped_since_last);
+                        continue;
+                    }
                 }
                 if provider.is_bridge() && !req.local {
                     // ADR-009: subscriptions are personal; never through tunnels, remote peers
@@ -1123,7 +1257,7 @@ impl Router {
                         tier: g.tier.clone(),
                         reason,
                     });
-                    if attempts.len() >= MAX_ATTEMPTS {
+                    if attempts.len() >= cap {
                         break 'groups;
                     }
                 }
@@ -1497,6 +1631,41 @@ impl Router {
     }
 }
 
+/// Move the remembered target to the front, or drop the session when it is no
+/// longer a usable candidate (cooling down, exhausted, over budget, not allowed…).
+fn apply_sticky(
+    cache: &mut sticky::StickyCache,
+    session: &str,
+    target: &StickyTarget,
+    attempts: &mut Vec<Attempt>,
+) {
+    let pos = attempts.iter().position(|a| {
+        a.account_id == target.account_id
+            && a.model == target.model
+            && a.provider == target.provider
+    });
+    match pos {
+        Some(i) => {
+            let mut a = attempts.remove(i);
+            a.reason = format!(
+                "sticky: same account+model as this session's previous turn (keeps the prompt \
+                 cache); {}",
+                a.reason
+            );
+            attempts.insert(0, a);
+        }
+        None => {
+            cache.remove(session);
+            if let Some(first) = attempts.first_mut() {
+                first.reason = format!(
+                    "sticky target {}/{} unavailable; routed normally; {}",
+                    target.provider, target.model, first.reason
+                );
+            }
+        }
+    }
+}
+
 fn dur_ms(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
@@ -1704,6 +1873,7 @@ mod tests {
                 default_profile: "main".into(),
                 model_map: BTreeMap::new(),
                 combos: Vec::new(),
+                ..Default::default()
             },
         );
         r.set_accounts(vec![
@@ -2275,6 +2445,7 @@ mod tests {
             default_profile: "x".into(),
             model_map: BTreeMap::new(),
             combos: Vec::new(),
+            ..Default::default()
         };
         let r = Router::new(Arc::new(reg), cfg);
         r.set_accounts(
@@ -2456,6 +2627,159 @@ mod tests {
         ));
     }
 
+    fn sreq(model: &str, session: &str) -> RouteRequest {
+        RouteRequest {
+            model: model.into(),
+            session: Some(session.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sticky_session_keeps_account_while_new_sessions_rotate() {
+        let r = router();
+        let now = Instant::now();
+        let first = r.plan(&sreq("hub/main", "s1"), now).unwrap();
+        assert!(!first[0].reason.contains("sticky"));
+        r.stick("s1", &first[0], now);
+        // Other sessions keep rotating across alpha's two accounts.
+        let other = r.plan(&sreq("hub/main", "s2"), now).unwrap();
+        assert_ne!(other[0].account_id, first[0].account_id);
+        for _ in 0..3 {
+            let p = r.plan(&sreq("hub/main", "s1"), now).unwrap();
+            assert_eq!(p[0].account_id, first[0].account_id);
+            assert_eq!(p[0].model, first[0].model);
+            assert!(p[0].reason.starts_with("sticky:"), "{}", p[0].reason);
+            assert_eq!(p.len(), ids(&p).len());
+        }
+    }
+
+    #[test]
+    fn sticky_breaks_on_cooldown_and_repins_after_failover() {
+        let r = router();
+        let now = Instant::now();
+        let first = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        r.stick("s", &first[0], now);
+        r.report(&first[0], &fail(ErrorClass::RateLimit, None), now);
+        let p = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        assert_ne!(p[0].account_id, first[0].account_id);
+        assert!(p[0]
+            .reason
+            .starts_with("sticky target alpha/alpha-big unavailable"));
+        assert!(r.sticky_target("s", now).is_none(), "entry dropped");
+        r.stick("s", &p[0], now);
+        let again = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        assert_eq!(again[0].account_id, p[0].account_id);
+        assert!(again[0].reason.starts_with("sticky:"));
+    }
+
+    #[test]
+    fn sticky_breaks_on_credential_quota_and_disabled() {
+        let r = router();
+        let now = Instant::now();
+        let first = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        r.stick("s", &first[0], now);
+        r.report(
+            &first[0],
+            &Outcome::Failure {
+                class: ErrorClass::Credential,
+                retry_after: None,
+                message: "HTTP 402 insufficient credit".into(),
+            },
+            now,
+        );
+        let p = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        assert_ne!(p[0].account_id, first[0].account_id);
+        // Account removed from the config: entry is forgotten.
+        r.stick("s", &p[0], now);
+        r.set_accounts(vec![acct("b1", "beta", "Beta key")]);
+        assert!(r.sticky_target("s", now).is_none());
+    }
+
+    #[test]
+    fn sticky_expires_and_can_be_disabled() {
+        let r = router();
+        let now = Instant::now();
+        let first = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        r.stick("s", &first[0], now);
+        let later = now + Duration::from_secs(3601);
+        assert!(r.sticky_target("s", later).is_none());
+        let mut cfg = r.config();
+        cfg.sticky.enabled = false;
+        r.set_config(cfg);
+        r.stick("s", &first[0], now);
+        assert!(r.sticky_target("s", now).is_none());
+        let p = r.plan(&sreq("hub/main", "s"), now).unwrap();
+        assert!(!p[0].reason.contains("sticky"));
+    }
+
+    #[test]
+    fn sticky_target_beyond_attempt_cap_is_still_found() {
+        let mut reg = Registry::default();
+        reg.insert(provider("p", false, vec![model("m", 1000, ALL)]));
+        let cfg = RouterConfig {
+            profiles: vec![],
+            default_profile: "x".into(),
+            ..Default::default()
+        };
+        let r = Router::new(Arc::new(reg), cfg);
+        r.set_accounts(
+            (0..12)
+                .map(|i| acct(&format!("k{i}"), "p", &format!("K{i}")))
+                .collect(),
+        );
+        let now = Instant::now();
+        let target = Attempt {
+            provider: "p".into(),
+            model: "m".into(),
+            account_id: "k11".into(),
+            profile: None,
+            tier: None,
+            reason: String::new(),
+        };
+        r.stick("s", &target, now);
+        let p = r.plan(&sreq("p/m", "s"), now).unwrap();
+        assert_eq!(p.len(), MAX_ATTEMPTS);
+        assert_eq!(p[0].account_id, "k11");
+    }
+
+    #[test]
+    fn free_exclusions_skip_only_hub_free() {
+        let r = Router::new(Arc::new(Registry::builtin()), RouterConfig::default());
+        r.set_accounts(vec![
+            acct("nv", "nvidia", "NIM"),
+            acct("co", "cohere", "Cohere trial"),
+            acct("gm", "gemini", "Gemini free"),
+        ]);
+        let now = Instant::now();
+        let before = r.plan(&req("hub/free"), now).unwrap();
+        assert!(before.iter().any(|a| a.provider == "nvidia"));
+        assert!(before.iter().any(|a| a.provider == "cohere"));
+        r.set_free_exclusions(vec![
+            ("nvidia".into(), "trial terms".into()),
+            ("cohere".into(), "trial terms".into()),
+        ]);
+        let after = r.plan(&req("hub/free"), now).unwrap();
+        assert!(
+            after.iter().all(|a| a.provider == "gemini"),
+            "{:?}",
+            ids(&after)
+        );
+        assert!(after[0]
+            .reason
+            .contains("nvidia/moonshotai/kimi-k3: trial terms"));
+        assert_eq!(r.free_exclusion("nvidia").as_deref(), Some("trial terms"));
+        // A direct request is the admin's explicit choice.
+        let direct = r.plan(&req("nvidia/moonshotai/kimi-k3"), now).unwrap();
+        assert_eq!(direct[0].provider, "nvidia");
+        // Only trial providers configured → nothing usable in hub/free.
+        r.set_accounts(vec![acct("nv", "nvidia", "NIM")]);
+        assert!(matches!(
+            r.plan(&req("hub/free"), now),
+            Err(RouteError::AllUnavailable(_))
+        ));
+    }
+
     #[test]
     fn router_config_fields_are_optional() {
         let cfg: RouterConfig = serde_json::from_value(serde_json::json!({})).unwrap();
@@ -2546,6 +2870,7 @@ mod tests {
                 default_profile: "sub".into(),
                 model_map: BTreeMap::new(),
                 combos: Vec::new(),
+                ..Default::default()
             },
         );
         r.set_accounts(vec![

@@ -323,6 +323,8 @@ async fn requests_with_tools_skip_the_bridge_unless_policy_is_ignore() {
         )
         .await;
     assert_eq!(r.status(), 200);
+    // A new conversation (the first one is pinned to the API account, ADR-014).
+    body["messages"][0]["content"] = json!("hello again");
     let r = hub.anthropic(body).await;
     assert_eq!(r.status(), 200);
     assert_eq!(text_of(&r.json().await.unwrap()), "Hello from Gemini");

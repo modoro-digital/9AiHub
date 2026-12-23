@@ -14,6 +14,11 @@ export function freeModels(p: ProviderView): string[] {
   return p.free_tier?.available ? (p.free_tier.models ?? []) : [];
 }
 
+/** Free-tier models that `hub/free` actually uses here (none when the server excludes the provider). */
+export function usableFreeModels(p: ProviderView): string[] {
+  return p.free_profile_excluded ? [] : freeModels(p);
+}
+
 /** Free tiers with models first (usable by hub/free), then trial credits; connected last. */
 export function sortFree(ps: ProviderView[]): ProviderView[] {
   const rank = (p: ProviderView) => (freeModels(p).length > 0 ? 0 : 1) + (p.accounts.length > 0 ? 2 : 0);
@@ -52,7 +57,11 @@ export function FreeTierCard({ provider: p, onConnect }: { provider: ProviderVie
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
               <p className="truncate text-[13.5px] leading-5 font-medium text-fg">{p.name}</p>
-              {models.length > 0 ? (
+              {p.free_profile_excluded ? (
+                <Badge tone="warn" className="h-[18px] px-1 text-[10.5px]" title={p.free_profile_excluded}>
+                  Not in hub/free on a server
+                </Badge>
+              ) : models.length > 0 ? (
                 <Badge tone="good" className="h-[18px] px-1 text-[10.5px]">
                   hub/free
                 </Badge>
@@ -63,6 +72,9 @@ export function FreeTierCard({ provider: p, onConnect }: { provider: ProviderVie
               )}
             </div>
             <p className="mt-1 text-[12px] leading-snug text-muted">{ft?.notes ?? "Free tier available"}</p>
+            {p.free_profile_excluded && (
+              <p className="mt-1 text-[11.5px] leading-snug text-warn">{p.free_profile_excluded}</p>
+            )}
           </div>
         </div>
         {models.length > 0 && (
