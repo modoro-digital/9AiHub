@@ -20,6 +20,8 @@ pub struct Hub {
 pub async fn hub() -> Hub {
     // Never touch the developer's real keychain from tests.
     std::env::set_var("NINEAIHUB_SECRETS", "file");
+    // Never reach the real catalog from tests (ADR-013).
+    std::env::set_var("NINEAIHUB_CATALOG_AUTO_UPDATE", "0");
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = Paths::under(dir.path());
     let handle = start(ServerOptions {

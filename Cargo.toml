@@ -65,6 +65,7 @@ sha1 = "0.10"
 hmac = "0.12"
 chacha20poly1305 = "0.10"
 base64 = "0.22"
+ed25519-dalek = "3"
 
 # argon2id is deliberately slow; unoptimised debug builds make every test login
 # take seconds. Optimise just the hashing crates in dev/test builds.

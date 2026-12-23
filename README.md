@@ -295,6 +295,20 @@ it is listed in `/v1/models`, and hub-key model allowlists apply to its targets 
 Manage combos on the **Combos** page (drag to reorder, test which target answers) or with
 `9aihub combo add|list|rm|test`. Details: [docs/combos.md](docs/combos.md).
 
+### Free model & price updates
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+New models, price changes, context windows and free tiers reach your hub the day they are merged,
+without upgrading. Other routers sell this as a subscription; here it is free. Every change to
+[`providers/`](providers/) is built into a signed catalog; the hub checks it once a day, verifies
+the Ed25519 signature, refuses older or oversized files, and keeps the last good copy when offline.
+It only updates data: it never changes the endpoint or auth of a provider you already use, and your
+own provider files always win. The request is anonymous (no ids, no telemetry). Turn it off with
+`[catalog] auto_update = false`, or see the version and **Check now** under **Settings → Model catalog**
+and in `9aihub catalog status|update`. Signed updates switch on in the first release that ships the
+catalog's public key. Details: [docs/catalog.md](docs/catalog.md).
+
 ### Budgets
 
 Set `daily_budget_usd` on any tier. Once today's spend on that tier reaches the cap, the tier is
@@ -549,6 +563,7 @@ built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
 |---|---|
 | `NINEAIHUB_HOME` | Put everything (config, providers, database, secrets file) in this one directory |
 | `NINEAIHUB_SECRETS=file` | Store API keys in a `0600` `secrets.json` instead of the OS keychain (headless servers, CI) |
+| `NINEAIHUB_CATALOG_AUTO_UPDATE=0` | Turn off the daily signed catalog check (overrides `[catalog] auto_update`) |
 
 ```toml
 host = "127.0.0.1"
@@ -617,7 +632,9 @@ if you still want them. Full reference: [docs/configuration.md](docs/configurati
   IndexedDB only. They are sent to the provider you chat with and are never written to the hub's
   logs or shared through the viewer link. Delete a conversation and it is gone.
 - **No telemetry.** 9AIHub talks to the providers you configure and nothing else: no analytics,
-  no crash reporting, no update pings.
+  no crash reporting. The one exception is the opt-out [model catalog](docs/catalog.md) check: once
+  a day, an anonymous `GET` of a public, signed file on GitHub (no identifiers, only
+  `User-Agent: 9aihub/<version>`). Turn it off with `[catalog] auto_update = false`.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 

@@ -27,6 +27,7 @@ fn config() -> Config {
         server: ServerConfig::default(),
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         quota: Default::default(),
+        catalog: Default::default(),
     }
 }
 

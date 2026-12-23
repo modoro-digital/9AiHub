@@ -18,6 +18,7 @@ import type {
   Zone,
   AccountPatch,
   BreakdownResponse,
+  CatalogStatus,
   Combo,
   ComboTest,
   QuotaConfig,
@@ -194,6 +195,11 @@ export const api = {
   quota: () => getConnection().then((c) => request<QuotaDoc>("GET", c.role === "user" ? "/api/me/quota" : "/api/quota")),
   saveQuotaConfig: (cfg: QuotaConfig) => request<QuotaDoc>("PUT", "/api/quota/config", cfg),
   refreshQuota: () => request<QuotaDoc>("POST", "/api/quota/refresh"),
+
+  // ---- signed model & price catalog (ADR-013)
+  catalog: () => request<CatalogStatus>("GET", "/api/catalog"),
+  refreshCatalog: () => request<CatalogStatus>("POST", "/api/catalog/refresh"),
+  setCatalogAutoUpdate: (auto_update: boolean) => request<CatalogStatus>("PUT", "/api/catalog", { auto_update }),
 
   // ---- combo models (ADR-012)
   combos: () => request<Combo[]>("GET", "/api/combos"),

@@ -1,4 +1,5 @@
 # Handoff
-**To:** maintainer / next feature cycle.
-Review the PR from branch claude/project-thread-47ei1c. After merge: watch first CI run, tag v0.1.0 to trigger release.yml (draft release).
-Runbook: decisions/sre/9aihub-mvp.md. Reviews: reviews/2026-12-21-*.md. Next: v0.2 scope in status.md.
+**To:** maintainer (signed-catalog, ADR-013). PR from claude/signed-catalog.
+Before signed updates work: (1) `cargo run -p hub-registry --bin catalog-tool -- keygen`,
+(2) add secret `CATALOG_SIGNING_KEY`, (3) set `CATALOG_PUBLIC_KEY` in crates/hub-registry/src/catalog.rs,
+then run the Catalog workflow once. Runbook: docs/catalog.md.

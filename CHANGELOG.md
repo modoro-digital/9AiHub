@@ -8,6 +8,19 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Free, signed, self-updating model & price catalog** (ADR-013, [docs/catalog.md](docs/catalog.md)).
+  `.github/workflows/catalog.yml` builds `catalog.json` from `providers/*.toml` on every push to
+  `main` that changes them, signs it with Ed25519 (`CATALOG_SIGNING_KEY` secret) and publishes it on
+  the `catalog` branch. Hubs (desktop, `9aihub serve`, server mode) check it once a day with
+  `If-None-Match`/`If-Modified-Since`, verify the signature before parsing, reject rollbacks, other
+  schema versions and files over 4 MiB, accept HTTPS only, and overlay models, prices, context,
+  free tiers and new HTTPS providers on the built-ins. Connection fields of existing providers and
+  CLI Bridge providers are never changed; user provider files win. The last good catalog is cached
+  in `<data dir>/catalog/` and re-verified on start. `[catalog] auto_update` (default `true`),
+  `url`, `public_key`; `NINEAIHUB_CATALOG_AUTO_UPDATE`. New `GET/PUT /api/catalog`,
+  `POST /api/catalog/refresh`, `9aihub catalog status|update`, a **Model catalog** card in
+  Settings, and `catalog-tool keygen|build|sign|verify` for maintainers. Remote updates stay off
+  until the official public key is set in `CATALOG_PUBLIC_KEY`.
 - **Quota tracking** (ADR-011). A Quota page shows % used and time to reset per provider account and
   per hub key, with warning (≥ 80 %) and exhausted badges on provider cards and the health page.
   Sources: rate-limit headers read passively from normal responses (OpenAI/Groq-style
