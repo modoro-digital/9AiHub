@@ -235,8 +235,8 @@ async fn attempt_once(
     )
     .await;
     let duration = start.elapsed();
-    let src = ws.src();
-    let patch = tokio::task::spawn_blocking(move || crate::git::workspace_patch(&src))
+    let (git_dir, src) = (ws.git_dir(), ws.src());
+    let patch = tokio::task::spawn_blocking(move || crate::git::workspace_patch(&git_dir, &src))
         .await
         .map_err(|e| ProveError::Other(e.to_string()))??;
     drop(ws);

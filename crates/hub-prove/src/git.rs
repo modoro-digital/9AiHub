@@ -258,20 +258,44 @@ pub fn export(repo: &Path, sha: &str, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `git init` + one baseline commit of everything not ignored, with a fixed
-/// identity and no templates. The attempt's diff is taken against it.
-pub fn init_baseline(dir: &Path) -> Result<()> {
-    let mut c = cmd(dir);
-    c.args(["init", "-q", "--template=", "-b", "prove"]);
-    run(c)?;
-    commit_all(dir, "baseline")
+/// A `git` command for a workspace: the git dir lives **outside** the tree the
+/// sandbox can write (`<ws>/meta.git`), so nothing the model does can plant
+/// config (`core.fsmonitor`, filters, hooks) that the host-side git would run.
+pub fn ws_cmd(git_dir: &Path, work: &Path) -> Command {
+    let mut c = cmd(work);
+    c.arg("--git-dir")
+        .arg(git_dir)
+        .arg("--work-tree")
+        .arg(work)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.untrackedCache=false",
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.symlinks=true",
+        ]);
+    c
 }
 
-fn commit_all(dir: &Path, msg: &str) -> Result<()> {
-    let mut c = cmd(dir);
+/// `git init` + one baseline commit of everything not ignored, with a fixed
+/// identity and no templates. The attempt's diff is taken against it.
+pub fn init_baseline(git_dir: &Path, work: &Path) -> Result<()> {
+    let mut c = cmd(work);
+    c.arg("init")
+        .args(["-q", "--template=", "-b", "prove", "--separate-git-dir"])
+        .arg(git_dir)
+        .arg(work);
+    run(c)?;
+    // `--separate-git-dir` leaves a `.git` file pointing at it; the sandbox must
+    // not see where the git dir is, and the host never needs the file.
+    let _ = std::fs::remove_file(work.join(".git"));
+    let mut c = ws_cmd(git_dir, work);
     c.args(["add", "-A"]);
     run(c)?;
-    let mut c = cmd(dir);
+    let mut c = ws_cmd(git_dir, work);
     c.args([
         "-c",
         "user.name=9aihub-prove",
@@ -284,35 +308,37 @@ fn commit_all(dir: &Path, msg: &str) -> Result<()> {
         "--no-verify",
         "--allow-empty",
         "-m",
-        msg,
+        "baseline",
     ]);
     run(c)?;
     Ok(())
 }
 
 /// Everything changed since the baseline, untracked files included, as a binary-safe patch.
-pub fn workspace_patch(dir: &Path) -> Result<String> {
-    let mut c = cmd(dir);
+pub fn workspace_patch(git_dir: &Path, work: &Path) -> Result<String> {
+    let mut c = ws_cmd(git_dir, work);
     c.args(["add", "-A"]);
     run(c)?;
-    let mut c = cmd(dir);
+    let mut c = ws_cmd(git_dir, work);
     c.args([
         "diff",
         "--cached",
         "--binary",
         "--no-color",
         "--no-ext-diff",
+        "--no-textconv",
         "HEAD",
     ]);
     run(c)
 }
 
-/// Apply `patch` in `dir` (a baseline workspace). Empty patches are a no-op.
-pub fn apply_patch(dir: &Path, patch: &str) -> Result<()> {
+/// Apply `patch` to a baseline workspace. Empty patches are a no-op. `git apply`
+/// refuses paths that go through a symlink.
+pub fn apply_patch(git_dir: &Path, work: &Path, patch: &str) -> Result<()> {
     if patch.trim().is_empty() {
         return Ok(());
     }
-    let mut c = cmd(dir);
+    let mut c = ws_cmd(git_dir, work);
     c.args(["apply", "--whitespace=nowarn", "--binary", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

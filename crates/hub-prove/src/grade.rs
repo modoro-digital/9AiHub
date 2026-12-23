@@ -28,26 +28,35 @@ pub struct Env<'a> {
     pub slot: Option<&'a str>,
 }
 
-/// Write (or delete) the commit's test files in `dir`.
+/// Write (or delete) the commit's test files in `dir`. The tree may hold
+/// model-written symlinks: an existing entry is removed (never written
+/// through), and the parent must resolve inside `dir`.
 pub fn apply_overlay(repo: &Path, dir: &Path, o: Overlay<'_>) -> Result<()> {
     for rel in o.test_files {
         if !safe_relative(rel) {
             return Err(ProveError::Other(format!("unsafe test path {rel}")));
         }
         let dest = dir.join(rel);
-        match git::show_file(repo, o.commit_sha, rel)? {
-            Some(bytes) => {
-                if let Some(p) = dest.parent() {
-                    std::fs::create_dir_all(p)?;
-                }
-                std::fs::write(&dest, bytes)?;
-            }
-            None => {
-                if dest.is_file() {
-                    std::fs::remove_file(&dest)?;
-                }
+        if let Ok(meta) = std::fs::symlink_metadata(&dest) {
+            if meta.is_dir() && !meta.file_type().is_symlink() {
+                std::fs::remove_dir_all(&dest)?;
+            } else {
+                std::fs::remove_file(&dest)?;
             }
         }
+        let Some(bytes) = git::show_file(repo, o.commit_sha, rel)? else {
+            continue;
+        };
+        let parent_rel = Path::new(rel)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let parent = crate::agent::confine(dir, &parent_rel)
+            .map_err(|e| ProveError::Other(format!("test path {rel}: {e}")))?;
+        std::fs::create_dir_all(&parent)?;
+        crate::agent::confine(dir, &parent_rel)
+            .map_err(|e| ProveError::Other(format!("test path {rel}: {e}")))?;
+        std::fs::write(&dest, bytes)?;
     }
     Ok(())
 }
@@ -98,7 +107,7 @@ pub fn snapshot(
             )));
         }
     }
-    git::init_baseline(&ws.src())?;
+    git::init_baseline(&ws.git_dir(), &ws.src())?;
     Ok(ws)
 }
 
@@ -169,7 +178,7 @@ pub struct GradeTask<'a> {
 /// Grade a patch: fresh parent snapshot → `git apply` → test overlay → tests.
 pub fn grade(env: Env<'_>, task: GradeTask<'_>, patch: &str) -> Result<Verdict> {
     let ws = snapshot(env, task.repo, task.parent_sha, None, task.prepare_cmd)?;
-    if let Err(e) = git::apply_patch(&ws.src(), patch) {
+    if let Err(e) = git::apply_patch(&ws.git_dir(), &ws.src(), patch) {
         return Ok(Verdict::Fail(format!("patch does not apply: {e}")));
     }
     apply_overlay(

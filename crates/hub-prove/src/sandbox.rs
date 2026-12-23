@@ -262,6 +262,10 @@ impl Workspace {
     pub fn tmp(&self) -> PathBuf {
         self.root.join("tmp")
     }
+    /// Git dir of the baseline. Outside `src`, and never mounted into a sandbox.
+    pub fn git_dir(&self) -> PathBuf {
+        self.root.join("meta.git")
+    }
 
     /// Remove now (errors are returned; drop ignores them).
     pub fn close(mut self) -> Result<()> {
@@ -694,7 +698,7 @@ impl BwrapSandbox {
         let mut ro: Vec<PathBuf> = host_path()
             .split(':')
             .map(PathBuf::from)
-            .filter(|p| p.is_dir() && hidden_by_bwrap(p))
+            .filter(|p| p.is_dir() && hidden_by_bwrap(p) && !too_broad(p))
             .collect();
         if let Some(r) = host_rustup_home() {
             ro.push(r);
@@ -708,15 +712,16 @@ impl BwrapSandbox {
                 }
             }
         }
+        ro.retain(|p| !too_broad(p));
         ro.sort();
         ro.dedup();
         for p in ro {
             a.extend(["--ro-bind".into(), s(&p), s(&p)]);
         }
+        for dir in [spec.ws.src(), spec.ws.home(), spec.ws.tmp()] {
+            a.extend(["--bind".into(), s(&dir), s(&dir)]);
+        }
         a.extend([
-            "--bind".into(),
-            s(spec.ws.root()),
-            s(spec.ws.root()),
             "--bind".into(),
             s(spec.cache),
             s(spec.cache),
@@ -734,6 +739,12 @@ impl BwrapSandbox {
         }
         a
     }
+}
+
+/// A PATH entry like `$HOME` or `/root` itself must never be re-exposed.
+fn too_broad(p: &Path) -> bool {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    BWRAP_HIDE.iter().any(|d| p == Path::new(d)) || home.is_some_and(|h| h.starts_with(p))
 }
 
 fn hidden_by_bwrap(p: &Path) -> bool {
@@ -838,17 +849,21 @@ impl DockerSandbox {
         ]);
         #[cfg(unix)]
         {
-            let uid = std::fs::metadata(spec.ws.root())
+            let uid = std::fs::metadata(spec.ws.src())
                 .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
                 .unwrap_or(1000);
-            let gid = std::fs::metadata(spec.ws.root())
+            let gid = std::fs::metadata(spec.ws.src())
                 .map(|m| std::os::unix::fs::MetadataExt::gid(&m))
                 .unwrap_or(1000);
             a.extend(["--user".into(), format!("{uid}:{gid}")]);
         }
         a.extend([
             "-v".into(),
-            format!("{}:/ws", s(spec.ws.root())),
+            format!("{}:/ws/src", s(&spec.ws.src())),
+            "-v".into(),
+            format!("{}:/ws/home", s(&spec.ws.home())),
+            "-v".into(),
+            format!("{}:/ws/tmp", s(&spec.ws.tmp())),
             "-v".into(),
             format!("{}:/cache", s(spec.cache)),
         ]);
@@ -932,7 +947,8 @@ mod tests {
         let j = a.join(" ");
         assert!(j.contains("--network none"), "{j}");
         assert!(j.contains("--cap-drop ALL"));
-        assert!(j.contains(":/ws "));
+        assert!(j.contains(":/ws/src "));
+        assert!(!j.contains("meta.git"), "the git dir is never mounted");
         assert!(j.contains("CARGO_NET_OFFLINE=true"));
         assert!(!j.contains("GH_TOKEN"));
         assert!(!j.contains(".ssh"));

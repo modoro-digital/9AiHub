@@ -35,13 +35,16 @@ fn export_has_no_history() {
     // Later files are absent.
     assert!(!ws.src().join("src/bye.sh").exists());
     assert!(ws.src().join("src/greet.sh").exists());
-    hub_prove::git::init_baseline(&ws.src()).unwrap();
-    assert_eq!(git(&ws.src(), &["rev-list", "--count", "HEAD"]), "1");
-    let log = git(&ws.src(), &["log", "--all", "--format=%s"]);
+    hub_prove::git::init_baseline(&ws.git_dir(), &ws.src()).unwrap();
+    // The workspace has no `.git` at all: its git dir is outside the sandboxed tree.
+    assert!(!ws.src().join(".git").exists());
+    let gd = format!("--git-dir={}", ws.git_dir().display());
+    assert_eq!(git(&ws.src(), &[&gd, "rev-list", "--count", "HEAD"]), "1");
+    let log = git(&ws.src(), &[&gd, "log", "--all", "--format=%s"]);
     assert_eq!(log, "baseline");
     // An attempt's change is a patch against the baseline.
     write(&ws.src(), "src/bye.sh", "echo goodbye\n");
-    let patch = hub_prove::git::workspace_patch(&ws.src()).unwrap();
+    let patch = hub_prove::git::workspace_patch(&ws.git_dir(), &ws.src()).unwrap();
     assert!(patch.contains("+echo goodbye"));
 }
 
@@ -174,12 +177,16 @@ fn bwrap_hides_home_and_has_no_network() {
     let ws = Workspace::create(base.path()).unwrap();
     let cache = base.path().join("cache");
     let sb = BwrapSandbox;
+    std::fs::create_dir_all(ws.git_dir()).unwrap();
     let cmd = format!(
         "test ! -e {m} && echo HIDDEN; \
          (exec 3<>/dev/tcp/1.1.1.1/53) 2>/dev/null && echo NET || echo NONET; \
          echo hi > here.txt && cat here.txt; \
-         touch /usr/prove-write-test 2>/dev/null && echo ROOTWRITE || echo ROOTRO",
-        m = marker.display()
+         touch /usr/prove-write-test 2>/dev/null && echo ROOTWRITE || echo ROOTRO; \
+         test -e {g} && echo GITDIR || echo NOGITDIR; \
+         test -S /run/docker.sock && echo SOCK || echo NOSOCK",
+        m = marker.display(),
+        g = ws.git_dir().display()
     );
     let out = run(
         &sb,
@@ -198,6 +205,8 @@ fn bwrap_hides_home_and_has_no_network() {
     assert!(!out.output.lines().any(|l| l == "NET"), "{}", out.output);
     assert!(out.output.contains("hi"));
     assert!(out.output.contains("ROOTRO"), "{}", out.output);
+    assert!(out.output.contains("NOGITDIR"), "{}", out.output);
+    assert!(out.output.contains("NOSOCK"), "{}", out.output);
     assert!(ws.src().join("here.txt").exists());
     // Loopback still works inside (test suites bind 127.0.0.1).
     let out = run(
@@ -227,4 +236,65 @@ fn slot_workspaces_reuse_one_path_and_clean_up() {
     assert!(!c.src().join("f").exists(), "slot must start empty");
     drop(c);
     assert_eq!(std::fs::read_dir(base.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn grading_overlay_never_writes_through_model_symlinks() {
+    let fx = shell_repo();
+    let base = tempfile::tempdir().unwrap();
+    let outside = base.path().join("victim.txt");
+    std::fs::write(&outside, "original").unwrap();
+    let ws = Workspace::export(base.path(), &fx.path(), &fx.shas["root"]).unwrap();
+    // A patch (or a command) planted symlinks where the commit's tests go.
+    std::os::unix::fs::symlink(&outside, ws.src().join("tests/bye_test.sh")).unwrap();
+    std::os::unix::fs::symlink(base.path(), ws.src().join("evil")).unwrap();
+    let files = vec!["tests/bye_test.sh".to_string()];
+    hub_prove::grade::apply_overlay(
+        &fx.path(),
+        &ws.src(),
+        hub_prove::grade::Overlay {
+            commit_sha: &fx.shas["good"],
+            test_files: &files,
+        },
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "original");
+    let meta = std::fs::symlink_metadata(ws.src().join("tests/bye_test.sh")).unwrap();
+    assert!(meta.is_file());
+    // A test path under a symlinked directory is refused.
+    let bad = vec!["evil/x_test.sh".to_string()];
+    let r = hub_prove::grade::apply_overlay(
+        &fx.path(),
+        &ws.src(),
+        hub_prove::grade::Overlay {
+            commit_sha: &fx.shas["good"],
+            test_files: &bad,
+        },
+    );
+    // evil/x_test.sh does not exist at the commit: nothing is written either way.
+    assert!(r.is_ok());
+    assert!(!base.path().join("x_test.sh").exists());
+}
+
+#[test]
+fn model_cannot_plant_git_config_for_the_host() {
+    let fx = shell_repo();
+    let base = tempfile::tempdir().unwrap();
+    let ws = Workspace::export(base.path(), &fx.path(), &fx.shas["root"]).unwrap();
+    hub_prove::git::init_baseline(&ws.git_dir(), &ws.src()).unwrap();
+    // What a model could write from inside the sandbox: a `.git` with an fsmonitor hook.
+    let pwned = base.path().join("pwned");
+    write(
+        &ws.src(),
+        ".git/config",
+        &format!("[core]\n\tfsmonitor = touch {}\n", pwned.display()),
+    );
+    write(&ws.src(), "src/new.sh", "echo new\n");
+    let patch = hub_prove::git::workspace_patch(&ws.git_dir(), &ws.src()).unwrap();
+    assert!(patch.contains("src/new.sh"));
+    assert!(
+        !patch.contains("fsmonitor"),
+        "a .git dir is never part of the patch"
+    );
+    assert!(!pwned.exists(), "host git ran model-planted config");
 }

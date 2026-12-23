@@ -47,7 +47,9 @@ candidate when **all** hold:
 - it is not only lockfiles, docs, vendored (`vendor/`, `third_party/`, `node_modules/`) or
   generated (`dist/`, `build/`, `*.min.js`, `*.pb.go`, `*_generated.*`, `*.snap`) files — those
   paths are ignored when counting;
-- size: ≤ 20 files and ≤ 800 changed lines in non-ignored files, no binary files;
+- size: ≤ 20 changed code files (source + tests) and ≤ 800 changed code lines (`--max-files`,
+  `--max-lines`); docs, config and images are part of the commit but not counted; binary *code*
+  files disqualify;
 - the message describes the change: subject ≥ 12 characters and ≥ 3 words, not `wip`/`fixup!`/
   `squash!`/`revert`/`merge`/`bump`/`release` style;
 - the diff contains no secret-looking strings (AWS/GitHub/Slack/OpenAI/Anthropic/Google key
@@ -101,9 +103,21 @@ docker → bwrap → local):
 Common to all backends:
 - **Throwaway copy, no history.** Never `git worktree` (it shares `.git`, so later commits — the
   answer — would be readable). The tree is exported with `git archive <sha> | tar -xm` into a
-  fresh temp dir under `<data_dir>/prove/work/`, then `git init` + one baseline commit (fixed
+  fresh dir under `<data_dir>/prove/work/`, then `git init` + one baseline commit (fixed
   author, `.gitignore` honoured) so the attempt's diff is `git diff` against it. `tar -m` gives
   files a fresh mtime so build caches cannot mistake one export for another.
+- **The baseline's git dir is outside the sandboxed tree.** A workspace is `<ws>/src` (code),
+  `<ws>/home`, `<ws>/tmp` (mounted into the sandbox) and `<ws>/meta.git` (never mounted). Host-side
+  git (`add`, `diff`, `apply`) uses `--git-dir <ws>/meta.git --work-tree <ws>/src` with global and
+  system config off, `core.hooksPath=/dev/null` and `core.fsmonitor=false`. Otherwise a model could
+  write `.git/config` (`core.fsmonitor`, filters) from inside the sandbox and the host's git would
+  execute it.
+- **Overlay without symlink tricks.** Grading removes whatever sits at a test path (a model may have
+  planted a symlink) before writing the commit's file, and refuses parents that resolve outside.
+- **Stable paths.** Scan, agent and grading each reuse one workspace path per data dir
+  (`ws-slot-oracle|agent|grade`, guarded by a lock file; a busy slot falls back to a random dir).
+  Cargo keys artifacts of path packages by path, so a stable path keeps the shared target dir from
+  growing by gigabytes per export.
 - **Environment scrubbed.** `env_clear()` then only `PATH`, `LANG`, `TERM=dumb`, `CI=1`,
   `HOME`/`TMPDIR` inside the throwaway dir, `CARGO_HOME`/`CARGO_TARGET_DIR`/`npm_config_cache`/
   `GOPATH`/`GOCACHE`/`PIP_CACHE_DIR` under a Prove cache, and `RUSTUP_HOME`. Tokens in the
@@ -231,10 +245,14 @@ sandbox yet.
 | Threat | Mitigation | Test |
 |---|---|---|
 | Agent reads the answer from history | `git archive` export + fresh `git init`; no `.git` from the user | `export_has_no_history` |
-| Agent reads the user's tree or home secrets | Throwaway copy; file tools confined; bwrap/docker hide home; env scrubbed | `file_tools_are_confined`, `sandbox_env_is_scrubbed`, `bwrap_hides_home` |
-| Agent exfiltrates code over the network | Commands run with network off (docker/bwrap); model traffic only to the chosen models via the hub | `bwrap_has_no_network` |
+| Agent reads the user's tree or home secrets | Throwaway copy; file tools confined; bwrap/docker hide home; env scrubbed | `file_tools_are_confined`, `sandbox_env_is_scrubbed`, `bwrap_hides_home_and_has_no_network` |
+| Agent exfiltrates code over the network | Commands run with network off (docker/bwrap); model traffic only to the chosen models via the hub | `bwrap_hides_home_and_has_no_network` |
 | Runaway spend | Config flag + budget + `--yes`; per-run hub key with USD caps and model allowlist, revoked at the end; per-attempt cap | `paid_run_refused_without_flag_budget_yes`, `e2e_mock_run_grades_attempts` |
 | Wrong model silently serves the attempt | `provider/model` only, catalog check, ledger verification → `invalid` | `ledger_mismatch_marks_invalid` |
 | Fork bomb / endless output / hang | Process-group kill on timeout, output cap, docker pids/memory limits | `sandbox_timeout_kills_group`, `sandbox_caps_output` |
-| Leftover temp copies of the code | RAII cleanup + stale-dir sweep | `workspace_is_removed_on_drop` |
+| Leftover temp copies of the code | RAII cleanup + stale-dir sweep | `workspace_is_removed_on_drop_and_stale_dirs_are_swept`, `slot_workspaces_reuse_one_path_and_clean_up` |
+| Model plants `.git/config` (fsmonitor, filters) that host git would run | Git dir outside the mounted tree; config isolation flags | `model_cannot_plant_git_config_for_the_host`, `bwrap_hides_home_and_has_no_network` (git dir invisible) |
+| Model plants a symlink where grading writes the commit's tests | Remove the entry first, confine parents | `grading_overlay_never_writes_through_model_symlinks` |
+| Docker socket reachable from the sandbox (unix sockets ignore network namespaces) | bwrap binds `/dev/null` over it; docker never mounts it | `bwrap_hides_home_and_has_no_network` |
+| Shared agent cache poisoned by one model for the next | Accepted for stage 1 (registry caches only; the answer is never in it); per-model caches are a follow-up | — |
 | Secrets in a commit become a task prompt sent to a provider | Secret-shaped diffs are never candidates; Secret Shield (ADR-015) still applies to all hub traffic | `secret_commits_are_skipped` |

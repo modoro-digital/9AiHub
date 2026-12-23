@@ -64,6 +64,8 @@ Every verification, attempt and grade runs in a **throwaway export**, never in y
 - `git archive <sha> | tar -x` into `<data dir>/prove/work/`, then a fresh `git init` with one
   baseline commit. There is no `.git` from your repository, so later commits (the answer) cannot be
   read. Not a `git worktree`: a worktree shares `.git`.
+- The baseline's git dir sits next to the copy, not inside it, and is never mounted into the
+  sandbox, so nothing a model writes can configure the git that Prove runs on your machine.
 - The environment is scrubbed: only `PATH`, locale, `HOME`/`TMPDIR` inside the throwaway dir and
   cache locations. Tokens in your shell (`GH_TOKEN`, `AWS_*`, `ANTHROPIC_API_KEY`, …) are not
   passed.
