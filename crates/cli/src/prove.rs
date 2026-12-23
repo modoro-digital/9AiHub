@@ -185,11 +185,9 @@ pub async fn run(paths: &Paths, cmd: ProveCmd) -> Result<()> {
                     limits,
                     slot: Some("oracle"),
                 };
-                scan::scan(&opts, env, Some(&store), &mut |l| {
-                    if !json {
-                        eprintln!("{l}");
-                    }
-                })
+                // Progress goes to stderr also with --json (stdout stays one JSON
+                // document), so a long or interrupted scan shows where it was.
+                scan::scan(&opts, env, Some(&store), &mut |l| eprintln!("{l}"))
             })?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&report)?);

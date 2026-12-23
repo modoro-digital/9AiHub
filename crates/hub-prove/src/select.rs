@@ -130,7 +130,7 @@ pub fn classify(path: &str) -> PathKind {
 /// Words that make a subject useless as a prompt.
 static WEAK_SUBJECT: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(?i)^(wip\b|fixup!|squash!|amend!|revert\b|merge\b|bump\b|release\b|chore\(release\)|v?\d+\.\d+(\.\d+)?$|update\s+(deps|dependencies)\b|format(ting)?$|fmt$|typo)",
+        r"(?i)^(wip\b|fixup!|squash!|amend!|revert\b|merge\b|bump\b|release\b|(chore|ci|build|style)(\([^)]*\))?!?:|v?\d+\.\d+(\.\d+)?$|update\s+(deps|dependencies)\b|format(ting)?$|fmt$|typo)",
     )
     .expect("valid regex")
 });
@@ -142,7 +142,7 @@ pub fn message_ok(message: &str) -> Result<(), &'static str> {
         return Err("message too short to describe the change");
     }
     if WEAK_SUBJECT.is_match(subject) {
-        return Err("message is a wip/revert/merge/release/format commit");
+        return Err("message is a wip/revert/merge/release/chore/format commit");
     }
     Ok(())
 }
@@ -290,6 +290,15 @@ mod tests {
         assert!(message_ok("Revert \"Add the thing that broke\"").is_err());
         assert!(message_ok("Bump serde from 1.0.1 to 1.0.2").is_err());
         assert!(message_ok("v0.2.0").is_err());
+        // Conventional-commit maintenance types describe no behaviour change.
+        assert!(message_ok("chore: update repo").is_err());
+        assert!(message_ok("chore(release): v1.2.3").is_err());
+        assert!(message_ok("chore(deps)!: drop node 18 support").is_err());
+        assert!(message_ok("ci: run tests on windows too").is_err());
+        assert!(message_ok("build: switch the bundler to tsdown").is_err());
+        assert!(message_ok("style: apply the new lint rules").is_err());
+        assert!(message_ok("fix(parser): keep leading slashes").is_ok());
+        assert!(message_ok("Chores scheduler skips weekends now").is_ok());
     }
 
     #[test]

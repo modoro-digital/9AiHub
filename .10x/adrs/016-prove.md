@@ -51,7 +51,8 @@ candidate when **all** hold:
   `--max-lines`); docs, config and images are part of the commit but not counted; binary *code*
   files disqualify;
 - the message describes the change: subject ≥ 12 characters and ≥ 3 words, not `wip`/`fixup!`/
-  `squash!`/`revert`/`merge`/`bump`/`release` style;
+  `squash!`/`revert`/`merge`/`bump`/`release` style, and not a conventional-commit
+  `chore:`/`ci:`/`build:`/`style:` maintenance commit;
 - the diff contains no secret-looking strings (AWS/GitHub/Slack/OpenAI/Anthropic/Google key
   shapes, private-key blocks). Such commits are never offered as tasks.
 

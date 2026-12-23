@@ -23,7 +23,7 @@ Walks `git log` (newest first, merges excluded; `--limit 200`, `--since 2026-06-
 commit when it:
 
 - has one parent and a message that describes the change (≥ 12 characters and 3 words; no
-  `wip`, `fixup!`, revert, merge, bump or release commits);
+  `wip`, `fixup!`, revert, merge, bump or release commits, nor `chore:`/`ci:`/`build:`/`style:`);
 - changes at least one **test** file *and* one **source** file;
 - stays small: ≤ 20 changed code files and ≤ 800 changed code lines (`--max-files`, `--max-lines`).
   Lockfiles, vendored and generated files are ignored; docs and images are not counted;
