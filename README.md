@@ -156,6 +156,7 @@ Full walkthrough: [docs/getting-started.md](docs/getting-started.md).
 | `9aihub public setup\|status\|stop` | Public access on your own domain through a Cloudflare Tunnel (off by default) |
 | `9aihub add-key <provider> [--label L] [--base-url URL]` | Add a provider account; the key is read from stdin (or prompted for) |
 | `9aihub providers` | List providers and your configured accounts |
+| `9aihub prove scan\|tasks\|run\|report` | Prove: replay your own commits on several models, graded by your tests (`scan` and `run --dry-run` are free) |
 | `9aihub doctor [--network]` | Check config, port, database, secrets and client setup; `--network` also sends a tiny test request per account |
 
 ## Features
@@ -286,6 +287,23 @@ included. The map lives only for that request. The route reason says `shield: ma
 dashboard counts types, never values. `[shield] mode = "off" | "mask" | "mask_restore"`, allowlist
 patterns, and on a server it can be made mandatory for hub keys.
 Details: [docs/secret-shield.md](docs/secret-shield.md).
+
+### Prove: the cheapest model that can do *your* work
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Benchmarks say little about your codebase. `9aihub prove scan` walks your git history and picks
+commits that change code and tests together, then checks each one in a throwaway copy: the commit's
+tests must fail on the parent and pass on the commit (twice, to drop flaky ones). It costs nothing
+and sends your code nowhere. `9aihub prove run --models a/x,b/y --dry-run` shows the plan and a cost estimate
+from the catalog prices. A real run replays the tasks on every model through the hub with the same
+built-in harness (the model's commands run in a Docker or bubblewrap sandbox with no network),
+grades every attempt with the commit's original tests, and `9aihub prove report` shows pass rate
+with a 95% interval, cost per solved task and median time per model.
+
+**Real runs spend money and send your code to the models you list, so they are off by default.**
+They need `[prove] allow_paid = true`, an explicit `--budget-usd` (enforced by a temporary hub key
+that is revoked afterwards) and `--yes`. Details: [docs/prove.md](docs/prove.md).
 
 ### Squeeze: smaller tool output, same signal
 

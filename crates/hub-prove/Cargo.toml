@@ -1,0 +1,31 @@
+[package]
+name = "hub-prove"
+description = "Prove: replay your own commits on several models and grade them with your tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hub-store.workspace = true
+hub-registry.workspace = true
+hub-ir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+uuid.workspace = true
+tempfile.workspace = true
+regex.workspace = true
+once_cell.workspace = true
+sha2.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["signal"] }
+
+[dev-dependencies]
+hub-server.workspace = true
+wiremock.workspace = true
+pretty_assertions.workspace = true

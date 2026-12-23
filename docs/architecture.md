@@ -49,6 +49,7 @@ Failure modes:
 | [`hub-store`](../crates/hub-store) | Config file, SQLite logs and accounts, secrets | `Paths`, `Config`, `Store`, `SecretStore` | hub-router, hub-squeeze |
 | [`hub-connect`](../crates/hub-connect) | Client config writers | `clients`, `connect`, `disconnect` | — |
 | [`hub-server`](../crates/hub-server) | axum proxy + admin API + upstream HTTP | `start(ServerOptions) -> ServerHandle` | all of the above |
+| [`hub-prove`](../crates/hub-prove) | Prove: task scan, sandboxes, harness, grading, report ([ADR-016](../.10x/adrs/016-prove.md)) | `scan::scan`, `Sandbox`, `Workspace`, `plan::build`/`gate`, `runner::execute`, `report::build` | hub-store, hub-registry, hub-ir |
 | [`nineaihub`](../crates/cli) (bin `9aihub`) | CLI | `serve`, `connect`, `disconnect`, `clients`, `status`, `key`, `add-key`, `providers`, `doctor` | hub-server, hub-store, hub-connect, hub-registry |
 | [`apps/desktop`](../apps/desktop) | Tauri 2 + React UI | consumes the admin API | hub-server, hub-store |
 

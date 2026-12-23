@@ -11,6 +11,7 @@ pub mod analytics;
 pub mod catalog;
 mod fsutil;
 pub mod protect;
+pub mod prove;
 pub mod quota;
 mod sealed;
 mod secrets;
@@ -23,6 +24,7 @@ pub use accounts::{
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
 pub use catalog::{CatalogConfig, CATALOG_AUTO_UPDATE_ENV};
 pub use protect::{BlockStatus, GuardConfig, GuardMode, ShieldConfig, ShieldMode};
+pub use prove::{ProveAttempt, ProveConfig, ProveRun, ProveTask};
 pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
 pub use sealed::{SecretsKey, SECRETS_KEY_ENV, SECRETS_KEY_FILE_ENV};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
@@ -166,6 +168,9 @@ pub struct Config {
     /// Secret Shield (ADR-015).
     #[serde(default, skip_serializing_if = "ShieldConfig::is_default")]
     pub shield: ShieldConfig,
+    /// Prove (ADR-016).
+    #[serde(default, skip_serializing_if = "ProveConfig::is_default")]
+    pub prove: ProveConfig,
 }
 
 /// How the hub is exposed publicly.
@@ -240,6 +245,7 @@ impl Default for Config {
             catalog: CatalogConfig::default(),
             guard: GuardConfig::default(),
             shield: ShieldConfig::default(),
+            prove: ProveConfig::default(),
         }
     }
 }
@@ -265,6 +271,7 @@ struct ConfigFile {
     catalog: Option<CatalogConfig>,
     guard: Option<GuardConfig>,
     shield: Option<ShieldConfig>,
+    prove: Option<ProveConfig>,
 }
 
 impl ConfigFile {
@@ -290,6 +297,7 @@ impl ConfigFile {
             catalog: self.catalog.unwrap_or_default(),
             guard: self.guard.unwrap_or_default(),
             shield: self.shield.unwrap_or_default(),
+            prove: self.prove.unwrap_or_default(),
         }
     }
 }

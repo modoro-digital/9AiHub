@@ -194,6 +194,21 @@ Secret Shield ([secret-shield.md](secret-shield.md)).
 | `allowlist` | list of regexes | `[]` | Detected values matching one are left alone. |
 | `mandatory_for_hub_keys` | bool | `false` | Hub-key requests ignore the `x-9aihub-shield: off` opt-out header. |
 
+### `[prove]`
+
+Prove ([prove.md](prove.md)). All keys are optional; the section is not written while it holds the
+defaults.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `allow_paid` | bool | `false` | Real `prove run`s are refused until this is `true` (they also need `--budget-usd` and `--yes`). |
+| `sandbox` | `"auto"` \| `"docker"` \| `"bwrap"` \| `"local"` | `"auto"` | `auto` = docker, then bubblewrap, then local. `run` refuses `local` without `--unsafe-local`. |
+| `image` | string | by language | Docker image with the repo's toolchain. |
+| `test_cmd` | string | detected | Test command used instead of detection. |
+| `prepare_cmd` | string | detected | Dependency fetch command (the only step with network). |
+| `timeout_secs` | integer | `600` | Wall-clock limit per command. |
+| `output_limit` | integer | `262144` | Bytes of output kept per command (head and tail). |
+
 ## Provider overrides
 
 Drop TOML files into `<config dir>/providers/` to add providers or override built-in ones. A file

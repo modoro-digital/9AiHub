@@ -10,6 +10,7 @@ members = [
   "crates/hub-bridge",
   "crates/hub-connect",
   "crates/hub-server",
+  "crates/hub-prove",
   "crates/cli",
 ]
 
@@ -31,6 +32,7 @@ hub-store = { path = "crates/hub-store" }
 hub-bridge = { path = "crates/hub-bridge" }
 hub-connect = { path = "crates/hub-connect" }
 hub-server = { path = "crates/hub-server" }
+hub-prove = { path = "crates/hub-prove" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

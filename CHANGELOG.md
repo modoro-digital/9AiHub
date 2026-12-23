@@ -8,6 +8,26 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Prove, stage 1** (ADR-016, [docs/prove.md](docs/prove.md)): replay your own commits on several
+  models and grade them with the commit's tests. `9aihub prove scan [--repo] [--limit] [--since]
+  [--max-tasks] [--test-cmd] [--json]` picks commits that change source and tests together (size
+  limits, describable message, no merges, lockfile/vendored/generated paths ignored, secret-looking
+  diffs skipped), detects the test command (Cargo scoped to the changed crates, pnpm/yarn/npm,
+  pytest, Go, make) and runs the oracle check in a throwaway `git archive` export: tests fail twice
+  on the parent with the commit's tests applied and pass twice on the commit. Spends nothing and
+  sends nothing. Tasks are stored in the new schema v6 tables (`prove_tasks`, `prove_runs`,
+  `prove_attempts`; metadata only, prompts are re-read from git). Isolation layer with a `Sandbox`
+  trait and three backends: `docker` (`--network none`, no capabilities, pids/memory limits),
+  `bwrap` (Linux namespaces, home dirs hidden, no network) and `local` (scrubbed environment only;
+  `run` needs `--unsafe-local` for it); time and output limits, process-group kill, cleanup on every
+  path. `prove run --models … --tasks N --budget-usd X --dry-run` prints the plan and a catalog-price
+  estimate; a real run is refused unless `[prove] allow_paid = true`, a budget and `--yes` are all
+  given. The runner uses the built-in harness `9aihub-mini/1` on the host (tools in the sandbox, so
+  the hub stays on 127.0.0.1), one temporary budget-capped hub key per run (revoked at the end),
+  a ledger check that the pinned model served every call, one retry for infra errors, and grading
+  in a fresh export. `prove report [--json]`: pass rate with a 95% Wilson interval, cost per
+  attempt and per pass, median time, excluded attempts, "directional only" below 10 tasks.
+  Tested end to end against a mock upstream; no real provider is called by the test suite.
 - **Homebrew tap** (macOS arm64/x64, Linux x86_64/aarch64): `brew install
   modoro-digital/tap/9aihub` installs the prebuilt CLI (dashboard embedded) from the release, with
   SHA-256 checks, a `brew services` service running `9aihub serve`, and caveats with the dashboard
