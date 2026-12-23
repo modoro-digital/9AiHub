@@ -1166,6 +1166,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "hub-prove"
+version = "0.2.0"
+dependencies = [
+ "hub-ir",
+ "hub-registry",
+ "hub-server",
+ "hub-store",
+ "nix",
+ "once_cell",
+ "pretty_assertions",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "wiremock",
+]
+
+[[package]]
 name = "hub-registry"
 version = "0.2.0"
 dependencies = [
@@ -1735,6 +1759,7 @@ dependencies = [
  "hub-bridge",
  "hub-connect",
  "hub-ir",
+ "hub-prove",
  "hub-registry",
  "hub-router",
  "hub-server",

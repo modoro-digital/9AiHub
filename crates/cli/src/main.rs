@@ -5,6 +5,7 @@ mod bridge;
 mod catalog;
 mod combo;
 mod guard;
+mod prove;
 mod remote;
 mod share;
 
@@ -127,6 +128,12 @@ enum Cmd {
     Guard {
         #[command(subcommand)]
         cmd: guard::GuardCmd,
+    },
+    /// Prove: replay your own commits on several models and grade them with your tests
+    /// (`prove scan|tasks|drop|run|report`, see docs/prove.md)
+    Prove {
+        #[command(subcommand)]
+        cmd: prove::ProveCmd,
     },
     /// Signed model & price catalog: `catalog status|update` (free, daily, see docs/catalog.md)
     Catalog {
@@ -265,6 +272,7 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Combo { cmd } => combo::run(&paths, cmd).await,
         Cmd::Catalog { cmd } => catalog::run(&paths, cmd).await,
         Cmd::Guard { cmd } => guard::run(&paths, cmd).await,
+        Cmd::Prove { cmd } => prove::run(&paths, cmd).await,
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }
@@ -1116,6 +1124,42 @@ mod tests {
             })
         ));
         assert!(Cli::try_parse_from(["9aihub", "guard", "list"]).is_ok());
+        // ADR-016.
+        let c = Cli::try_parse_from([
+            "9aihub",
+            "prove",
+            "run",
+            "--models",
+            "openai/a,groq/b",
+            "--tasks",
+            "5",
+            "--max-usd",
+            "5",
+            "--dry-run",
+        ])
+        .expect("parse");
+        match c.cmd {
+            Some(Cmd::Prove {
+                cmd:
+                    prove::ProveCmd::Run {
+                        models,
+                        budget_usd,
+                        dry_run,
+                        yes,
+                        ..
+                    },
+            }) => {
+                assert_eq!(models, vec!["openai/a", "groq/b"]);
+                assert_eq!(budget_usd, Some(5.0));
+                assert!(dry_run && !yes);
+            }
+            _ => panic!("prove run"),
+        }
+        assert!(
+            Cli::try_parse_from(["9aihub", "prove", "scan", "--limit", "30", "--json"]).is_ok()
+        );
+        assert!(Cli::try_parse_from(["9aihub", "prove", "report", "--json"]).is_ok());
+        assert!(Cli::try_parse_from(["9aihub", "prove", "run"]).is_err());
         let c = Cli::try_parse_from([
             "9aihub",
             "key",

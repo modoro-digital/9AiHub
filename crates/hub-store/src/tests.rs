@@ -31,6 +31,7 @@ fn config() -> Config {
         catalog: Default::default(),
         guard: Default::default(),
         shield: Default::default(),
+        prove: Default::default(),
     }
 }
 
@@ -1284,4 +1285,106 @@ fn public_config_roundtrips_and_defaults_off() {
     let quick = vec!["q.trycloudflare.com".to_string()];
     let hosts: Vec<&str> = back.public.hosts(&quick).collect();
     assert_eq!(hosts, vec!["hub.example.com", "q.trycloudflare.com"]);
+}
+
+#[test]
+fn prove_tables_roundtrip_and_v5_upgrade() {
+    // A v5 database upgrades to v6 with the Prove tables.
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("v5.db");
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        for m in &store::MIGRATIONS[..5] {
+            conn.execute_batch(m).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 5).unwrap();
+    }
+    let s = Store::open(&db).unwrap();
+    let task = ProveTask {
+        id: "t1".into(),
+        repo: "/r".into(),
+        commit_sha: "abc".into(),
+        parent_sha: "def".into(),
+        files: 3,
+        lines: 40,
+        touched_bytes: 9000,
+        test_files: vec!["tests/a.rs".into()],
+        test_cmd: "cargo test".into(),
+        prepare_cmd: Some("cargo fetch".into()),
+        verified_at_ms: 1,
+        dropped: false,
+    };
+    assert_eq!(s.upsert_prove_task(&task).unwrap(), task);
+    // Re-verification keeps the id and the dropped flag.
+    s.set_prove_task_dropped("abc", true).unwrap();
+    let again = ProveTask {
+        id: "t2".into(),
+        lines: 41,
+        verified_at_ms: 2,
+        ..task.clone()
+    };
+    let stored = s.upsert_prove_task(&again).unwrap();
+    assert_eq!(
+        (stored.id.as_str(), stored.lines, stored.dropped),
+        ("t1", 41, true)
+    );
+    assert!(s.set_prove_task_dropped("nope", true).is_err());
+    let run = ProveRun {
+        id: "run1".into(),
+        repo: "/r".into(),
+        created_at_ms: 10,
+        finished_at_ms: None,
+        models: vec!["openai/x".into()],
+        tasks: 1,
+        budget_usd: 5.0,
+        attempt_usd: 1.0,
+        key_id: Some("k".into()),
+        harness: "h".into(),
+        sandbox: "bwrap".into(),
+        status: "running".into(),
+    };
+    s.insert_prove_run(&run).unwrap();
+    s.finish_prove_run("run1", "done", 20).unwrap();
+    let a = ProveAttempt {
+        id: "a1".into(),
+        run_id: "run1".into(),
+        task_id: "t1".into(),
+        model: "openai/x".into(),
+        outcome: "pass".into(),
+        input_tokens: 100,
+        output_tokens: 10,
+        cost_usd: 0.01,
+        duration_ms: 1000,
+        turns: 3,
+        requests: 3,
+        invalid_reason: None,
+        created_at_ms: 15,
+    };
+    s.insert_prove_attempt(&a).unwrap();
+    assert_eq!(s.list_prove_attempts("run1").unwrap(), vec![a]);
+    let got = s.get_prove_run("run").unwrap();
+    assert_eq!(
+        (got.status.as_str(), got.finished_at_ms),
+        ("done", Some(20))
+    );
+    assert_eq!(s.list_prove_runs(5).unwrap().len(), 1);
+    let mut l = log("r1", 100, "openai", 200, 0.5);
+    l.key_id = Some("k".into());
+    s.insert_request(&l).unwrap();
+    assert_eq!(s.requests_for_key_since("k", 50).unwrap().len(), 1);
+    assert!(s.requests_for_key_since("k", 200).unwrap().is_empty());
+}
+
+#[test]
+fn prove_config_defaults_are_not_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut cfg = Config::load_or_create(&path).unwrap();
+    assert!(!cfg.prove.allow_paid, "paid runs are off by default");
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("[prove]"));
+    cfg.prove.allow_paid = true;
+    cfg.save(&path).unwrap();
+    let back = Config::load_or_create(&path).unwrap();
+    assert!(back.prove.allow_paid);
+    assert_eq!(back.prove.timeout_secs, 600);
 }

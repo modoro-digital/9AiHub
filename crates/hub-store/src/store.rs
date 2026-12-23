@@ -256,6 +256,57 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     ALTER TABLE api_keys ADD COLUMN session_tokens INTEGER;
     ALTER TABLE api_keys ADD COLUMN session_usd REAL;
     "#,
+    // v6: Prove (ADR-016): saved task set, runs and graded attempts. Metadata only.
+    r#"
+    CREATE TABLE IF NOT EXISTS prove_tasks (
+        id             TEXT PRIMARY KEY,
+        repo           TEXT NOT NULL,
+        commit_sha     TEXT NOT NULL,
+        parent_sha     TEXT NOT NULL,
+        files          INTEGER NOT NULL DEFAULT 0,
+        lines          INTEGER NOT NULL DEFAULT 0,
+        touched_bytes  INTEGER NOT NULL DEFAULT 0,
+        test_files     TEXT NOT NULL DEFAULT '[]',
+        test_cmd       TEXT NOT NULL,
+        prepare_cmd    TEXT,
+        verified_at_ms INTEGER NOT NULL,
+        dropped        INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (repo, commit_sha)
+    );
+
+    CREATE TABLE IF NOT EXISTS prove_runs (
+        id             TEXT PRIMARY KEY,
+        repo           TEXT NOT NULL,
+        created_at_ms  INTEGER NOT NULL,
+        finished_at_ms INTEGER,
+        models         TEXT NOT NULL DEFAULT '[]',
+        tasks          INTEGER NOT NULL DEFAULT 0,
+        budget_usd     REAL NOT NULL DEFAULT 0,
+        attempt_usd    REAL NOT NULL DEFAULT 0,
+        key_id         TEXT,
+        harness        TEXT NOT NULL,
+        sandbox        TEXT NOT NULL,
+        status         TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_prove_runs_created ON prove_runs(created_at_ms);
+
+    CREATE TABLE IF NOT EXISTS prove_attempts (
+        id             TEXT PRIMARY KEY,
+        run_id         TEXT NOT NULL REFERENCES prove_runs(id) ON DELETE CASCADE,
+        task_id        TEXT NOT NULL REFERENCES prove_tasks(id) ON DELETE CASCADE,
+        model          TEXT NOT NULL,
+        outcome        TEXT NOT NULL,
+        input_tokens   INTEGER NOT NULL DEFAULT 0,
+        output_tokens  INTEGER NOT NULL DEFAULT 0,
+        cost_usd       REAL NOT NULL DEFAULT 0,
+        duration_ms    INTEGER NOT NULL DEFAULT 0,
+        turns          INTEGER NOT NULL DEFAULT 0,
+        requests       INTEGER NOT NULL DEFAULT 0,
+        invalid_reason TEXT,
+        created_at_ms  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_prove_attempts_run ON prove_attempts(run_id);
+    "#,
 ];
 
 /// Today in the system time zone.
