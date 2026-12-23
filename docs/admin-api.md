@@ -345,6 +345,16 @@ Quota endpoints (`/api/quota`, `/api/quota/config`, `/api/quota/refresh`, `/api/
 `/api/combos/{name}`, `/api/combos/{name}/test`) are described in [combos.md](combos.md#api-owner-only).
 All writes are owner-only.
 
+## Model catalog
+
+`GET /api/catalog` returns the signed catalog status (`source` `builtin`|`remote`, `version`,
+`generated_at`, `fetched_at_ms`, `last_checked_ms`, `next_check_ms`, `last_error`, `signature_ok`,
+`providers_updated`, `providers_added`, `skipped`, `auto_update`, `key_configured`, `url`).
+`POST /api/catalog/refresh` checks now (`409` when this build has no signing key, `502` with the
+reason when the download or a check fails; the current catalog stays). `PUT /api/catalog`
+`{"auto_update": bool}` saves the daily check switch (`409` when the environment pins it).
+Owner-only. Details: [catalog.md](catalog.md).
+
 ## Viewer API (read-only)
 
 `/view/api/*` serves the shared, read-only dashboard ([remote-dashboard.md](remote-dashboard.md)).

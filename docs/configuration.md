@@ -155,11 +155,22 @@ Absent means disabled with the defaults below.
 
 See [squeeze.md](squeeze.md). All keys are optional.
 
+### `[catalog]`
+
+The free, signed model & price catalog ([catalog.md](catalog.md)). All keys are optional; the
+section is not written while it holds the defaults.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `auto_update` | bool | `true` | Check for a newer signed catalog once a day. `NINEAIHUB_CATALOG_AUTO_UPDATE=0\|1` overrides it. |
+| `url` | string | official `catalog` branch | `https://` (or `http://localhost`) URL of `catalog.json`; the signature is read from `<url>.sig`. |
+| `public_key` | string | built-in key | 64 hex characters: trust another signer (your own catalog). |
+
 ## Provider overrides
 
 Drop TOML files into `<config dir>/providers/` to add providers or override built-in ones. A file
 whose `id` matches a built-in provider replaces it entirely (including its model list). Files load
-in file-name order after the built-ins. Schema: [adding-a-provider.md](adding-a-provider.md).
+in file-name order after the built-ins and after the signed catalog, so they always win. Schema: [adding-a-provider.md](adding-a-provider.md).
 
 ## Where things are stored
 
@@ -170,4 +181,5 @@ in file-name order after the built-ins. Schema: [adding-a-provider.md](adding-a-
 | Provider accounts (id, provider, label, enabled, base URL override) | `9aihub.db` (SQLite) |
 | Provider API keys | OS keychain (service `9aihub`), or `secrets.json` when using the file backend |
 | Request logs: model, route, tokens, cost, latency, savings, route reason | `9aihub.db`. Never prompt or response bodies. |
+| Last good signed catalog and its check state | `<data dir>/catalog/` (`catalog.json`, `catalog.json.sig`, `state.json`) |
 | Client config backups | Next to the client's file: `<file>.9aihub.bak`, plus a `<file>.9aihub.json` record of what was changed |

@@ -10,6 +10,7 @@ mod admin;
 mod audit;
 mod auth;
 mod bridge;
+pub mod catalog;
 mod cloudflare;
 mod combos;
 pub mod crypto;
@@ -35,7 +36,6 @@ use anyhow::Context;
 use axum::http::{header, HeaderName, HeaderValue, Method};
 use axum::routing::{delete, get, patch, post};
 use axum::Router as AxumRouter;
-use hub_registry::Registry;
 use hub_router::Router;
 use hub_store::{Account, Config, SecretStore, Store};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -208,13 +208,9 @@ pub async fn start_with_server(
         );
     }
 
-    let registry = match Registry::with_overrides(&paths.providers_dir) {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!(error = %e, "invalid provider override file; using built-in providers only");
-            Registry::builtin()
-        }
-    };
+    // Built-ins + the cached signed catalog (ADR-013) + user provider files.
+    let cached_catalog = catalog::load_cached(&paths, &config.catalog);
+    let (registry, catalog_report) = catalog::build_registry(&paths, cached_catalog.as_ref());
     let registry = Arc::new(registry);
     let store = Store::open(&paths.db_file)
         .with_context(|| format!("cannot open database {}", paths.db_file.display()))?;
@@ -286,6 +282,9 @@ pub async fn start_with_server(
         secrets,
         addr,
     )?);
+    state
+        .catalog
+        .init(&state.paths, cached_catalog, catalog_report);
     state.set_server_mode(server_mode);
     state.quota.refresh_all(&state);
     state.warm_budgets();
@@ -321,6 +320,9 @@ pub async fn start_with_server(
         pub_state.wait_shutdown().await;
         pub_state.public.stop().await;
     });
+
+    // Signed catalog: daily check (no-op until a public key is configured).
+    catalog::spawn_auto_update(state.clone());
 
     // Daily maintenance: log retention pruning.
     let maint = state.clone();
@@ -511,6 +513,8 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         )
         .route("/api/models", get(admin::models))
         // ADR-011 quota, ADR-012 combos (owner only).
+        .route("/api/catalog", get(catalog::get).put(catalog::put))
+        .route("/api/catalog/refresh", post(catalog::post_refresh))
         .route("/api/quota", get(quota::get))
         .route("/api/quota/config", axum::routing::put(quota::put_config))
         .route("/api/quota/refresh", post(quota::refresh))

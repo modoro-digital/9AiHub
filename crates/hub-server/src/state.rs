@@ -56,6 +56,8 @@ pub struct AppState {
     pub(crate) quota: crate::quota::QuotaTracker,
     /// Server mode (ADR-010) for this run; `None` = desktop/local hub.
     server: RwLock<Option<Arc<ServerMode>>>,
+    /// Signed model & price catalog (ADR-013).
+    pub(crate) catalog: crate::catalog::CatalogRuntime,
 }
 
 impl AppState {
@@ -112,6 +114,7 @@ impl AppState {
             public: crate::public::PublicRuntime::default(),
             quota: crate::quota::QuotaTracker::default(),
             server: RwLock::new(None),
+            catalog: crate::catalog::CatalogRuntime::default(),
         })
     }
 
@@ -161,11 +164,22 @@ impl AppState {
         *self.registry.write() = registry;
     }
 
-    /// Re-read built-in + user provider files and make them live.
+    /// Re-read built-in + signed catalog + user provider files and make them live.
     pub fn reload_registry(&self) -> Result<(), hub_registry::RegistryError> {
-        let reg = Registry::with_overrides(&self.paths.providers_dir)?;
+        let cur = self.catalog.current();
+        let catalog = cur.as_deref().filter(|c| crate::catalog::applies(c));
+        let (reg, rep) = Registry::with_catalog_and_overrides(&self.paths.providers_dir, catalog)?;
+        self.catalog.set_report(rep);
         self.set_registry(Arc::new(reg));
         Ok(())
+    }
+
+    /// [`AppState::reload_registry`], falling back to built-ins + catalog on a bad user file.
+    pub(crate) fn rebuild_registry(&self) {
+        let cur = self.catalog.current();
+        let (reg, rep) = crate::catalog::build_registry(&self.paths, cur.as_deref());
+        self.catalog.set_report(rep);
+        self.set_registry(Arc::new(reg));
     }
 
     /// Pick the HTTP client for `url` (loopback targets bypass proxies).

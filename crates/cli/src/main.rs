@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod bridge;
+mod catalog;
 mod combo;
 mod remote;
 mod share;
@@ -119,6 +120,11 @@ enum Cmd {
     Combo {
         #[command(subcommand)]
         cmd: combo::ComboCmd,
+    },
+    /// Signed model & price catalog: `catalog status|update` (free, daily, see docs/catalog.md)
+    Catalog {
+        #[command(subcommand)]
+        cmd: catalog::CatalogCmd,
     },
     /// Diagnose configuration, port, database, secrets and client connections
     Doctor {
@@ -250,6 +256,7 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Bridge { cmd } => bridge::run(&paths, cmd).await,
         Cmd::Combo { cmd } => combo::run(&paths, cmd).await,
+        Cmd::Catalog { cmd } => catalog::run(&paths, cmd).await,
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }
@@ -340,14 +347,14 @@ async fn admin(
     Ok(v)
 }
 
+/// Built-ins + the cached signed catalog (ADR-013) + user provider files.
 fn registry(paths: &Paths) -> Registry {
-    match Registry::with_overrides(&paths.providers_dir) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("warning: {e}; using built-in providers only");
-            Registry::builtin()
-        }
-    }
+    let catalog = std::fs::read_to_string(&paths.config_file)
+        .ok()
+        .and_then(|t| Config::parse(&t).ok())
+        .map(|c| c.catalog)
+        .unwrap_or_default();
+    hub_server::catalog::registry_for(paths, &catalog)
 }
 
 fn mask(key: &str) -> String {
@@ -923,8 +930,22 @@ async fn doctor(paths: &Paths, network: bool) -> Result<()> {
         r.warn("admin token missing or equal to the proxy key; delete `admin_token` from the config to regenerate it");
     }
     match Registry::with_overrides(&paths.providers_dir) {
-        Ok(reg) => r.ok(format!("{} providers loaded", reg.providers().count())),
+        Ok(_) => r.ok(format!(
+            "{} providers loaded",
+            registry(paths).providers().count()
+        )),
         Err(e) => r.fail(format!("provider override files: {e}")),
+    }
+    let cs = hub_server::catalog::offline_status(paths, &cfg.catalog);
+    if !cs.key_configured {
+        r.ok("model catalog: built-in (signed updates not enabled in this build)");
+    } else if let Some(e) = &cs.last_error {
+        r.warn(format!("model catalog: last update check failed: {e}"));
+    } else {
+        r.ok(format!(
+            "model catalog: {} version {}",
+            cs.source, cs.version
+        ));
     }
 
     println!("Server");

@@ -1,0 +1,119 @@
+# Signed model & price catalog (ADR-013, docs/catalog.md).
+#
+# On every push to main that changes providers/, build catalog.json from providers/*.toml,
+# sign it with the CATALOG_SIGNING_KEY secret (Ed25519) and publish catalog.json +
+# catalog.json.sig on the orphan branch `catalog`. Hubs download
+# https://raw.githubusercontent.com/<owner>/<repo>/catalog/catalog.json once a day.
+# Without the secret the job stops with a warning and publishes nothing.
+name: Catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "providers/**"
+      - "crates/hub-registry/**"
+      - ".github/workflows/catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  publish:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the signing key secret
+        id: key
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          if [ -z "$CATALOG_SIGNING_KEY" ]; then
+            msg="CATALOG_SIGNING_KEY secret is not set: the catalog was NOT published. See docs/catalog.md (maintainer setup)."
+            echo "::warning title=Catalog not published::$msg"
+            echo "### Catalog not published" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.key.outputs.present == 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.key.outputs.present == 'true'
+        with:
+          shared-key: catalog-tool
+
+      - name: Build catalog-tool
+        if: steps.key.outputs.present == 'true'
+        run: cargo build --release --locked -p hub-registry --bin catalog-tool
+
+      - name: Build and sign catalog.json
+        if: steps.key.outputs.present == 'true'
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          tool=target/release/catalog-tool
+          seq=$(git log -1 --format=%ct HEAD)
+          mkdir -p out
+          "$tool" build --providers providers --sequence "$seq" \
+            --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --commit "$GITHUB_SHA" \
+            --out out/catalog.json
+          "$tool" sign --in out/catalog.json --out out/catalog.json.sig
+          pub=$("$tool" public-key)
+          "$tool" verify --in out/catalog.json --sig out/catalog.json.sig --public-key "$pub"
+          embedded=$("$tool" embedded-key)
+          if [ -z "$embedded" ]; then
+            echo "::warning title=Public key not in code::CATALOG_PUBLIC_KEY in crates/hub-registry/src/catalog.rs is empty: released binaries ignore this catalog. Set it to $pub"
+          elif [ "$embedded" != "$pub" ]; then
+            echo "::error title=Key mismatch::CATALOG_SIGNING_KEY does not match CATALOG_PUBLIC_KEY ($embedded); hubs would reject this catalog"
+            exit 1
+          fi
+          echo "SEQ=$seq" >> "$GITHUB_ENV"
+
+      - name: Publish to the catalog branch
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          if git fetch --depth=1 origin +refs/heads/catalog:refs/remotes/origin/catalog 2>/dev/null; then
+            git worktree add --detach pub origin/catalog
+            old=$(jq -r '.sequence // 0' pub/catalog.json 2>/dev/null || echo 0)
+          else
+            git worktree add --detach pub HEAD
+            (cd pub && git checkout -q --orphan catalog-new && git rm -rfq . && git clean -fdq)
+            old=0
+          fi
+          if [ "$SEQ" -le "$old" ]; then
+            echo "catalog $old is already published (this build: $SEQ); nothing to do"
+            exit 0
+          fi
+          cp out/catalog.json out/catalog.json.sig pub/
+          cat > pub/README.md <<EOF
+          # 9AIHub signed model & price catalog
+
+          Generated from \`providers/*.toml\` on \`main\` by \`.github/workflows/catalog.yml\`.
+          Do not edit by hand: hubs verify \`catalog.json.sig\` (Ed25519) and reject anything else.
+          See docs/catalog.md on the main branch.
+          EOF
+          cd pub
+          git add catalog.json catalog.json.sig README.md
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "catalog $SEQ from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/catalog
+          echo "### Catalog $SEQ published" >> "$GITHUB_STEP_SUMMARY"

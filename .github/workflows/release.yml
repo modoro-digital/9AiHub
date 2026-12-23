@@ -265,6 +265,8 @@ jobs:
           echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/9aihub" >> "$GITHUB_OUTPUT"
           # Tags older than server mode have no Dockerfile.
           if [ -f Dockerfile ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
+          # Provider data version for the signed catalog (ADR-013); the image has no .git.
+          echo "catalog_seq=$(git log -1 --format=%ct -- providers)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
         if: steps.img.outputs.build == 'true'
@@ -283,6 +285,8 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          build-args: |
+            NINEAIHUB_BUILTIN_CATALOG_SEQ=${{ steps.img.outputs.catalog_seq }}
           labels: |
             org.opencontainers.image.version=${{ env.TAG }}
             org.opencontainers.image.revision=${{ github.sha }}

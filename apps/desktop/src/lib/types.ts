@@ -838,3 +838,27 @@ export interface ComboTest {
   reply: string | null;
   error: string | null;
 }
+
+/** `GET /api/catalog`: the free, signed model & price catalog (ADR-013). */
+export interface CatalogStatus {
+  auto_update: boolean;
+  /** `NINEAIHUB_CATALOG_AUTO_UPDATE` pins `auto_update`. */
+  auto_update_locked: boolean;
+  /** A signing public key is configured: remote updates are possible. */
+  key_configured: boolean;
+  url: string;
+  source: "builtin" | "remote";
+  /** Active catalog version (unix seconds of the source commit). */
+  version: number;
+  builtin_version: number;
+  generated_at: string | null;
+  source_commit: string | null;
+  fetched_at_ms: number | null;
+  last_checked_ms: number | null;
+  next_check_ms: number | null;
+  last_error: string | null;
+  signature_ok: boolean | null;
+  providers_updated: number;
+  providers_added: number;
+  skipped: string[];
+}

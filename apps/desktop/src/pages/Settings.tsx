@@ -11,6 +11,7 @@ import { Badge, Button, Card, ErrorState, Input, PageHeader, Skeleton, Switch } 
 import { useToast } from "@/components/ui/overlay";
 import { ShareSection } from "@/components/settings/ShareSection";
 import { PublicAccessSection } from "@/components/settings/PublicAccessSection";
+import { CatalogSection } from "@/components/settings/CatalogSection";
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -101,6 +102,8 @@ export function SettingsPage() {
         {!serverMode && <PublicAccessSection />}
 
         {!serverMode && <ShareSection />}
+
+        <CatalogSection />
 
         <AppearanceSection />
 
