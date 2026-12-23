@@ -24,6 +24,8 @@ Intelligentes Fallback, mehrere Keys pro Anbieter, nachvollziehbares Routing und
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · 🇩🇪 **Deutsch** · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> Diese Übersetzung beschreibt den Download v0.2.0. Neues auf `main` (118 Anbieter, Gratis-Kontingente, Quota-Tracking, Combo-Modelle, Konten und Hub-Schlüssel, Team-Hub auf einem VPS, CLI Bridge) steht im [englischen README](../../README.md).
+
 ![9AIHub-Desktop-App: Übersicht](../../docs/images/overview.png)
 
 </div>

@@ -24,6 +24,8 @@ Fallback thông minh, nhiều key cho một nhà cung cấp, định tuyến gi�
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · 🇻🇳 **Tiếng Việt** · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> Bản dịch này mô tả bản tải v0.2.0. Tính năng mới trên `main` (118 nhà cung cấp, free tier, theo dõi quota, combo model, tài khoản và hub key, hub cho cả công ty trên VPS, CLI Bridge) xem ở [README tiếng Anh](../../README.md).
+
 ![Ứng dụng desktop 9AIHub: tổng quan](../../docs/images/overview.png)
 
 </div>

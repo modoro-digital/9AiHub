@@ -24,6 +24,8 @@
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · 🇯🇵 **日本語** · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> この翻訳は v0.2.0 のダウンロード版に対応しています。`main` の新機能（118 プロバイダー、無料枠、クォータ追跡、コンボモデル、アカウントと Hub キー、VPS でのチーム運用、CLI Bridge）は[英語の README](../../README.md) を参照してください。
+
 ![9AIHub デスクトップアプリ：概要](../../docs/images/overview.png)
 
 </div>

@@ -24,6 +24,8 @@
 
 [🇬🇧 English](../../README.md) · 🇨🇳 **简体中文** · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> 本译文对应 v0.2.0 下载版。`main` 上的新功能（118 个提供商、免费额度、配额跟踪、组合模型、账户与 Hub 密钥、VPS 团队部署、CLI Bridge）请见[英文 README](../../README.md)。
+
 ![9AIHub 桌面应用：总览](../../docs/images/overview.png)
 
 </div>

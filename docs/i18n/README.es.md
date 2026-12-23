@@ -24,6 +24,8 @@ Fallback inteligente, varias claves por proveedor, enrutamiento explicable y men
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · 🇪🇸 **Español** · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
 
+> Esta traducción cubre la descarga v0.2.0. Para lo nuevo en `main` (118 proveedores, niveles gratuitos, seguimiento de cuota, modelos combo, cuentas y claves del hub, hub de equipo en un VPS, CLI Bridge) consulta el [README en inglés](../../README.md).
+
 ![App de escritorio de 9AIHub: resumen](../../docs/images/overview.png)
 
 </div>
