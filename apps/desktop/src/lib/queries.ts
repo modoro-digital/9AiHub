@@ -37,6 +37,7 @@ export const qk = {
   usageByKey: (r: Range) => ["usage-keys", r] as const,
   quota: ["quota"] as const,
   combos: ["combos"] as const,
+  catalog: ["catalog"] as const,
 };
 
 /** Hub-wide endpoints are not for basic accounts (they only reach `/api/me*`). */
@@ -74,6 +75,7 @@ export const useShare = () => useQuery({ queryKey: ["share"] as const, queryFn: 
 
 // ---- ADR-011 quota (every role; the API picks the right subset), ADR-012 combos (owner)
 export const useQuota = () => useQuery({ queryKey: qk.quota, queryFn: api.quota, refetchInterval: 15_000 });
+export const useCatalog = () => useQuery({ queryKey: qk.catalog, queryFn: api.catalog, staleTime: 30_000, enabled: adminOnly() });
 export const useCombos = () => useQuery({ queryKey: qk.combos, queryFn: api.combos, enabled: adminOnly() });
 
 // ---- ADR-008: accounts, hub keys, audit log, public access

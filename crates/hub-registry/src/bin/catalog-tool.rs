@@ -3,6 +3,7 @@
 //! ```text
 //! catalog-tool keygen
 //! catalog-tool public-key                       # from $CATALOG_SIGNING_KEY
+//! catalog-tool embedded-key                     # CATALOG_PUBLIC_KEY of this build
 //! catalog-tool build --providers providers --sequence N --generated-at TIME [--commit SHA] --out catalog.json
 //! catalog-tool sign --in catalog.json --out catalog.json.sig   # key from $CATALOG_SIGNING_KEY
 //! catalog-tool verify --in catalog.json --sig catalog.json.sig [--public-key HEX]
@@ -20,7 +21,7 @@ const KEY_ENV: &str = "CATALOG_SIGNING_KEY";
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  catalog-tool keygen\n  catalog-tool public-key\n  \
+        "usage:\n  catalog-tool keygen\n  catalog-tool public-key\n  catalog-tool embedded-key\n  \
          catalog-tool build --providers DIR --sequence N --generated-at TIME [--commit SHA] --out FILE\n  \
          catalog-tool sign --in FILE --out FILE.sig\n  \
          catalog-tool verify --in FILE --sig FILE.sig [--public-key HEX]\n\
@@ -90,6 +91,8 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", k.public().to_hex());
         }
         "public-key" => println!("{}", secret()?.public().to_hex()),
+        // The key compiled into this build (empty line = placeholder, updates disabled).
+        "embedded-key" => println!("{}", catalog::CATALOG_PUBLIC_KEY),
         "build" => {
             let files = read_provider_files(Path::new(need(&f, "providers")?))?;
             let seq: u64 = need(&f, "sequence")?

@@ -5,6 +5,7 @@ import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
 import { mockComboModels, mockQuotaHealth, mockQuotaRequest, redactQuota } from "./mockQuota";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
+  CatalogStatus,
   QuotaDoc,
   BridgeView,
   Account,
@@ -899,6 +900,43 @@ function models(): ModelEntry[] {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
+/* ---------------- Signed model & price catalog (ADR-013) ---------------- */
+
+const MOCK_BUILTIN_VERSION = 1_798_002_602; // 2026-12-22
+let catalog: CatalogStatus = {
+  auto_update: true,
+  auto_update_locked: false,
+  key_configured: true,
+  url: "https://raw.githubusercontent.com/modoro-digital/9AiHub/catalog/catalog.json",
+  source: "remote",
+  version: MOCK_BUILTIN_VERSION + 86_400,
+  builtin_version: MOCK_BUILTIN_VERSION,
+  generated_at: "2026-12-23T08:20:00Z",
+  source_commit: "735e278",
+  fetched_at_ms: Date.now() - 5 * 3_600_000,
+  last_checked_ms: Date.now() - 5 * 3_600_000,
+  next_check_ms: Date.now() + 19 * 3_600_000,
+  last_error: null,
+  signature_ok: true,
+  providers_updated: 117,
+  providers_added: 1,
+  skipped: [],
+};
+
+function mockCatalog(method: string, p: string, body: unknown): CatalogStatus | typeof NO_ROUTE {
+  if (p === "/api/catalog" && method === "GET") return catalog;
+  if (p === "/api/catalog" && method === "PUT") {
+    catalog = { ...catalog, auto_update: !!(body as { auto_update?: boolean })?.auto_update };
+    return catalog;
+  }
+  if (p === "/api/catalog/refresh" && method === "POST") {
+    const now = Date.now();
+    catalog = { ...catalog, last_checked_ms: now, next_check_ms: now + 86_400_000, last_error: null };
+    return catalog;
+  }
+  return NO_ROUTE;
+}
+
 /* ---------------- Viewer API (`/view/api/*`) + sharing ---------------- */
 
 const MOCK_VIEW_TOKEN = "sk-hub-view-mockV13wT0kenQrStUvWxYz012345";
@@ -969,6 +1007,8 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   if (quota !== NO_ROUTE) return quota === undefined ? (undefined as T) : res(quota);
   const acc = mockAccountsRequest(method, url, body, { logs, models, redact: redactLog });
   if (acc !== NO_ROUTE) return acc === undefined ? (undefined as T) : res(acc);
+  const cat = mockCatalog(method, p, body);
+  if (cat !== NO_ROUTE) return res(cat);
   if (p === "/api/share") {
     if (method === "POST") {
       const b = (body ?? {}) as { rotate?: boolean; host?: string };
