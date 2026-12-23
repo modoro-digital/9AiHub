@@ -61,6 +61,82 @@ balanced/cheap #2: deepseek/deepseek-flash via 'personal' (skipped: <everything 
 If nothing is usable you get either `no enabled account for: <model>` (you have no key for any
 target) or `all candidates unavailable: <every skip reason>`.
 
+## Session stickiness
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Provider prompt caches (Anthropic `cache_control`, OpenAI automatic caching and `prompt_cache_key`,
+DeepSeek and Gemini context caching) only hit when the next turn goes to the **same key and model**.
+Round-robin would move turn 2 to another key and pay full input price again, so the router remembers
+which account + model answered each conversation and puts it **first** for the next turn, as long as
+it is still a usable candidate. The route reason then starts with
+`sticky: same account+model as this session's previous turn (keeps the prompt cache)`.
+
+A conversation is recognised by, in order (first match wins):
+
+| Signal | Sent by | Status |
+|---|---|---|
+| `x-claude-code-session-id` header (+ `x-claude-code-agent-id` for subagents) | Claude Code | documented in Claude Code's [gateway guide](https://code.claude.com/docs/en/llm-gateway-protocol) |
+| `session-id` / `session_id` header | Codex CLI | observed; Codex also uses its session id as `prompt_cache_key` |
+| `prompt_cache_key` in the body | OpenAI SDK users, Codex | documented in OpenAI's [prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching) |
+| `x-session-id`, `x-session-affinity` header | other gateways and tools | heuristic |
+| fingerprint: system prompt + first user message (first 4 KiB each), with `metadata.user_id` / `user` | everyone else | heuristic |
+
+The key also includes who is calling (the hub key, or the owner) and the requested model, so two
+employees or two profiles never share a pin. Only a SHA-256 digest is kept, in memory, for
+`[router.sticky] ttl_secs` (default 1 hour, renewed on every turn; at most `max_sessions`, oldest
+dropped first). Nothing is written to disk.
+
+Stickiness never overrides health or policy. If the pinned key is cooling down, out of quota, over
+its tier budget, disabled, no longer allowed for the hub key, or the model cannot serve the request
+(tools, vision, context), the pin is dropped, the route reason says
+`sticky target <provider>/<model> unavailable; routed normally`, and the normal plan runs. Whatever
+answers then becomes the new pin. New conversations still rotate across keys. Editing profiles,
+combos or the model map drops all pins. Trade-off: a conversation that fell back to a cheaper tier
+stays there (cache hits) until the pin expires or that target fails.
+
+Turn it off with `[router.sticky] enabled = false`.
+
+## Tool-call recovery
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+Some models, often open models behind OpenAI-compatible APIs, answer a request that has tools by
+writing the call as text instead of a structured tool call. When the request declared tools (and
+`tool_choice` is not `none`) and the answer has no structured call, the hub checks whether the
+**whole** text block is one of:
+
+- `<tool_call>{"name": …, "arguments": {…}}</tool_call>` (Hermes, Qwen), one or more
+- `[TOOL_CALLS][{"name": …, "arguments": {…}}]` or `[TOOL_CALLS]name[ARGS]{…}` (Mistral)
+- `<|python_tag|>{"name": …, "parameters": {…}}` (Llama 3.x)
+- one fenced ```` ```json ```` block holding such an object or an array of them
+- a bare JSON call object or array (also the OpenAI `{"type":"function","function":{…}}` shape)
+
+Every call must name a declared tool, and its arguments must be a JSON object with all `required`
+keys, matching top-level `type`s and, with `additionalProperties: false`, no unknown keys. Then the
+text becomes real tool calls in the client's format (OpenAI Chat `tool_calls`, Anthropic `tool_use`,
+Responses `function_call`, Gemini `functionCall`), the stop reason becomes tool use, and the route
+reason gets `recovered N tool call(s) from text`. Prose around the call, unknown tool names or
+arguments that do not fit leave the text untouched.
+
+Streaming: only the first text block is checked. It is held back only while it still looks like
+the start of a tool call (for example `<tool_call>` or `{"name"`); ordinary text is released at the
+first token that cannot start one. The hold is capped at 64 KiB. Turn it off with
+`[router] recover_tool_calls = false`.
+
+## Empty-reply failover
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+An upstream can answer 200 with nothing in it: no text, no tool call, no reasoning (for example
+`finish_reason: "stop"` with empty content, or a stream that ends without a content delta). While
+another candidate remains, the hub treats that as a transient failure: a short cooldown on that
+key + model, the next candidate is tried, and the route reason lists `empty reply (no text or tool
+call)`. For streams the response is held until the first meaningful delta, so failover happens
+before any byte reaches your tool; the hold is bounded by the 120 s first-event timeout and 1 MiB of
+upstream data. On the last candidate the empty answer is returned as is. A content-filter stop is a
+real answer and is never retried. Turn it off with `[router] empty_reply_failover = false`.
+
 ## Error classes and cooldowns
 
 When an attempt fails, the server classifies the upstream response with `classify(status, body)`
@@ -157,7 +233,12 @@ coding models first, then local models.
 | `local` | `ollama/qwen3-coder`, `ollama/qwen3.5` |
 
 At most 8 attempts are planned per request (`MAX_ATTEMPTS`), so only the first eight targets you
-have keys for are tried. Free tiers are tightly rate limited; a 429 puts that key and model in a
+have keys for are tried.
+
+**Server mode.** On a shared server ([server-mode.md](server-mode.md#settings)) `hub/free` skips
+the `nvidia` and `cohere` targets, because their trial terms cover the key owner's own testing and
+evaluation, not a company-wide hub. The route reason says so; `[server]
+free_include_trial_providers = true` puts them back. Free tiers are tightly rate limited; a 429 puts that key and model in a
 cooldown and the next target is tried.
 
 **Cost.** A request routed through `hub/free` to a model in the provider's `free_tier.models` is

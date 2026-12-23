@@ -810,6 +810,7 @@ mod tests {
             enabled: true,
             public_url: Some("https://hub.example.com".into()),
             trusted_proxies: vec!["172.30.0.0/24".into()],
+            ..Default::default()
         }
         .resolve()
         .unwrap()

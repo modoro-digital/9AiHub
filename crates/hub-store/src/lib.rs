@@ -25,7 +25,8 @@ pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
 pub use sealed::{SecretsKey, SECRETS_KEY_ENV, SECRETS_KEY_FILE_ENV};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
 pub use server::{
-    ServerConfig, ServerMode, TrustedProxy, PUBLIC_URL_ENV, SERVER_ENV, TRUSTED_PROXIES_ENV,
+    ServerConfig, ServerMode, TrustedProxy, FREE_INCLUDE_TRIAL_ENV, PUBLIC_URL_ENV, SERVER_ENV,
+    TRUSTED_PROXIES_ENV,
 };
 #[cfg(test)]
 mod tests;

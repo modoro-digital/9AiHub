@@ -125,6 +125,9 @@ exempt_tools = []      # extra tool names never to touch, e.g. ["my_mcp_read"]
 | `default_profile` | string | Optional, default `"balanced"`. Profile id without the `hub/` prefix. |
 | `model_map` | table string → string | Optional. Checked before anything else. |
 | `profiles` | array of tables | Optional, defaults to the built-in `best`/`balanced`/`subscription`/`cheap`. If present it is the full list of profiles and **replaces the built-ins**: include them too if you still want them. |
+| `recover_tool_calls` | bool | Optional, default `true`. Turn tool calls a model wrote as text (`<tool_call>…`, `[TOOL_CALLS]…`, a JSON block) into real tool calls when the request declared tools ([profiles-and-routing.md](profiles-and-routing.md#tool-call-recovery)). |
+| `empty_reply_failover` | bool | Optional, default `true`. A 200 answer with no text and no tool call is retried on the next candidate while one remains ([profiles-and-routing.md](profiles-and-routing.md#empty-reply-failover)). |
+| `sticky` | table | Optional. Session stickiness: `enabled` (default `true`), `ttl_secs` (default `3600`, renewed on every turn), `max_sessions` (default `10000`). See [profiles-and-routing.md](profiles-and-routing.md#session-stickiness). |
 
 Every key in `[router]` is optional, so a hand-written section can be as small as a `model_map`;
 missing keys take the defaults above.

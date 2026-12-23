@@ -238,6 +238,22 @@ rate limits back off **that key and model**; 5xx and timeouts get a short cooldo
 returned to you verbatim and never cools down a healthy key. Fallback only happens before the first
 token is streamed, so you never get half an answer from one model and half from another.
 
+### Routing that keeps agents working
+
+> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
+
+- **Session stickiness.** Follow-up turns of a conversation go to the same key and model as the
+  previous turn while it is healthy, so Anthropic, OpenAI, DeepSeek and Gemini prompt caches keep
+  hitting. Claude Code's session id, Codex's session id and `prompt_cache_key` are used when sent;
+  otherwise a hash of the conversation start. Only hashes, in memory, for an hour.
+- **Tool-call recovery.** When a cheap or open model writes a tool call as text (`<tool_call>…`,
+  `[TOOL_CALLS]…`, a JSON block), the hub turns it into a real tool call for your client, but only
+  if it names a declared tool and its arguments fit the schema. Otherwise the text is left alone.
+- **Empty-reply failover.** A 200 answer with no text and no tool call is retried on the next
+  candidate before anything reaches your tool, streams included.
+
+Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md#session-stickiness).
+
 ### Squeeze: smaller tool output, same signal
 
 Coding agents paste raw command output into context: 300-line passing test runs, `npm install`
@@ -360,7 +376,9 @@ Run one hub for the whole company: the admin adds the provider API keys the comp
 each employee gets an account and their own hub key with token, USD, rate and model limits.
 **Server mode** treats every request as public: owner sign-in (+ 2FA) for the dashboard, hub keys
 for `/v1`, no admin token over HTTP, and no CLI Bridge (subscriptions are personal). Provider keys
-are encrypted at rest with a key you keep outside the data volume.
+are encrypted at rest with a key you keep outside the data volume. `hub/free` skips NVIDIA NIM and
+Cohere trial keys on a server, because their trial terms cover the key owner's own evaluation, not
+a shared company hub (the admin can opt back in).
 
 ```sh
 git clone https://github.com/modoro-digital/9AiHub.git && cd 9AiHub/deploy
@@ -673,7 +691,7 @@ use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 ## Roadmap
 
 **Next**
-- **Empty-stream failover** and context-overflow auto-reroute to a larger-context model
+- **Context-overflow auto-reroute** to a larger-context model
 
 - **Signed desktop builds** (macOS notarization, Windows code signing) and a Homebrew tap
 

@@ -126,6 +126,29 @@ impl AppState {
     /// Turn server mode on or off for this run (not persisted). Reloads
     /// accounts, because CLI Bridge accounts never exist in server mode.
     pub fn set_server_mode(&self, mode: Option<ServerMode>) {
+        // ADR-014: on a shared server `hub/free` skips trial-only providers unless the
+        // admin opted in.
+        let exclude = mode
+            .as_ref()
+            .is_some_and(|m| !m.free_include_trial_providers);
+        self.router.set_free_exclusions(if exclude {
+            hub_router::SERVER_FREE_EXCLUDED
+                .iter()
+                .map(|(p, why)| (p.to_string(), why.to_string()))
+                .collect()
+        } else {
+            Vec::new()
+        });
+        if mode
+            .as_ref()
+            .is_some_and(|m| m.free_include_trial_providers)
+        {
+            tracing::warn!(
+                "server mode: hub/free includes NVIDIA NIM and Cohere trial keys \
+                 (free_include_trial_providers). Their trial terms cover the key owner's own \
+                 testing and evaluation; make sure your agreement allows a shared hub"
+            );
+        }
         *self.server.write() = mode.map(Arc::new);
         self.reload_accounts();
     }

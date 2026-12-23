@@ -19,6 +19,7 @@ async fn server_mode_requires_a_secrets_key() {
         enabled: true,
         public_url: Some("https://hub.example.com".into()),
         trusted_proxies: vec![],
+        ..Default::default()
     };
     let err = start_with_server(opts(), Some(server.clone()))
         .await

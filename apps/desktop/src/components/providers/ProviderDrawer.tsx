@@ -124,7 +124,12 @@ function DrawerBody({
               <Gift className="size-3.5" aria-hidden /> Free tier
             </p>
             {p.free_tier.notes && <p className="mt-0.5 text-muted">{p.free_tier.notes}</p>}
-            {(p.free_tier.models?.length ?? 0) > 0 && (
+            {p.free_profile_excluded && (
+              <p className="mt-1 text-warn">
+                Not used by <code className="font-mono">hub/free</code> on this server: {p.free_profile_excluded}
+              </p>
+            )}
+            {!p.free_profile_excluded && (p.free_tier.models?.length ?? 0) > 0 && (
               <p className="mt-1 text-faint">
                 Used by <code className="font-mono text-fg">hub/free</code>:{" "}
                 <span className="font-mono">{p.free_tier.models?.join(", ")}</span>

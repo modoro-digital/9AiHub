@@ -20,6 +20,7 @@ mod keys;
 mod proxy;
 mod public;
 mod quota;
+mod session;
 mod state;
 mod ui;
 mod upstream;

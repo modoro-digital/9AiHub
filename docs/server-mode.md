@@ -119,6 +119,7 @@ Flags override environment variables, which override `[server]` in `config.toml`
 | `--public-url URL` | `NINEAIHUB_PUBLIC_URL` | `public_url = "https://…"` | **required**; `https://`, host name only (no path) |
 | `--trusted-proxy IP/CIDR` (repeat) | `NINEAIHUB_TRUSTED_PROXIES=a,b` | `trusted_proxies = [...]` | proxies allowed to report the client IP (loopback is always trusted) |
 | `--host` / `--port` | `NINEAIHUB_HOST` / `NINEAIHUB_PORT` | `host` / `port` | bind address (default `127.0.0.1:31391`) |
+| | `NINEAIHUB_FREE_INCLUDE_TRIAL=1` | `free_include_trial_providers = true` | keep NVIDIA NIM and Cohere trial keys in `hub/free` (off by default; see below) |
 | | `NINEAIHUB_SECRETS_KEY` or `NINEAIHUB_SECRETS_KEY_FILE` | | **required**: 32-byte key, 64 hex chars or base64 |
 | | `NINEAIHUB_HOME` | | data directory (`/data` in the image) |
 
@@ -137,6 +138,19 @@ The hub refuses to start in server mode without `--public-url`, with a plain `ht
 `X-Forwarded-For` that is not itself a trusted proxy. From anybody else, `X-Forwarded-For`,
 `X-Real-IP` and `CF-Connecting-IP` are ignored. The client IP only feeds the audit log and per-IP
 sign-in throttling; it never grants access.
+
+**`hub/free` on a server.** In server mode the built-in `hub/free` profile skips **NVIDIA API
+Catalog** and **Cohere** keys. NVIDIA's [API Trial Terms of Service](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf)
+allow the trial API only "for internal testing and evaluation purposes, not in production" (§1.4)
+and forbid making the service "available to others" (§4.2); Cohere's
+[pricing page](https://cohere.com/pricing) says trial keys are not for production or commercial use.
+A hub that serves a whole company does not fit those terms. The route reason says why the targets
+were skipped, and **Providers → Free tiers** shows "Not in hub/free on a server" on those cards.
+Calling them directly (`nvidia/…`) or from your own profile still works: that is your explicit
+choice. If your agreement with NVIDIA or Cohere allows a shared hub (for example an NVIDIA AI
+Enterprise licence or a Cohere production key), set `free_include_trial_providers = true`; the hub
+logs a warning at start-up. Other free tiers (Gemini, Groq, Cerebras, OpenRouter `:free`, SambaNova,
+Requesty) stay in `hub/free`; check each provider's terms for shared use yourself.
 
 **Cloudflare in front?** Proxying `hub.example.com` through Cloudflare (orange cloud) works: Caddy
 still terminates TLS on the VPS. Add Cloudflare's ranges to `trusted_proxies` only if Cloudflare

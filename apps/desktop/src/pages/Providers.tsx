@@ -12,7 +12,7 @@ import { ProviderDrawer } from "@/components/providers/ProviderDrawer";
 import { AddCompatibleDialog } from "@/components/providers/AddCompatibleDialog";
 import { AddKeyDialog } from "@/components/providers/AddKeyDialog";
 import { cardStatus, matches, TIER_LABEL } from "@/components/providers/status";
-import { FreeProfileCallout, FreeTierCard, freeModels, hasFreeTier, sortFree } from "@/components/providers/FreeTier";
+import { FreeProfileCallout, FreeTierCard, hasFreeTier, sortFree, usableFreeModels } from "@/components/providers/FreeTier";
 import { TestRunnerProvider, useTestRunner, type SectionRun } from "@/components/providers/testRunner";
 
 const TIER_GROUPS = ["paid", "cheap", "free", "local", "subscription"] as const;
@@ -63,7 +63,7 @@ export function ProvidersPage() {
   const visible = list.filter((p) => matches(p, query) && (filter === "all" || hasFreeTier(p)));
   const freeCount = list.filter(hasFreeTier).length;
   const freeList = sortFree(visible.filter(hasFreeTier));
-  const freeUsable = list.filter((p) => freeModels(p).length > 0).length;
+  const freeUsable = list.filter((p) => usableFreeModels(p).length > 0).length;
   const custom = visible.filter((p) => p.custom);
   const yours = visible.filter((p) => !p.custom && p.accounts.length > 0);
   const catalog = visible.filter((p) => !p.custom && p.accounts.length === 0);
