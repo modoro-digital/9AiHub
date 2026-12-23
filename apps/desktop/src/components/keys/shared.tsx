@@ -220,6 +220,8 @@ export function KeyFormDialog({
   const [mu, setMu] = useState(str(initial?.monthly_usd));
   const [rpm, setRpm] = useState(str(initial?.rpm));
   const [models, setModels] = useState((initial?.models ?? []).join(", "));
+  const [st, setSt] = useState(str(initial?.session_tokens));
+  const [su, setSu] = useState(str(initial?.session_usd));
   const [exp, setExp] = useState(0);
 
   const submit = (e: FormEvent) => {
@@ -235,6 +237,8 @@ export function KeyFormDialog({
       daily_usd: num(du) ?? z,
       monthly_usd: num(mu) ?? z,
       rpm: num(rpm) ?? z,
+      session_tokens: num(st) ?? z,
+      session_usd: num(su) ?? z,
       models: models
         .split(/[,\n]/)
         .map((m) => m.trim())
@@ -320,6 +324,20 @@ export function KeyFormDialog({
                   </option>
                 ))}
               </select>
+            </Field>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-2 text-[12px] font-medium text-muted">
+            Runaway Guard per agent session (empty = hub default)
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Tokens / session" htmlFor="k-st">
+              <Input id="k-st" inputMode="numeric" placeholder="50000000" value={st} onChange={(e) => setSt(e.target.value)} />
+            </Field>
+            <Field label="USD / session" htmlFor="k-su">
+              <Input id="k-su" inputMode="decimal" placeholder="20.00" value={su} onChange={(e) => setSu(e.target.value)} />
             </Field>
           </div>
         </fieldset>

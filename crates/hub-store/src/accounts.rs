@@ -84,6 +84,10 @@ pub struct KeyLimits {
     pub rpm: Option<u32>,
     /// Allowed model/profile globs (`*` wildcard); empty = any model.
     pub models: Vec<String>,
+    /// Runaway Guard (ADR-015): tokens per agent session, replacing `[guard] session_tokens`.
+    pub session_tokens: Option<u64>,
+    /// Runaway Guard (ADR-015): USD per agent session, replacing `[guard] session_usd`.
+    pub session_usd: Option<f64>,
 }
 
 /// A hub-issued `/v1` key (`sk-hub-u-…`) without its hash.
@@ -190,6 +194,8 @@ fn row_to_key(r: &Row<'_>) -> rusqlite::Result<ApiKey> {
                 .get::<_, Option<i64>>("rpm")?
                 .map(|v| u32::try_from(v).unwrap_or(u32::MAX)),
             models: serde_json::from_str(&models).unwrap_or_default(),
+            session_tokens: opt_u64(r.get("session_tokens")?),
+            session_usd: r.get("session_usd")?,
         },
         expires_at_ms: r.get("expires_at_ms")?,
         revoked_at_ms: r.get("revoked_at_ms")?,
@@ -526,8 +532,9 @@ impl Store {
         conn.execute(
             "INSERT INTO api_keys (id, name, user_id, hash, prefix, daily_tokens, monthly_tokens,
                                    daily_usd, monthly_usd, rpm, models, expires_at_ms,
-                                   revoked_at_ms, created_at_ms, last_used_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                                   revoked_at_ms, created_at_ms, last_used_ms,
+                                   session_tokens, session_usd)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 key.id,
                 key.name,
@@ -544,6 +551,8 @@ impl Store {
                 key.revoked_at_ms,
                 key.created_at_ms,
                 key.last_used_ms,
+                l.session_tokens.map(to_i64),
+                l.session_usd,
             ],
         )?;
         Ok(())
@@ -586,7 +595,8 @@ impl Store {
         let conn = self.conn.lock();
         let n = conn.execute(
             "UPDATE api_keys SET name = ?2, daily_tokens = ?3, monthly_tokens = ?4,
-                    daily_usd = ?5, monthly_usd = ?6, rpm = ?7, models = ?8, expires_at_ms = ?9
+                    daily_usd = ?5, monthly_usd = ?6, rpm = ?7, models = ?8, expires_at_ms = ?9,
+                    session_tokens = ?10, session_usd = ?11
              WHERE id = ?1",
             params![
                 id,
@@ -598,6 +608,8 @@ impl Store {
                 limits.rpm.map(i64::from),
                 serde_json::to_string(&limits.models).unwrap_or_else(|_| "[]".into()),
                 expires_at_ms,
+                limits.session_tokens.map(to_i64),
+                limits.session_usd,
             ],
         )?;
         if n == 0 {

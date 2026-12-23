@@ -18,6 +18,31 @@ configuration.
   Linux) and pushes it to `modoro-digital/homebrew-tap` when a release is published (needs the
   `HOMEBREW_TAP_TOKEN` secret; skipped with a notice otherwise). No cask for the desktop app yet:
   it is not signed or notarized, and Homebrew does not accept casks that fail Gatekeeper.
+- **Runaway Guard** (ADR-015, [docs/runaway-guard.md](docs/runaway-guard.md)). Per agent session
+  (the ADR-014 session key; hashes only, in memory, O(1) per request) the hub detects repeated
+  identical turns (tool name + arguments + result, or the same reply; default 6), more than
+  `max_rpm` requests a minute (120), and session caps of tokens (50 M) and USD ($20). The first
+  trigger warns (`guard: warn — …` in the route reason, `x-9aihub-guard: warn`, a `guard` dashboard
+  event); after `block_after` (3) triggered requests the session is blocked for `cooldown_secs`
+  (600) with an error in the client's own format (`runaway_guard_error`), `x-should-retry: false`
+  and `Retry-After`; 429 for Anthropic/OpenAI Chat/Gemini clients, 400 for the Responses API so
+  Codex stops instead of retrying (`block_status`). Blocked requests never reach a provider.
+  Resume with the dashboard Guard panel (Overview, Live), `9aihub guard list|resume <id>` or
+  `POST /api/guard/{id}/resume` (audited); blocks expire. Hub keys gain `session_tokens` /
+  `session_usd` overrides (schema v5; dashboard key form, `9aihub key create --session-tokens
+  --session-usd`). `GET /api/guard`. `[guard]` config.
+- **Secret Shield** (ADR-015, [docs/secret-shield.md](docs/secret-shield.md)). Before any request
+  goes upstream (after Squeeze, every client and upstream format), API keys and tokens in the system
+  prompt, messages, tool results and earlier tool-call arguments are replaced with stable
+  placeholders like `[REDACTED:openai_key:3f2a]` (HMAC under a hub-only key): OpenAI, Anthropic,
+  generic `sk-`, 9AIHub, Google, AWS key id + secret, GitHub, Slack, Stripe, private key blocks,
+  JWTs, high-entropy `.env` secrets, and every provider key stored in the hub by exact match.
+  `mask_restore` (default) puts the real values back into the answer's text and tool-call
+  arguments, streams included (placeholders split across chunks, ≤ 64 bytes held). The map lives
+  only for the request. Route notes `shield: masked N secrets (types)` / `shield: restored N`,
+  header `x-9aihub-shield: masked=N`, counts by type in the dashboard. `[shield] mode = "off" |
+  "mask" | "mask_restore"`, `allowlist`, `mandatory_for_hub_keys` (hub-key requests cannot opt out
+  with `x-9aihub-shield: off`).
 - **Routing reliability** (ADR-014).
   - *Session stickiness:* follow-up turns prefer the account + model that served the previous turn
     while it is healthy and allowed, so provider prompt caches keep hitting. Session key from

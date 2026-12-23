@@ -44,8 +44,16 @@ pub(crate) fn stream_events(st: Arc<AppState>, viewer: bool) -> Response {
                         .event("flow")
                         .json_data(crate::usage::flow_of(&log))
                         .ok();
-                    Some(stream::iter(req.into_iter().chain(flow)))
+                    Some(stream::iter(
+                        req.into_iter().chain(flow).collect::<Vec<_>>(),
+                    ))
                 }
+                // Guard events name hub keys and clients: owner stream only.
+                Ok(HubEvent::Guard(e)) if !viewer => {
+                    let ev = Event::default().event("guard").json_data(&*e).ok();
+                    Some(stream::iter(ev.into_iter().collect::<Vec<_>>()))
+                }
+                Ok(HubEvent::Guard(_)) => None,
                 // Lagged: the UI refetches on its own; just skip.
                 Err(_) => None,
             }

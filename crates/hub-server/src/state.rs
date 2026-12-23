@@ -17,6 +17,8 @@ use crate::util;
 #[derive(Debug, Clone)]
 pub enum HubEvent {
     Request(Box<RequestLog>),
+    /// Runaway Guard state change (ADR-015).
+    Guard(Box<crate::guard::GuardEvent>),
 }
 
 pub struct AppState {
@@ -58,6 +60,10 @@ pub struct AppState {
     server: RwLock<Option<Arc<ServerMode>>>,
     /// Signed model & price catalog (ADR-013).
     pub(crate) catalog: crate::catalog::CatalogRuntime,
+    /// Runaway Guard sessions (ADR-015).
+    pub(crate) guard: crate::guard::Guard,
+    /// Secret Shield stats and allowlist cache (ADR-015).
+    pub(crate) shield: crate::shield::Shield,
 }
 
 impl AppState {
@@ -115,6 +121,8 @@ impl AppState {
             quota: crate::quota::QuotaTracker::default(),
             server: RwLock::new(None),
             catalog: crate::catalog::CatalogRuntime::default(),
+            guard: crate::guard::Guard::default(),
+            shield: crate::shield::Shield::default(),
         })
     }
 

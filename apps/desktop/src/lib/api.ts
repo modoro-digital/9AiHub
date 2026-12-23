@@ -28,6 +28,8 @@ import type {
   BridgeView,
   Dimension,
   FlowEvent,
+  GuardDoc,
+  GuardEvent,
   ClientDetails,
   ClientInfo,
   ConnectOptions,
@@ -196,6 +198,10 @@ export const api = {
   saveQuotaConfig: (cfg: QuotaConfig) => request<QuotaDoc>("PUT", "/api/quota/config", cfg),
   refreshQuota: () => request<QuotaDoc>("POST", "/api/quota/refresh"),
 
+  // ---- Runaway Guard + Secret Shield (ADR-015, owner only)
+  guard: () => request<GuardDoc>("GET", "/api/guard"),
+  resumeGuard: (id: string) => request<{ resumed: number }>("POST", `/api/guard/${enc(id)}/resume`, {}),
+
   // ---- signed model & price catalog (ADR-013)
   catalog: () => request<CatalogStatus>("GET", "/api/catalog"),
   refreshCatalog: () => request<CatalogStatus>("POST", "/api/catalog/refresh"),
@@ -240,7 +246,8 @@ export const api = {
 export type HubEvent =
   | { type: "request"; data: RequestLog }
   | { type: "health"; data: AccountHealth[] }
-  | { type: "flow"; data: FlowEvent };
+  | { type: "flow"; data: FlowEvent }
+  | { type: "guard"; data: GuardEvent };
 
 /**
  * Subscribe to `/api/events`. Uses fetch streaming (EventSource can't send the
@@ -312,6 +319,7 @@ export function subscribeEvents(onEvent: (e: HubEvent) => void, onState: (live: 
             if (event === "request") onEvent({ type: "request", data: parsed as RequestLog });
             else if (event === "health") onEvent({ type: "health", data: parsed as AccountHealth[] });
             else if (event === "flow") onEvent({ type: "flow", data: parsed as FlowEvent });
+            else if (event === "guard") onEvent({ type: "guard", data: parsed as GuardEvent });
           } catch {
             /* ignore malformed frame */
           }

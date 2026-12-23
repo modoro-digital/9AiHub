@@ -82,6 +82,12 @@ pub struct KeyCreate {
     /// Requests per minute
     #[arg(long)]
     pub rpm: Option<u32>,
+    /// Runaway Guard: tokens per agent session (replaces `[guard] session_tokens`)
+    #[arg(long)]
+    pub session_tokens: Option<u64>,
+    /// Runaway Guard: USD per agent session (replaces `[guard] session_usd`)
+    #[arg(long)]
+    pub session_usd: Option<f64>,
     /// Allowed model/profile globs, comma-separated or repeated (e.g. 'hub/*')
     #[arg(long = "models", value_delimiter = ',')]
     pub models: Vec<String>,
@@ -374,6 +380,8 @@ pub fn key(paths: &Paths, cmd: KeyCmd) -> Result<()> {
                         .map(|m| m.trim().to_string())
                         .filter(|m| !m.is_empty())
                         .collect(),
+                    session_tokens: a.session_tokens.filter(|v| *v > 0),
+                    session_usd: a.session_usd.filter(|v| *v > 0.0),
                 },
                 expires_at_ms: expires,
                 revoked_at_ms: None,
@@ -481,6 +489,12 @@ fn describe_limits(l: &KeyLimits, expires: Option<i64>) -> String {
     }
     if !l.models.is_empty() {
         parts.push(format!("models {}", l.models.join(",")));
+    }
+    if let Some(v) = l.session_tokens {
+        parts.push(format!("{v} tokens/session"));
+    }
+    if let Some(v) = l.session_usd {
+        parts.push(format!("${v}/session"));
     }
     if let Some(e) = expires {
         let days = (e - now_ms()) as f64 / 86_400_000.0;
