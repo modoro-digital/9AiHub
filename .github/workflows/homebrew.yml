@@ -62,7 +62,7 @@ jobs:
 
       - name: Rendered formula is up to date
         run: |
-          version="$(sed -n 's/^  version "\(.*\)"$/\1/p' packaging/homebrew/tap/Formula/nineaihub.rb)"
+          version="$(sed -n 's|.*/releases/download/v\([^/]*\)/.*|\1|p' packaging/homebrew/tap/Formula/nineaihub.rb | head -n 1)"
           scripts/update-homebrew-formula.sh "v$version" -o /tmp/nineaihub.rb
           diff -u packaging/homebrew/tap/Formula/nineaihub.rb /tmp/nineaihub.rb
 

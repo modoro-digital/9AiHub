@@ -2,7 +2,6 @@
 class Nineaihub < Formula
   desc "Local AI router for coding agents with fallback, key rotation and cost tracking"
   homepage "https://github.com/modoro-digital/9AiHub"
-  version "0.2.0"
   license "MIT"
 
   livecheck do
