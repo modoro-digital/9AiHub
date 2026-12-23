@@ -11,3 +11,9 @@
 - [x] v0.2 batch 1: /v1/responses + Codex auto (ADR-006), web dashboard + viewer (ADR-007); 349 tests
 - [ ] v0.2: /v1/responses (Codex auto), CLI Bridge, more cheap providers, headless web UI
 Open low items: concurrent budget overshoot; SSRF note for base_url in SECURITY.md.
+
+## signed-catalog (ADR-013) — 2026-12-23
+- [x] Design: ADR-013, architect/signed-catalog.md
+- [ ] Implementation: hub-registry catalog + tool, hub-server fetch/cache/API, CLI, dashboard, workflow
+- [ ] Verification: tests (sig ok/bad/tampered, rollback, overlay precedence, new provider, offline cache, size limit, config)
+- [ ] Docs: docs/catalog.md, README, CHANGELOG
