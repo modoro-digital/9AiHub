@@ -169,7 +169,8 @@ fn list(root: &Path, dir: &Path, recursive: bool, out: &mut Vec<String>) {
             .strip_prefix(root)
             .unwrap_or(&path)
             .to_string_lossy()
-            .into_owned();
+            // Models see repo paths with `/` on every OS (Windows yields `\\`).
+            .replace('\\', "/");
         let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
         if is_dir {
             out.push(format!("{rel}/"));
