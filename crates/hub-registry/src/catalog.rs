@@ -452,12 +452,10 @@ mod tests {
 
     #[test]
     fn placeholder_key_disables_updates() {
-        assert_eq!(
-            CATALOG_PUBLIC_KEY, "",
-            "tests assume the placeholder until a real key is set"
-        );
-        assert_eq!(PublicKey::configured(None).unwrap(), None);
-        assert_eq!(PublicKey::configured(Some("  ")).unwrap(), None);
+        // Until the maintainer sets the real key, the placeholder turns updates off.
+        let built_in = PublicKey::configured(None).expect("CATALOG_PUBLIC_KEY must be valid hex");
+        assert_eq!(built_in.is_none(), CATALOG_PUBLIC_KEY.is_empty());
+        assert_eq!(PublicKey::configured(Some("  ")).unwrap(), built_in);
         assert!(PublicKey::configured(Some(TEST_PUBLIC)).unwrap().is_some());
         assert!(matches!(
             PublicKey::configured(Some("abc")),

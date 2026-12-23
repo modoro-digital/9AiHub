@@ -22,6 +22,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libdbus-1-dev pkg-config \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
+# Version of the provider data in this build (ADR-013): the build context has no .git, so the
+# release workflow passes the commit time of providers/. 0 = any signed catalog applies.
+ARG NINEAIHUB_BUILTIN_CATALOG_SEQ=0
+ENV NINEAIHUB_BUILTIN_CATALOG_SEQ=${NINEAIHUB_BUILTIN_CATALOG_SEQ}
 COPY . .
 COPY --from=ui /src/apps/desktop/dist apps/desktop/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

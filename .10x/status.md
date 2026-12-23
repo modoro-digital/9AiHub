@@ -14,6 +14,6 @@ Open low items: concurrent budget overshoot; SSRF note for base_url in SECURITY.
 
 ## signed-catalog (ADR-013) — 2026-12-23
 - [x] Design: ADR-013, architect/signed-catalog.md
-- [ ] Implementation: hub-registry catalog + tool, hub-server fetch/cache/API, CLI, dashboard, workflow
-- [ ] Verification: tests (sig ok/bad/tampered, rollback, overlay precedence, new provider, offline cache, size limit, config)
-- [ ] Docs: docs/catalog.md, README, CHANGELOG
+- [x] Implementation: hub-registry catalog + tool, hub-server fetch/cache/API, CLI, dashboard, workflow
+- [x] Verification: tests (sig ok/bad/tampered, rollback, overlay precedence, new provider, offline cache, size limit, config)
+- [x] Docs: docs/catalog.md, README, CHANGELOG

@@ -128,6 +128,9 @@ fn first_price(p: &Value) -> f64 {
 
 #[tokio::test]
 async fn disabled_without_a_public_key() {
+    if !hub_registry::catalog::CATALOG_PUBLIC_KEY.is_empty() {
+        return; // the official key is set: updates are on by default
+    }
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_at(dir.path(), "").await;
     let s = hub.status().await;
