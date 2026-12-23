@@ -8,6 +8,16 @@ configuration.
 ## [Unreleased]
 
 ### Added
+- **Homebrew tap** (macOS arm64/x64, Linux x86_64/aarch64): `brew install
+  modoro-digital/tap/9aihub` installs the prebuilt CLI (dashboard embedded) from the release, with
+  SHA-256 checks, a `brew services` service running `9aihub serve`, and caveats with the dashboard
+  URL. The formula is `nineaihub` (Homebrew class names cannot start with a digit) with a `9aihub`
+  alias. Template `packaging/homebrew/nineaihub.rb.in`, renderer
+  `scripts/update-homebrew-formula.sh`, initial tap content in `packaging/homebrew/tap/`, and a
+  `Homebrew` workflow that checks the formula on PRs (style, audit, install, test on macOS and
+  Linux) and pushes it to `modoro-digital/homebrew-tap` when a release is published (needs the
+  `HOMEBREW_TAP_TOKEN` secret; skipped with a notice otherwise). No cask for the desktop app yet:
+  it is not signed or notarized, and Homebrew does not accept casks that fail Gatekeeper.
 - **Runaway Guard** (ADR-015, [docs/runaway-guard.md](docs/runaway-guard.md)). Per agent session
   (the ADR-014 session key; hashes only, in memory, O(1) per request) the hub detects repeated
   identical turns (tool name + arguments + result, or the same reply; default 6), more than

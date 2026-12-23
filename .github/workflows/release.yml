@@ -239,6 +239,20 @@ jobs:
           fail_on_unmatched_files: true
           files: dist/*
 
+  # Homebrew tap (packaging/homebrew). Releases are usually created as drafts, whose files are
+  # not public yet; then this job only leaves a notice and homebrew.yml updates the tap when the
+  # release is published. Skipped with a notice when the HOMEBREW_TAP_TOKEN secret is missing.
+  homebrew:
+    name: Homebrew tap
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
   # Server image (ADR-010): ghcr.io/<owner>/9aihub, linux/amd64 + linux/arm64.
   # Each architecture builds natively (no QEMU), pushes by digest, and
   # `docker-manifest` joins them under the version tags.

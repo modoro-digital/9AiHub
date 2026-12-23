@@ -100,7 +100,7 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   são anexados a cada [GitHub Release](https://github.com/modoro-digital/9AiHub/releases), com somas SHA-256.
 - Os instaladores do **app desktop** (`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`) estão na mesma página de release.
   Por enquanto não são assinados.
-- **Homebrew** tap: em breve.
+- **Homebrew** (macOS, Linux): `brew install modoro-digital/tap/9aihub` (CLI com o painel embutido; o app desktop ainda não tem cask porque não é assinado).
 
 <a id="opening-the-unsigned-desktop-app"></a>
 
