@@ -10,6 +10,7 @@ mod accounts;
 pub mod analytics;
 pub mod catalog;
 mod fsutil;
+pub mod protect;
 pub mod quota;
 mod sealed;
 mod secrets;
@@ -21,6 +22,7 @@ pub use accounts::{
 };
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
 pub use catalog::{CatalogConfig, CATALOG_AUTO_UPDATE_ENV};
+pub use protect::{BlockStatus, GuardConfig, GuardMode, ShieldConfig, ShieldMode};
 pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
 pub use sealed::{SecretsKey, SECRETS_KEY_ENV, SECRETS_KEY_FILE_ENV};
 pub use secrets::{recorded_backend, BACKEND_MARKER_FILE};
@@ -158,6 +160,12 @@ pub struct Config {
     /// Signed model & price catalog (ADR-013). Auto-update on by default.
     #[serde(default, skip_serializing_if = "CatalogConfig::is_default")]
     pub catalog: CatalogConfig,
+    /// Runaway Guard (ADR-015).
+    #[serde(default, skip_serializing_if = "GuardConfig::is_default")]
+    pub guard: GuardConfig,
+    /// Secret Shield (ADR-015).
+    #[serde(default, skip_serializing_if = "ShieldConfig::is_default")]
+    pub shield: ShieldConfig,
 }
 
 /// How the hub is exposed publicly.
@@ -230,6 +238,8 @@ impl Default for Config {
             profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
             quota: QuotaConfig::default(),
             catalog: CatalogConfig::default(),
+            guard: GuardConfig::default(),
+            shield: ShieldConfig::default(),
         }
     }
 }
@@ -253,6 +263,8 @@ struct ConfigFile {
     profiles_added: Option<Vec<String>>,
     quota: Option<QuotaConfig>,
     catalog: Option<CatalogConfig>,
+    guard: Option<GuardConfig>,
+    shield: Option<ShieldConfig>,
 }
 
 impl ConfigFile {
@@ -276,6 +288,8 @@ impl ConfigFile {
             profiles_added: self.profiles_added.unwrap_or_default(),
             quota: self.quota.unwrap_or_default(),
             catalog: self.catalog.unwrap_or_default(),
+            guard: self.guard.unwrap_or_default(),
+            shield: self.shield.unwrap_or_default(),
         }
     }
 }

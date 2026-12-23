@@ -38,6 +38,7 @@ export const qk = {
   quota: ["quota"] as const,
   combos: ["combos"] as const,
   catalog: ["catalog"] as const,
+  guard: ["guard"] as const,
 };
 
 /** Hub-wide endpoints are not for basic accounts (they only reach `/api/me*`). */
@@ -190,6 +191,8 @@ export function useHubEvents(enabled = true): { live: boolean; lastEventAt: numb
           applyHealth(qc, e.data);
         } else if (e.type === "flow") {
           emitFlow(e.data);
+        } else if (e.type === "guard") {
+          void qc.invalidateQueries({ queryKey: qk.guard });
         }
       },
       setLive,
@@ -206,4 +209,16 @@ export function useNow(ms = 1000): number {
     return () => clearInterval(t);
   }, [ms]);
   return now;
+}
+
+/** Runaway Guard sessions + Secret Shield counts (ADR-015; owner only). */
+export const useGuard = () =>
+  useQuery({ queryKey: qk.guard, queryFn: api.guard, enabled: adminOnly(), refetchInterval: 10_000 });
+
+export function useResumeGuard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.resumeGuard(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.guard }),
+  });
 }

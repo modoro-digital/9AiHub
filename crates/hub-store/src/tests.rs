@@ -29,6 +29,8 @@ fn config() -> Config {
         profiles_added: PROFILES_ADDED_LATER.iter().map(|s| s.to_string()).collect(),
         quota: Default::default(),
         catalog: Default::default(),
+        guard: Default::default(),
+        shield: Default::default(),
     }
 }
 
@@ -1202,10 +1204,16 @@ fn keys_revoke_update_usage_and_audit() {
     let limits = KeyLimits {
         rpm: Some(5),
         monthly_usd: Some(2.5),
+        session_tokens: Some(2_000_000),
+        session_usd: Some(3.5),
         ..Default::default()
     };
     s.update_key("k1", "renamed", &limits, Some(t + 1)).unwrap();
     let k = s.get_key("k1").unwrap();
+    assert_eq!(
+        (k.limits.session_tokens, k.limits.session_usd),
+        (Some(2_000_000), Some(3.5))
+    );
     assert_eq!(
         (k.name.as_str(), k.limits.rpm, k.expires_at_ms),
         ("renamed", Some(5), Some(t + 1))

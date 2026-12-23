@@ -16,11 +16,13 @@ mod combos;
 pub mod crypto;
 mod custom;
 mod events;
+mod guard;
 mod keys;
 mod proxy;
 mod public;
 mod quota;
 mod session;
+mod shield;
 mod state;
 mod ui;
 mod upstream;
@@ -515,6 +517,8 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         // ADR-011 quota, ADR-012 combos (owner only).
         .route("/api/catalog", get(catalog::get).put(catalog::put))
         .route("/api/catalog/refresh", post(catalog::post_refresh))
+        .route("/api/guard", get(guard::get))
+        .route("/api/guard/{id}/resume", post(guard::resume))
         .route("/api/quota", get(quota::get))
         .route("/api/quota/config", axum::routing::put(quota::put_config))
         .route("/api/quota/refresh", post(quota::refresh))

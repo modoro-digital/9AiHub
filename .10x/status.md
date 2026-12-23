@@ -17,3 +17,9 @@ Open low items: concurrent budget overshoot; SSRF note for base_url in SECURITY.
 - [x] Implementation: hub-registry catalog + tool, hub-server fetch/cache/API, CLI, dashboard, workflow
 - [x] Verification: tests (sig ok/bad/tampered, rollback, overlay precedence, new provider, offline cache, size limit, config)
 - [x] Docs: docs/catalog.md, README, CHANGELOG
+
+## guard-shield (ADR-015) — 2026-12-23
+- [x] Design: ADR-015 (Runaway Guard + Secret Shield)
+- [x] Implementation: hub-server guard.rs, shield.rs, proxy integration, `/api/guard`, CLI `guard`, key session caps (schema v5), dashboard Guard panel + key form, mock data
+- [x] Verification: unit + end-to-end tests (loop/velocity/caps, wire-format blocks, resume/expiry, per-key override; shield patterns + negatives, exact match, placeholders, restore incl. split streams, tool args, allowlist, off/mask/opt-out)
+- [x] Docs: docs/runaway-guard.md, docs/secret-shield.md, README, CHANGELOG, configuration, admin-api

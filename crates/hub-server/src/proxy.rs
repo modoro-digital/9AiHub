@@ -23,7 +23,7 @@ use hub_registry::AuthKind;
 use hub_router::{
     classify, Attempt, BudgetReservation, ErrorClass, Outcome, RouteError, RouteRequest,
 };
-use hub_store::{RequestLog, BILLING_SUBSCRIPTION};
+use hub_store::{GuardMode, RequestLog, ShieldMode, BILLING_SUBSCRIPTION};
 use hub_translate::{
     decode_request, decode_response, encode_error, encode_request, encode_response,
     encode_responses_response, recover_response, ResponsesContext, SseParser, StreamDecoder,
@@ -234,6 +234,12 @@ struct Ctx {
     recover_tools: Option<Arc<Vec<Tool>>>,
     /// Fail over on an empty 200 answer while other attempts remain (ADR-014).
     empty_failover: bool,
+    /// Notes appended to the route reason when the request ends (ADR-015 guard/shield).
+    notes: Vec<String>,
+    /// Runaway Guard session that this request's usage counts towards (ADR-015).
+    guard_session: Option<String>,
+    /// Secret Shield restore map for this request only (ADR-015).
+    restorer: Option<crate::shield::Restorer>,
     done: bool,
 }
 
@@ -291,6 +297,12 @@ impl Ctx {
     fn finish(&mut self, status: u16, error: Option<String>) {
         self.done = true;
         self.log.status = status;
+        for n in self.notes.drain(..) {
+            if !self.log.route_reason.is_empty() {
+                self.log.route_reason.push_str(" · ");
+            }
+            self.log.route_reason.push_str(&n);
+        }
         // Defence in depth: nothing that looks like a key reaches the ledger.
         self.log.error = error.map(|e| util::truncate(&util::redact(&e), 2000));
         self.log.route_reason = util::redact(&self.log.route_reason);
@@ -326,6 +338,43 @@ impl Ctx {
         resp
     }
 
+    /// Runaway Guard block answer (ADR-015) in the client's wire format.
+    fn guard_block(mut self, status: u16, reason: &str, remaining: Duration) -> Response {
+        let fmt = self.fmt;
+        let msg = crate::guard::block_message(reason, remaining);
+        self.log.route_reason = format!("guard: blocked — {reason}");
+        self.finish(status, Some(msg.clone()));
+        let code = StatusCode::from_u16(status).unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+        let mut resp = (code, Json(crate::guard::block_body(fmt, status, &msg))).into_response();
+        let h = resp.headers_mut();
+        h.insert(
+            crate::guard::GUARD_HEADER,
+            HeaderValue::from_static("block"),
+        );
+        // Anthropic/OpenAI SDKs and Claude Code honour this and do not retry.
+        h.insert("x-should-retry", HeaderValue::from_static("false"));
+        let secs = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+        if let Ok(v) = HeaderValue::from_str(&secs.max(1).to_string()) {
+            h.insert(header::RETRY_AFTER, v);
+        }
+        resp
+    }
+
+    /// Restore Secret Shield placeholders in a complete answer.
+    fn restore(&mut self, resp: &mut ChatResponse) {
+        if let Some(r) = &self.restorer {
+            let n = r.restore_response(resp);
+            self.note_restored(n);
+        }
+    }
+
+    fn note_restored(&mut self, n: usize) {
+        if n > 0 {
+            self.st.shield.record_restored(n);
+            self.notes.push(format!("shield: restored {n}"));
+        }
+    }
+
     /// Record a successful (or mid-stream failed) exchange.
     fn complete(
         mut self,
@@ -347,6 +396,13 @@ impl Ctx {
         let now = Instant::now();
         if let (None, Some(s)) = (&error, &self.session) {
             st.router.stick(s, a, now);
+        }
+        if let Some(g) = &self.guard_session {
+            let tokens = usage.input_tokens
+                + usage.cache_read_tokens
+                + usage.cache_write_tokens
+                + usage.output_tokens;
+            st.guard.record_usage(g, tokens, cost);
         }
         match &error {
             None => st.router.report(
@@ -489,8 +545,13 @@ pub(crate) async fn handle(
         session: None,
         recover_tools: None,
         empty_failover: false,
+        notes: Vec::new(),
+        guard_session: None,
+        restorer: None,
         done: false,
     };
+    // Headers added to whatever answer `run_attempts` produces.
+    let mut extra_headers: Vec<(&'static str, HeaderValue)> = Vec::new();
 
     let body = match body {
         Ok(b) => b,
@@ -551,6 +612,84 @@ pub(crate) async fn handle(
         );
     }
 
+    let (sticky_on, recover_on, empty_on, guard_cfg, shield_cfg) = {
+        let cfg = st.config.read();
+        (
+            cfg.router.sticky.enabled,
+            cfg.router.recover_tool_calls,
+            cfg.router.empty_reply_failover,
+            cfg.guard.clone(),
+            cfg.shield.clone(),
+        )
+    };
+
+    // Secret Shield (ADR-015): mask on the IR, after Squeeze and before any
+    // encoder, so every upstream wire format gets the masked text.
+    let opt_out = headers
+        .get(crate::shield::OPT_OUT_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("off"));
+    if crate::shield::applies(&shield_cfg, opt_out, hub_key.is_some()) {
+        let inputs = st.shield.inputs(&st, &shield_cfg);
+        let mut masker = crate::shield::Masker::new(&inputs);
+        masker.mask_request(&mut req);
+        st.shield.record(&masker);
+        let n = masker.distinct();
+        if n > 0 {
+            ctx.notes.push(crate::shield::note(&masker));
+            if let Ok(v) = HeaderValue::from_str(&format!("masked={n}")) {
+                extra_headers.push((crate::shield::OPT_OUT_HEADER, v));
+            }
+            if shield_cfg.mode == ShieldMode::MaskRestore {
+                ctx.restorer = Some(masker.into_restorer());
+            }
+        }
+    } else if opt_out && shield_cfg.mode != ShieldMode::Off {
+        ctx.notes
+            .push("shield: skipped (client sent x-9aihub-shield: off)".into());
+    }
+
+    // Session key (ADR-014): stickiness and the Runaway Guard (ADR-015).
+    let scope = hub_key.as_ref().map_or("owner", |k| k.id.as_str());
+    let guard_on = guard_cfg.mode != GuardMode::Off;
+    let session_hash =
+        (sticky_on || guard_on).then(|| crate::session::session_key(scope, &headers, &req).hash);
+    if sticky_on {
+        ctx.session = session_hash.clone();
+    }
+    if let (true, Some(sess)) = (guard_on, &session_hash) {
+        let meta = crate::guard::GuardMeta {
+            key_id: hub_key.as_ref().map(|k| k.id.clone()),
+            key_name: hub_key.as_ref().map(|k| k.name.clone()),
+            client: ctx.log.client.clone(),
+            model: req.model.clone(),
+            caps: hub_key
+                .as_ref()
+                .map(|k| crate::guard::Caps {
+                    session_tokens: k.limits.session_tokens,
+                    session_usd: k.limits.session_usd,
+                })
+                .unwrap_or_default(),
+        };
+        let mut events = Vec::new();
+        let verdict = st
+            .guard
+            .check(sess, &req, meta, &guard_cfg, Instant::now(), &mut events);
+        crate::guard::publish(&st, events);
+        match verdict {
+            crate::guard::Verdict::Allow => {}
+            crate::guard::Verdict::Warn { reason } => {
+                ctx.notes.push(format!("guard: warn — {reason}"));
+                extra_headers.push((crate::guard::GUARD_HEADER, HeaderValue::from_static("warn")));
+            }
+            crate::guard::Verdict::Block { reason, remaining } => {
+                let status = crate::guard::block_status(guard_cfg.block_status, fmt);
+                return ctx.guard_block(status, &reason, remaining);
+            }
+        }
+        ctx.guard_session = Some(sess.clone());
+    }
+
     // Hub-issued key limits: checked (and an estimate reserved) before any
     // routing or upstream call.
     if let Some(key) = &hub_key {
@@ -570,18 +709,6 @@ pub(crate) async fn handle(
         }
     }
 
-    let (sticky_on, recover_on, empty_on) = {
-        let cfg = st.config.read();
-        (
-            cfg.router.sticky.enabled,
-            cfg.router.recover_tool_calls,
-            cfg.router.empty_reply_failover,
-        )
-    };
-    if sticky_on {
-        let scope = hub_key.as_ref().map_or("owner", |k| k.id.as_str());
-        ctx.session = Some(crate::session::session_key(scope, &headers, &req).hash);
-    }
     if recover_on && hub_translate::recover::applies(&req.tools, req.tool_choice.as_ref()) {
         ctx.recover_tools = Some(Arc::new(req.tools.clone()));
     }
@@ -637,7 +764,11 @@ pub(crate) async fn handle(
         }
     };
 
-    run_attempts(ctx, req, attempts, headers).await
+    let mut resp = run_attempts(ctx, req, attempts, headers).await;
+    for (k, v) in extra_headers {
+        resp.headers_mut().insert(k, v);
+    }
+    resp
 }
 
 fn content_type(resp: &reqwest::Response) -> String {
@@ -717,7 +848,7 @@ async fn run_attempts(
                 }
             };
             if !req.stream {
-                let resp_ir = match crate::bridge::collect(started, &a.model).await {
+                let mut resp_ir = match crate::bridge::collect(started, &a.model).await {
                     Ok(r) => r,
                     Err(skip) => {
                         if skip.report {
@@ -735,6 +866,7 @@ async fn run_attempts(
                 ctx.set_attempt(a, n);
                 ctx.log.route_reason = explain(&a.reason, &failures);
                 ctx.reservation = reservation.take();
+                ctx.restore(&mut resp_ir);
                 let usage = resp_ir.usage;
                 let body = ctx.encode_client_response(&resp_ir);
                 ctx.complete(a, usage, None, None, Some("subscription via official CLI"));
@@ -896,6 +1028,7 @@ async fn run_attempts(
                 continue;
             }
             let recovered_note = recovered_note(recovered);
+            ctx.restore(&mut resp_ir);
             ctx.set_attempt(a, n);
             ctx.log.route_reason = explain(&a.reason, &failures);
             ctx.reservation = reservation.take();
@@ -1380,7 +1513,7 @@ async fn send_frames(tx: &mpsc::Sender<Result<Bytes, Infallible>>, frames: Vec<S
 }
 
 async fn pump(
-    ctx: Ctx,
+    mut ctx: Ctx,
     attempt: Attempt,
     mut upstream: UpstreamStream,
     mut parser: SseParser,
@@ -1401,13 +1534,28 @@ async fn pump(
         .recover_tools
         .as_ref()
         .map(|t| StreamRecovery::new((**t).clone()));
-    let mut filter = |evs: Vec<StreamEvent>| -> Vec<StreamEvent> {
-        match recovery.as_mut() {
-            Some(r) => evs.into_iter().flat_map(|e| r.push(e)).collect(),
+    // ADR-015: placeholders are restored after tool-call recovery.
+    let mut restore = ctx.restorer.as_ref().map(|r| r.stream());
+    let mut filter = |evs: Vec<StreamEvent>, end: bool| -> Vec<StreamEvent> {
+        let mut evs = match recovery.as_mut() {
+            Some(r) => {
+                let mut out: Vec<StreamEvent> = evs.into_iter().flat_map(|e| r.push(e)).collect();
+                if end {
+                    out.extend(r.finish());
+                }
+                out
+            }
             None => evs,
+        };
+        if let Some(r) = restore.as_mut() {
+            evs = evs.into_iter().flat_map(|e| r.push(e)).collect();
+            if end {
+                evs.extend(r.finish());
+            }
         }
+        evs
     };
-    let frames = ps.frames(&filter(pre.events));
+    let frames = ps.frames(&filter(pre.events, false));
     if !send_frames(&tx, frames).await {
         client_gone = true;
     }
@@ -1448,23 +1596,20 @@ async fn pump(
         if evs.iter().any(|e| matches!(e, StreamEvent::Error { .. })) {
             ended = true;
         }
-        let frames = ps.frames(&filter(evs));
+        let frames = ps.frames(&filter(evs, false));
         if !send_frames(&tx, frames).await {
             client_gone = true;
         }
         // Parsing is CPU work: let other tasks run between upstream chunks.
         tokio::task::yield_now().await;
     }
-    let recovered = match recovery.as_mut() {
-        Some(r) => {
-            let held = r.finish();
-            if !client_gone && !send_frames(&tx, ps.frames(&held)).await {
-                client_gone = true;
-            }
-            r.recovered()
-        }
-        None => 0,
-    };
+    let held = filter(Vec::new(), true);
+    if !client_gone && !send_frames(&tx, ps.frames(&held)).await {
+        client_gone = true;
+    }
+    let recovered = recovery.as_ref().map_or(0, |r| r.recovered());
+    let restored = restore.as_ref().map_or(0, |r| r.restored());
+    ctx.note_restored(restored);
     if !client_gone {
         let tail = ps.enc.finish();
         let _ = send_frames(&tx, tail).await;
@@ -1489,7 +1634,7 @@ async fn pump(
 /// Stream a committed CLI-bridge run to the client. A client disconnect drops the
 /// session, which kills the CLI's process group (ADR-009).
 async fn pump_bridge(
-    ctx: Ctx,
+    mut ctx: Ctx,
     attempt: Attempt,
     started: crate::bridge::Started,
     tx: mpsc::Sender<Result<Bytes, Infallible>>,
@@ -1506,7 +1651,14 @@ async fn pump_bridge(
         error: None,
         started: ctx.started,
     };
-    let mut client_gone = !send_frames(&tx, ps.frames(&pre)).await;
+    let mut restore = ctx.restorer.as_ref().map(|r| r.stream());
+    let mut filter = |evs: Vec<StreamEvent>| -> Vec<StreamEvent> {
+        match restore.as_mut() {
+            Some(r) => evs.into_iter().flat_map(|e| r.push(e)).collect(),
+            None => evs,
+        }
+    };
+    let mut client_gone = !send_frames(&tx, ps.frames(&filter(pre))).await;
     while !ended && !client_gone {
         let next = tokio::select! {
             n = session.next() => n,
@@ -1531,10 +1683,18 @@ async fn pump_bridge(
                 vec![StreamEvent::error(TRUNCATED_MSG)]
             }
         };
-        if !send_frames(&tx, ps.frames(&evs)).await {
+        if !send_frames(&tx, ps.frames(&filter(evs))).await {
             client_gone = true;
         }
     }
+    if let Some(r) = restore.as_mut() {
+        let held = r.finish();
+        if !client_gone && !send_frames(&tx, ps.frames(&held)).await {
+            client_gone = true;
+        }
+    }
+    let restored = restore.as_ref().map_or(0, |r| r.restored());
+    ctx.note_restored(restored);
     if !client_gone {
         let tail = ps.enc.finish();
         let _ = send_frames(&tx, tail).await;

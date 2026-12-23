@@ -619,6 +619,9 @@ pub struct KeyLimitsPatch {
     pub monthly_usd: Option<f64>,
     pub rpm: Option<u32>,
     pub models: Option<Vec<String>>,
+    /// Runaway Guard per-session caps (ADR-015); 0 clears.
+    pub session_tokens: Option<u64>,
+    pub session_usd: Option<f64>,
 }
 
 fn double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
@@ -630,7 +633,11 @@ where
 }
 
 fn validate_limits(l: &KeyLimits) -> Result<(), String> {
-    for (n, v) in [("daily_usd", l.daily_usd), ("monthly_usd", l.monthly_usd)] {
+    for (n, v) in [
+        ("daily_usd", l.daily_usd),
+        ("monthly_usd", l.monthly_usd),
+        ("session_usd", l.session_usd),
+    ] {
         if let Some(v) = v {
             if !v.is_finite() || v < 0.0 {
                 return Err(format!("{n} must be a non-negative number"));
@@ -682,6 +689,8 @@ pub async fn create(State(st): St, Json(b): Json<KeyBody>) -> Response {
             .map(|m| m.trim().to_string())
             .filter(|m| !m.is_empty())
             .collect(),
+        session_tokens: p.session_tokens.filter(|v| *v > 0),
+        session_usd: p.session_usd.filter(|v| *v > 0.0),
     };
     if let Err(e) = validate_limits(&limits) {
         return api_error(StatusCode::BAD_REQUEST, e);
@@ -745,6 +754,12 @@ pub async fn update(State(st): St, Path(id): Path<String>, Json(b): Json<KeyBody
         }
         if let Some(v) = p.monthly_usd {
             key.limits.monthly_usd = (v > 0.0).then_some(v);
+        }
+        if let Some(v) = p.session_tokens {
+            key.limits.session_tokens = (v > 0).then_some(v);
+        }
+        if let Some(v) = p.session_usd {
+            key.limits.session_usd = (v > 0.0).then_some(v);
         }
         if let Some(v) = p.rpm {
             key.limits.rpm = (v > 0).then_some(v);

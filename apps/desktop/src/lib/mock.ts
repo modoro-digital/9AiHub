@@ -2,6 +2,7 @@
 // Append `?empty=1` to the URL to see the first-run onboarding state.
 import { ApiError, type HubEvent } from "./api";
 import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
+import { mockGuardRequest } from "./mockGuard";
 import { mockComboModels, mockQuotaHealth, mockQuotaRequest, redactQuota } from "./mockQuota";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
 import type {
@@ -1009,6 +1010,8 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   if (acc !== NO_ROUTE) return acc === undefined ? (undefined as T) : res(acc);
   const cat = mockCatalog(method, p, body);
   if (cat !== NO_ROUTE) return res(cat);
+  const guard = mockGuardRequest(method, p);
+  if (guard !== NO_ROUTE) return res(guard);
   if (p === "/api/share") {
     if (method === "POST") {
       const b = (body ?? {}) as { rotate?: boolean; host?: string };

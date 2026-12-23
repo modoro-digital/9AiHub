@@ -69,6 +69,7 @@ pub fn action_for(method: &Method, path: &str) -> (String, Option<String>) {
         ("PATCH", ["public"]) => "public.update",
         ("POST", ["public", "token"]) => "public.token.set",
         ("DELETE", ["public", "token"]) => "public.token.remove",
+        ("POST", ["guard", _, "resume"]) => "guard.resume",
         ("POST", ["me", "password"]) => "me.password",
         ("POST", ["me", "totp", ..]) => "me.totp",
         ("PUT", ["settings"]) => "config.settings",

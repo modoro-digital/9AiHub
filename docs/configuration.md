@@ -166,6 +166,34 @@ section is not written while it holds the defaults.
 | `url` | string | official `catalog` branch | `https://` (or `http://localhost`) URL of `catalog.json`; the signature is read from `<url>.sig`. |
 | `public_key` | string | built-in key | 64 hex characters: trust another signer (your own catalog). |
 
+### `[guard]`
+
+Runaway Guard ([runaway-guard.md](runaway-guard.md)). All keys are optional; the section is not
+written while it holds the defaults.
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `mode` | `"off"` \| `"warn"` \| `"block"` | `"block"` | `block` warns on the first trigger and blocks after `block_after` triggered requests. |
+| `repeat_turns` | integer | `6` | Identical trailing assistant turns (tool call + args + result, or text) that count as a loop. `0` = off. |
+| `max_rpm` | integer | `120` | Requests per minute in one session. `0` = off. |
+| `session_tokens` | integer | `50000000` | Tokens per session (input + cache + output). `0` = off. Hub keys can override. |
+| `session_usd` | float | `20.0` | USD per session. `0` = off. Hub keys can override. |
+| `block_after` | integer | `3` | Triggered requests before a block (`1` = block at once). |
+| `cooldown_secs` | integer | `600` | How long a block lasts unless resumed. |
+| `idle_secs` | integer | `3600` | Sessions idle this long are forgotten. |
+| `max_sessions` | integer | `10000` | Sessions tracked at most (oldest unblocked dropped). |
+| `block_status` | `"auto"` \| `"429"` \| `"400"` | `"auto"` | `auto`: 429 + `x-should-retry: false`, but 400 for the Responses API (Codex). |
+
+### `[shield]`
+
+Secret Shield ([secret-shield.md](secret-shield.md)).
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `mode` | `"off"` \| `"mask"` \| `"mask_restore"` | `"mask_restore"` | Mask secrets before requests leave; `mask_restore` also restores placeholders in answers. |
+| `allowlist` | list of regexes | `[]` | Detected values matching one are left alone. |
+| `mandatory_for_hub_keys` | bool | `false` | Hub-key requests ignore the `x-9aihub-shield: off` opt-out header. |
+
 ## Provider overrides
 
 Drop TOML files into `<config dir>/providers/` to add providers or override built-in ones. A file

@@ -345,6 +345,14 @@ Quota endpoints (`/api/quota`, `/api/quota/config`, `/api/quota/refresh`, `/api/
 `/api/combos/{name}`, `/api/combos/{name}/test`) are described in [combos.md](combos.md#api-owner-only).
 All writes are owner-only.
 
+## Runaway Guard and Secret Shield
+
+`GET /api/guard` (owner) returns the guard config, warned and blocked sessions, totals, and the
+Secret Shield's config and counts by type; `POST /api/guard/{id}/resume` (owner, audited as
+`guard.resume`) resumes a session. `/api/events` sends `guard` events (owner stream only). Hub keys
+accept `session_tokens` and `session_usd` on `POST`/`PATCH /api/keys`. Details:
+[runaway-guard.md](runaway-guard.md#api), [secret-shield.md](secret-shield.md#reporting).
+
 ## Model catalog
 
 `GET /api/catalog` returns the signed catalog status (`source` `builtin`|`remote`, `version`,

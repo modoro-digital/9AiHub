@@ -4,6 +4,7 @@
 mod bridge;
 mod catalog;
 mod combo;
+mod guard;
 mod remote;
 mod share;
 
@@ -120,6 +121,12 @@ enum Cmd {
     Combo {
         #[command(subcommand)]
         cmd: combo::ComboCmd,
+    },
+    /// Runaway Guard: `guard list|resume <id>` (warned and blocked agent sessions,
+    /// Secret Shield counts; see docs/runaway-guard.md)
+    Guard {
+        #[command(subcommand)]
+        cmd: guard::GuardCmd,
     },
     /// Signed model & price catalog: `catalog status|update` (free, daily, see docs/catalog.md)
     Catalog {
@@ -257,6 +264,7 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Bridge { cmd } => bridge::run(&paths, cmd).await,
         Cmd::Combo { cmd } => combo::run(&paths, cmd).await,
         Cmd::Catalog { cmd } => catalog::run(&paths, cmd).await,
+        Cmd::Guard { cmd } => guard::run(&paths, cmd).await,
         Cmd::Doctor { network } => doctor(&paths, network).await,
     }
 }
@@ -1099,6 +1107,26 @@ mod tests {
         let c = Cli::try_parse_from(["9aihub", "share", "--revoke"]).expect("parse");
         assert!(matches!(c.cmd, Some(Cmd::Share { revoke: true, .. })));
         assert!(Cli::try_parse_from(["9aihub", "share", "--tunnel", "ngrok"]).is_err());
+        // ADR-015.
+        let c = Cli::try_parse_from(["9aihub", "guard", "resume", "3f2a9c1e8b7d"]).expect("parse");
+        assert!(matches!(
+            c.cmd,
+            Some(Cmd::Guard {
+                cmd: guard::GuardCmd::Resume { .. }
+            })
+        ));
+        assert!(Cli::try_parse_from(["9aihub", "guard", "list"]).is_ok());
+        let c = Cli::try_parse_from([
+            "9aihub",
+            "key",
+            "create",
+            "--session-tokens",
+            "5000000",
+            "--session-usd",
+            "5",
+        ])
+        .expect("parse");
+        assert!(matches!(c.cmd, Some(Cmd::Key { cmd: Some(_), .. })));
         let c =
             Cli::try_parse_from(["9aihub", "add-key", "openai", "--label", "work"]).expect("parse");
         assert!(matches!(c.cmd, Some(Cmd::AddKey { .. })));
