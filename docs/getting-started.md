@@ -30,7 +30,35 @@ On macOS, binaries are not notarized yet. If Gatekeeper blocks the binary, run
 **Desktop app:** grab the installer for your OS from the same release. It includes the router, so
 you don't need the CLI to use it. See [desktop.md](desktop.md).
 
-**Homebrew:** coming soon.
+### Homebrew
+
+On macOS (Apple Silicon or Intel) and Linux (x86_64 or aarch64) with [Homebrew](https://brew.sh):
+
+```bash
+brew install modoro-digital/tap/9aihub
+9aihub --version
+```
+
+This installs the same prebuilt `9aihub` binary as the release page (dashboard included), checked
+against the release's SHA-256 sums. It is not quarantined, so the Gatekeeper step above is not
+needed. If brew reports that the tap does not exist, it has not been published yet: use the
+prebuilt binaries above meanwhile.
+
+- The formula is called `nineaihub`, because Homebrew class names cannot start with a digit;
+  `9aihub` is an alias. The command is `9aihub`.
+- Homebrew 6 requires trust for third-party taps. Installing by the full name trusts this one
+  formula. To use short names (`brew upgrade nineaihub`, `brew services ...`), run
+  `brew trust --formula modoro-digital/tap/nineaihub` once.
+- Run it in the background and at login with `brew services start nineaihub` (logs in
+  `$(brew --prefix)/var/log/9aihub.log`), or in a terminal with `9aihub serve`.
+- Update with `brew update && brew upgrade nineaihub`.
+
+**Why there is no cask for the desktop app:** the `.dmg` is not signed with an Apple Developer ID
+or notarized. Homebrew disables casks in its official repository that fail macOS Gatekeeper checks
+(from September 2026) and has deprecated `--no-quarantine`, the flag that used to bypass them. A
+cask in our own tap would still download a quarantined app that macOS blocks, so it would add
+nothing over the `.dmg` on the release page. A cask will follow once the app is signed and
+notarized.
 
 ## 2. Start the router
 

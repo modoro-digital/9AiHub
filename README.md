@@ -105,7 +105,12 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   are attached to each [GitHub Release](https://github.com/modoro-digital/9AiHub/releases), with SHA-256 sums.
 - **Desktop app** installers (`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`) are on the same release page.
   They are unsigned for now.
-- **Homebrew** tap: coming soon.
+- **Homebrew** (macOS and Linux, CLI with the dashboard built in):
+  `brew install modoro-digital/tap/9aihub`, then `9aihub serve` or `brew services start nineaihub`.
+  If brew reports that the tap does not exist, it has not been published yet: use the prebuilt
+  binaries meanwhile. The desktop app has no cask yet because it is not signed or notarized, and
+  Homebrew does not accept casks that fail macOS Gatekeeper checks
+  ([details](docs/getting-started.md#homebrew)).
 
 #### Opening the unsigned desktop app
 
@@ -119,7 +124,7 @@ Verify the SHA-256 sum from the release page first if you want to be sure the fi
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Linux:** `chmod +x 9AIHub_*.AppImage` and run it, or install the `.deb`.
 
-Prefer not to run unsigned apps? Use the CLI (`cargo install` above) and open the dashboard
+Prefer not to run unsigned apps? Use the CLI (Homebrew or `cargo install` above) and open the dashboard
 in your browser at `http://127.0.0.1:31391/`.
 
 ### 2. Run it, add a key, connect your tool
@@ -693,7 +698,7 @@ use.** Details: [docs/cli-bridge.md](docs/cli-bridge.md).
 **Next**
 - **Context-overflow auto-reroute** to a larger-context model
 
-- **Signed desktop builds** (macOS notarization, Windows code signing) and a Homebrew tap
+- **Signed desktop builds** (macOS notarization, Windows code signing), then a Homebrew cask for the desktop app
 
 Out of scope: web-scraped "free" providers, MITM interception, reusing subscription tokens, image/audio endpoints.
 

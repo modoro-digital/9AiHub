@@ -100,7 +100,7 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   được đính kèm ở mỗi [GitHub Release](https://github.com/modoro-digital/9AiHub/releases), kèm checksum SHA-256.
 - **Bộ cài ứng dụng desktop** (`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`) nằm trên cùng trang release.
   Hiện chưa được ký số.
-- **Homebrew** tap: sắp có.
+- **Homebrew** (macOS, Linux): `brew install modoro-digital/tap/9aihub` (CLI có sẵn dashboard; ứng dụng desktop chưa có cask vì chưa được ký số).
 
 <a id="opening-the-unsigned-desktop-app"></a>
 

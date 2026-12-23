@@ -98,7 +98,7 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 - **预编译二进制文件**覆盖 Linux（x86_64、aarch64）、macOS（Intel、Apple Silicon）和 Windows（x86_64），
   附在每个 [GitHub Release](https://github.com/modoro-digital/9AiHub/releases) 中，并带有 SHA-256 校验值。
 - **桌面应用**安装包（`.dmg`、`.msi`/`.exe`、`.AppImage`/`.deb`）在同一发布页面，目前尚未签名。
-- **Homebrew** tap：即将推出。
+- **Homebrew**（macOS、Linux）：`brew install modoro-digital/tap/9aihub`（内置仪表盘的 CLI；桌面应用尚未签名，暂无 cask）。
 
 <a id="opening-the-unsigned-desktop-app"></a>
 

@@ -1,0 +1,155 @@
+name: Homebrew
+
+# Keeps the Homebrew formula for the `9aihub` CLI working and publishes it to the tap
+# repository modoro-digital/homebrew-tap.
+#
+# - pull_request: lints, audits, installs and tests the formula in packaging/homebrew/tap on
+#   macOS and Linux.
+# - release published / workflow_dispatch / called from release.yml: renders the formula for
+#   the release and pushes it to the tap. Needs the repository secret HOMEBREW_TAP_TOKEN, a
+#   fine-grained token with "Contents: read and write" on modoro-digital/homebrew-tap. Without
+#   it the job prints a notice and does nothing.
+
+on:
+  pull_request:
+    paths:
+      - packaging/homebrew/**
+      - scripts/update-homebrew-formula.sh
+      - .github/workflows/homebrew.yml
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag to put in the tap, e.g. v0.2.0"
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TAP_REPO: modoro-digital/homebrew-tap
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_ANALYTICS: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+
+jobs:
+  check:
+    name: Formula check (${{ matrix.os }})
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+            echo /home/linuxbrew/.linuxbrew/sbin >> "$GITHUB_PATH"
+          fi
+
+      - name: Rendered formula is up to date
+        run: |
+          version="$(sed -n 's/^  version "\(.*\)"$/\1/p' packaging/homebrew/tap/Formula/nineaihub.rb)"
+          scripts/update-homebrew-formula.sh "v$version" -o /tmp/nineaihub.rb
+          diff -u packaging/homebrew/tap/Formula/nineaihub.rb /tmp/nineaihub.rb
+
+      - name: Install the tap locally
+        run: |
+          brew --version
+          tap="$(brew --repository)/Library/Taps/modoro-digital/homebrew-tap"
+          mkdir -p "$tap"
+          cp -R packaging/homebrew/tap/. "$tap/"
+          git -C "$tap" init -q
+          git -C "$tap" add -A
+          git -C "$tap" -c user.name=ci -c user.email=ci@example.invalid commit -qm "tap"
+          brew trust modoro-digital/tap || echo "this Homebrew has no brew trust; continuing"
+
+      - name: brew style
+        run: brew style modoro-digital/tap
+
+      - name: brew audit
+        run: brew audit --strict --online --formula modoro-digital/tap/nineaihub
+
+      - name: brew install (through the 9aihub alias)
+        run: brew install modoro-digital/tap/9aihub
+
+      - name: brew test
+        run: |
+          brew test modoro-digital/tap/nineaihub
+          9aihub --version
+          9aihub --help >/dev/null
+
+      - name: brew uninstall
+        run: brew uninstall nineaihub
+
+  publish:
+    name: Update the tap
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - name: Should we publish?
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::notice title=Homebrew tap not updated::Secret HOMEBREW_TAP_TOKEN is not set. Create $TAP_REPO, add a fine-grained token with Contents read/write on it as HOMEBREW_TAP_TOKEN, then re-run this workflow (Actions > Homebrew > Run workflow, tag $TAG)."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          case "$TAG" in *-*)
+            echo "::notice title=Homebrew tap not updated::$TAG is a pre-release; the tap only tracks stable releases."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" != "false" ]; then
+            echo "::notice title=Homebrew tap not updated yet::Release $TAG is a draft, so its files are not public. Publishing the release runs this workflow again and updates the tap."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          ref: main
+          path: src
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          repository: ${{ env.TAP_REPO }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Render and push the formula
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          src/scripts/update-homebrew-formula.sh "$TAG" -o tap/Formula/nineaihub.rb
+          mkdir -p tap/Aliases
+          ln -sfn ../Formula/nineaihub.rb tap/Aliases/9aihub
+          cp src/packaging/homebrew/tap/README.md tap/README.md
+          cd tap
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tap already has $TAG."; exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "nineaihub ${TAG#v}"
+          git push
+          echo "::notice title=Homebrew tap updated::$TAP_REPO now has nineaihub ${TAG#v}."

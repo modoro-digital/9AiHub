@@ -100,7 +100,7 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   SHA-256 체크섬과 함께 각 [GitHub Release](https://github.com/modoro-digital/9AiHub/releases)에 첨부됩니다.
 - **데스크톱 앱** 설치 파일(`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`)도 같은 릴리스 페이지에 있습니다.
   현재는 서명되지 않았습니다.
-- **Homebrew** tap: 곧 제공 예정.
+- **Homebrew** (macOS, Linux): `brew install modoro-digital/tap/9aihub` (대시보드 내장 CLI. 데스크톱 앱은 아직 서명되지 않아 cask가 없습니다).
 
 <a id="opening-the-unsigned-desktop-app"></a>
 
