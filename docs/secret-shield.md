@@ -1,7 +1,5 @@
 # Secret Shield
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Agents read `.env` files, shell history and config files, and whatever they read goes into the next
 prompt. The Secret Shield finds API keys, tokens and private keys in a request **before it leaves
 your machine**, replaces each with a placeholder, and (by default) puts the real value back into the

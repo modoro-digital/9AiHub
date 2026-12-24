@@ -28,25 +28,19 @@ Smart fallback, multi-account keys, explainable routing, and fewer tokens spent 
 
 </div>
 
-> **Status: v0.2.** Router, CLI and desktop app work end to end with API keys from 22 providers
-> (118 on `main`, shipping in the next release) and 13 coding tools. It is early software: expect rough
-> edges and possible config changes before 1.0.
+> **Status: v0.3.** Router, CLI, desktop app and server mode work end to end with API keys from
+> 118 providers (plus local servers) and 13 coding tools. It is early software: expect rough edges
+> and possible config changes before 1.0.
 > Bugs and ideas are welcome in [Issues](https://github.com/modoro-digital/9AiHub/issues).
 
-**What's in the download vs. on `main`**
-
-| | v0.2.0 download | `main` (next release) |
-|---|:---:|:---:|
-| Router, fallback tiers, multi-account keys, Squeeze, savings ledger, budgets | ✅ | ✅ |
-| Desktop app, web dashboard, read-only sharing, Codex via `/v1/responses` | ✅ | ✅ |
-| Providers | 22 | 118 |
-| Free tiers + `hub/free` profile | | ✅ |
-| [Quota tracking](#quota-tracking) and [combo models](#combo-models) | | ✅ |
-| [Accounts, hub keys with limits, your own domain](#remote-access-accounts-and-hub-keys) | | ✅ |
-| [Team hub on a VPS (Docker + HTTPS)](#run-it-for-your-team-vps--docker) | | ✅ |
-| [CLI Bridge](#cli-bridge-experimental-opt-in) (experimental) | | ✅ |
-
-To try `main` today, build from source (see [Install](#1-install)).
+**New in v0.3.0:** [118 providers and `hub/free`](#code-for-free) ·
+[accounts, hub keys and your own domain](#remote-access-accounts-and-hub-keys) ·
+[team hub on a VPS (Docker + HTTPS)](#run-it-for-your-team-vps--docker) ·
+[Runaway Guard](#runaway-guard-stop-agents-that-loop) · [Secret Shield](#secret-shield-keys-never-leave-your-machine) ·
+[Prove](#prove-the-cheapest-model-that-can-do-your-work) · [quota tracking](#quota-tracking) ·
+[combo models](#combo-models) · [routing that keeps agents working](#routing-that-keeps-agents-working) ·
+[CLI Bridge](#cli-bridge-experimental-opt-in) · [Homebrew](#1-install).
+See the [changelog](CHANGELOG.md).
 
 ---
 
@@ -111,6 +105,8 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   binaries meanwhile. The desktop app has no cask yet because it is not signed or notarized, and
   Homebrew does not accept casks that fail macOS Gatekeeper checks
   ([details](docs/getting-started.md#homebrew)).
+- **Docker** (server mode, for a team hub): `docker pull ghcr.io/modoro-digital/9aihub:0.3.0`, or the
+  compose file with automatic HTTPS in [Run it for your team](#run-it-for-your-team-vps--docker).
 
 #### Opening the unsigned desktop app
 
@@ -189,7 +185,7 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 | cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro (direct and via OpenRouter) |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
-**`hub/free`** *(on `main`, next release)*: official free tiers only, strongest free coding models first, then local. Costed at $0.
+**`hub/free`**: official free tiers only, strongest free coding models first, then local. Costed at $0.
 
 | Tier | Targets |
 |---|---|
@@ -197,9 +193,6 @@ instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass p
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
 ### Code for free
-
-> **Coming in the next release.** `hub/free` and the free-tier providers below are on `main` but not
-> in the v0.2.0 download yet. Build from source to try them today.
 
 `hub/free` routes only to models listed in a provider's official free tier, so you can run a coding
 agent without a card. Get one or more of these keys (all free, no subscription tokens involved):
@@ -246,8 +239,6 @@ token is streamed, so you never get half an answer from one model and half from 
 
 ### Routing that keeps agents working
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 - **Session stickiness.** Follow-up turns of a conversation go to the same key and model as the
   previous turn while it is healthy, so Anthropic, OpenAI, DeepSeek and Gemini prompt caches keep
   hitting. Claude Code's session id, Codex's session id and `prompt_cache_key` are used when sent;
@@ -262,8 +253,6 @@ Details: [docs/profiles-and-routing.md](docs/profiles-and-routing.md#session-sti
 
 ### Runaway Guard: stop agents that loop
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Agents sometimes get stuck: the same tool call with the same arguments and the same result, over and
 over, or a session that burns tokens far beyond any normal task. The hub watches each agent session
 (hashes only, in memory) for repeated identical turns (6 by default), more than 120 requests a
@@ -276,8 +265,6 @@ caps. Details: [docs/runaway-guard.md](docs/runaway-guard.md).
 
 ### Secret Shield: keys never leave your machine
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Before a request goes upstream, the hub masks API keys and tokens it finds in prompts and tool
 results (OpenAI, Anthropic, Google, AWS, GitHub, Slack, Stripe, JWTs, private keys, high-entropy
 `.env` secrets, 9AIHub keys, and every provider key stored in the hub by exact match) with stable
@@ -289,8 +276,6 @@ patterns, and on a server it can be made mandatory for hub keys.
 Details: [docs/secret-shield.md](docs/secret-shield.md).
 
 ### Prove: the cheapest model that can do *your* work
-
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
 
 Benchmarks say little about your codebase. `9aihub prove scan` walks your git history and picks
 commits that change code and tests together, then checks each one in a throwaway copy: the commit's
@@ -337,8 +322,6 @@ between them and tracks health per key: cooldown state, last error, latency, suc
 
 ### Quota tracking
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 The **Quota** page shows how much of each provider key and each hub key is used and when it
 resets, with a warning at 80 %. Numbers come from the rate-limit headers providers already send
 (OpenAI, Anthropic, Groq and other OpenAI-style APIs, and OpenRouter on `429`), from OpenRouter's
@@ -348,8 +331,6 @@ An exhausted key is skipped until it resets. The hub never spends a request to c
 never reads subscription tokens. Details: [docs/quota.md](docs/quota.md).
 
 ### Combo models
-
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
 
 Name your own model, such as `my-coder`, and give it an ordered list of `provider/model` targets
 with a fallback, weighted round-robin or cheapest-first strategy. Any client can call it on `/v1`,
@@ -364,8 +345,6 @@ Manage combos on the **Combos** page (drag to reorder, test which target answers
 
 ### Free model & price updates
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 New models, price changes, context windows and free tiers reach your hub the day they are merged,
 without upgrading. Other routers sell this as a subscription; here it is free. Every change to
 [`providers/`](providers/) is built into a signed catalog; the hub checks it once a day, verifies
@@ -373,8 +352,9 @@ the Ed25519 signature, refuses older or oversized files, and keeps the last good
 It only updates data: it never changes the endpoint or auth of a provider you already use, and your
 own provider files always win. The request is anonymous (no ids, no telemetry). Turn it off with
 `[catalog] auto_update = false`, or see the version and **Check now** under **Settings → Model catalog**
-and in `9aihub catalog status|update`. Signed updates switch on in the first release that ships the
-catalog's public key. Details: [docs/catalog.md](docs/catalog.md).
+and in `9aihub catalog status|update`. The check only runs in builds that carry the catalog's
+public key; until the maintainers publish it ([maintainer setup](docs/catalog.md#maintainer-setup-one-time)),
+the hub makes no request and uses the data built into the binary. Details: [docs/catalog.md](docs/catalog.md).
 
 ### Budgets
 
@@ -400,8 +380,6 @@ Details: [docs/remote-dashboard.md](docs/remote-dashboard.md).
 
 ### Remote access, accounts and hub keys
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Use the hub from anywhere at your own domain (`https://hub.example.com`). In **Settings › Public
 access**, paste a Cloudflare API token, pick a zone and a subdomain, and the hub sets up a
 Cloudflare Tunnel and its DNS record. It runs your installed `cloudflared`; nothing is bundled.
@@ -421,8 +399,6 @@ Details: [docs/remote-access.md](docs/remote-access.md).
 
 ### Run it for your team (VPS / Docker)
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Run one hub for the whole company: the admin adds the provider API keys the company pays for, and
 each employee gets an account and their own hub key with token, USD, rate and model limits.
 **Server mode** treats every request as public: owner sign-in (+ 2FA) for the dashboard, hub keys
@@ -440,8 +416,10 @@ docker compose up -d                                  # 9AIHub + Caddy (automati
 docker compose exec 9aihub 9aihub user add admin --owner
 ```
 
-The `ghcr.io/modoro-digital/9aihub` image is published with the next release. Until then, uncomment
-the `build:` line in `deploy/docker-compose.yml` to build the image from this checkout.
+The compose file pulls `ghcr.io/modoro-digital/9aihub` (linux/amd64 and linux/arm64; pin a version
+with `NINEAIHUB_VERSION=0.3.0` in `deploy/.env`). The image is pushed by the release workflow, so it
+appears a little after the release files. To build it from this checkout instead, uncomment the
+`build:` line in `deploy/docker-compose.yml`.
 
 Then sign in at `https://hub.example.com`. Without Docker: `9aihub serve --server --public-url
 https://hub.example.com` behind any TLS reverse proxy, with the systemd unit in
@@ -475,145 +453,145 @@ Messages works too: point it at
 
 ## Supported providers
 
-Generated from [`providers/*.toml`](providers/) on `main`: 118 API and local providers, of which 22 ship in v0.2.0
-and the rest in the next release (the three opt-in CLI Bridge entries are covered under
+Generated from [`providers/*.toml`](providers/): 118 API and local providers, all in v0.3.0
+(the three opt-in CLI Bridge entries are covered under
 [CLI Bridge](#cli-bridge-experimental-opt-in)). Prices and model lists were verified on 2026-12-21 and 2026-12-22.
 "Catalog prices" means the price and context window come from the models.dev catalog, not from the
 provider's own price page: treat them as approximate. "Costed at $0" means no per-token price is
 recorded, so spend on that provider is under-reported.
 
-**At a glance (118 on `main`; ✅ = also in the v0.2.0 download):**
+**At a glance (118):**
 
-- **Model labs (16):** OpenAI ✅, Anthropic ✅, Google Gemini ✅, xAI ✅, Mistral ✅, Cohere ✅, DeepSeek ✅, Meta, Amazon Nova, AI21, Arcee, Reflection AI, Sakana AI, poolside, WRITER, Upstage
-- **Fast inference & GPU clouds (28):** Groq ✅, Cerebras ✅, Fireworks ✅, Together ✅, Hyperbolic ✅, Nebius ✅, Chutes ✅, SambaNova, DeepInfra, Novita, Baseten, Parasail, FriendliAI, Crusoe, GMI Cloud, Featherless, Inception, Morph, Doubleword, Tenstorrent, W&B (CoreWeave), Prime Intellect, NEAR AI, Phala, Tinfoil, Synthetic, Tinker, Ollama Cloud
-- **Gateways & aggregators (13):** OpenRouter ✅, NVIDIA NIM ✅, Vercel AI Gateway, Requesty, Hugging Face, AI/ML API, Kilo, LLM Gateway, OpenCode Console, Abacus.AI, Poe, Venice, Cortecs
+- **Model labs (16):** OpenAI, Anthropic, Google Gemini, xAI, Mistral, Cohere, DeepSeek, Meta, Amazon Nova, AI21, Arcee, Reflection AI, Sakana AI, poolside, WRITER, Upstage
+- **Fast inference & GPU clouds (28):** Groq, Cerebras, Fireworks, Together, Hyperbolic, Nebius, Chutes, SambaNova, DeepInfra, Novita, Baseten, Parasail, FriendliAI, Crusoe, GMI Cloud, Featherless, Inception, Morph, Doubleword, Tenstorrent, W&B (CoreWeave), Prime Intellect, NEAR AI, Phala, Tinfoil, Synthetic, Tinker, Ollama Cloud
+- **Gateways & aggregators (13):** OpenRouter, NVIDIA NIM, Vercel AI Gateway, Requesty, Hugging Face, AI/ML API, Kilo, LLM Gateway, OpenCode Console, Abacus.AI, Poe, Venice, Cortecs
 - **Hyperscalers & platforms (8):** Amazon Bedrock, Azure OpenAI, Cloudflare Workers AI, Oracle OCI, Snowflake Cortex, DigitalOcean, Vultr, Hetzner
 - **Europe (8):** Scaleway, OVHcloud, STACKIT, Infomaniak, evroc, Berget, Regolo, CloudFerro
-- **China & Asia (22):** Qwen (Model Studio ✅, Bailian), Z.ai ✅ / Zhipu, Moonshot Kimi ✅ (+ China), MiniMax ✅ (+ China), SiliconFlow ✅ (+ China), StepFun, Baidu Qianfan, Volcano Engine Ark, BytePlus, Tencent TokenHub, Huawei MaaS, SenseNova, Xiaomi MiMo, LongCat, Qiniu, ModelScope, Sarvam
-- **Local servers, no key (23):** Ollama ✅, LM Studio, vLLM, llama.cpp, Jan, SGLang, LocalAI, TGI, Docker Model Runner, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI, GPT4All, text-generation-webui, Lemonade, mistral.rs, exo, LMDeploy, llamafile, RamaLama, llama-swap, MLX LM
+- **China & Asia (22):** Qwen (Model Studio, Bailian), Z.ai / Zhipu, Moonshot Kimi (+ China), MiniMax (+ China), SiliconFlow (+ China), StepFun, Baidu Qianfan, Volcano Engine Ark, BytePlus, Tencent TokenHub, Huawei MaaS, SenseNova, Xiaomi MiMo, LongCat, Qiniu, ModelScope, Sarvam
+- **Local servers, no key (23):** Ollama, LM Studio, vLLM, llama.cpp, Jan, SGLang, LocalAI, TGI, Docker Model Runner, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI, GPT4All, text-generation-webui, Lemonade, mistral.rs, exo, LMDeploy, llamafile, RamaLama, llama-swap, MLX LM
 
 Full list with ids, tiers, model counts and free tiers:
 
-| Provider | Id | In v0.2.0 | Default tier | Wire format | Models listed | Free tier | Notes |
-|---|---|:---:|---|---|---|---|---|
-| Abacus.AI RouteLLM | `abacus` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| AI/ML API | `aimlapi` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| AI21 Labs (Jamba) | `ai21` | | paid | `openai-chat` | 2 | Trial credit | Max 4,096 output tokens; no streaming with tools |
-| Alibaba Cloud Bailian (Qwen, China) | `dashscope-cn` | | cheap | `openai-chat` | 3 | | China (Beijing) region; catalog prices converted from CNY |
-| Alibaba Cloud Model Studio (Qwen) | `dashscope` | ✅ | cheap | `openai-chat` | 3 | | International (Singapore) region; keys are region-bound |
-| Amazon Bedrock (OpenAI-compatible) | `bedrock` | | paid | `openai-chat` | 1 | | Bedrock API key; us-east-1 (override base URL for other regions) |
-| Amazon Nova Developer API | `amazon-nova` | | paid | `openai-chat` | 2 | | Nova developer API (not Bedrock); prices unpublished (costed at $0) |
-| Anthropic | `anthropic` | ✅ | paid | `anthropic-messages` | 4 | | |
-| Arcee AI | `arcee` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| Azure OpenAI (v1 API) | `azure-openai` | | paid | `openai-chat` | 0 | | Set `--base-url` to your resource; model = deployment name (costed at $0) |
-| Baidu Qianfan (ERNIE) | `qianfan` | | cheap | `openai-chat` | 3 | | China; `path` override (`/v2/chat/completions`); ERNIE unpriced (costed at $0) |
-| Baseten Model APIs | `baseten` | | cheap | `openai-chat` | 1 | | Open catalog |
-| Berget AI | `berget` | | cheap | `openai-chat` | 4 | | EU (Sweden); catalog prices converted from EUR/SEK |
-| BytePlus ModelArk | `byteplus` | | cheap | `openai-chat` | 3 | | `path` override (`/api/v3/chat/completions`); catalog prices |
-| Cerebras | `cerebras` | ✅ | cheap | `openai-chat` | 3 | Yes (`hub/free`) | Paid-tier context limits |
-| Chutes | `chutes` | ✅ | paid | `openai-chat` | 4 | | Open catalog |
-| CloudFerro Sherlock | `cloudferro` | | cheap | `openai-chat` | 3 | | EU; catalog prices |
-| Cloudflare Workers AI | `cloudflare-workers-ai` | | cheap | `openai-chat` | 4 | | Set `--base-url` with your account id; catalog prices |
-| Cohere | `cohere` | ✅ | free | `openai-chat` | 1 | Yes (`hub/free`) | OpenAI Compatibility API; Command A+ free until rate limits |
-| Cortecs | `cortecs` | | paid | `openai-chat` | 3 | | EU router; catalog prices |
-| Crusoe Managed Inference | `crusoe` | | cheap | `openai-chat` | 3 | | Open catalog; catalog prices |
-| DeepInfra | `deepinfra` | | cheap | `openai-chat` | 3 | | Open catalog; `path` override (`/v1/openai/chat/completions`) |
-| DeepSeek | `deepseek` | ✅ | cheap | `openai-chat` | 2 | | |
-| DigitalOcean Gradient AI | `digitalocean` | | paid | `openai-chat` | 4 | | Model access key; catalog prices |
-| Docker Model Runner (local) | `docker-model-runner` | | local | `openai-chat` | 0 | Local | Open catalog; port 12434 (`/engines/v1`); enable host TCP access |
-| Doubleword | `doubleword` | | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
-| evroc Think | `evroc` | | cheap | `openai-chat` | 4 | | EU (Sweden); catalog prices converted from EUR/SEK |
-| exo (local cluster) | `exo` | | local | `openai-chat` | 0 | Local | Open catalog; port 52415 |
-| Featherless | `featherless` | | paid | `openai-chat` | 1 | | Open catalog; tool calling not documented |
-| Fireworks AI | `fireworks` | ✅ | paid | `openai-chat` | 4 | | Open catalog: any `accounts/<owner>/models/<model>` path |
-| FriendliAI Model APIs | `friendli` | | cheap | `openai-chat` | 4 | | Open catalog; GLM-5.3 at a 10% discount |
-| GMI Cloud | `gmicloud` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| Google Gemini | `gemini` | ✅ | paid | `gemini` | 6 | Yes (`hub/free`) | |
-| GPT4All (local) | `gpt4all` | | local | `openai-chat` | 0 | Local | Open catalog; port 4891 |
-| Groq | `groq` | ✅ | cheap | `openai-chat` | 3 | Yes (`hub/free`) | |
-| Hetzner AI Inference | `hetzner` | | cheap | `openai-chat` | 4 | | EU; catalog prices |
-| Huawei Cloud ModelArts MaaS | `huawei-maas` | | cheap | `openai-chat` | 3 | | Catalog prices converted from CNY |
-| Hugging Face Inference Providers | `huggingface` | | paid | `openai-chat` | 1 | | Open catalog; HF token; listed model pins a provider (`:novita`) |
-| Hugging Face TGI (local) | `tgi` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080; upstream in maintenance mode |
-| Hyperbolic | `hyperbolic` | ✅ | paid | `openai-chat` | 5 | | Open catalog; tool calling documented for GLM models only |
-| Inception (Mercury) | `inception` | | cheap | `openai-chat` | 2 | | Mercury diffusion models; launch discount on Mercury 3 |
-| Infomaniak AI Tools | `infomaniak` | | cheap | `openai-chat` | 4 | | Switzerland; set `--base-url` with your product id; catalog prices |
-| Jan (local) | `jan` | | local | `openai-chat` | 0 | Local | Open catalog; port 1337; optional key |
-| Kilo AI Gateway | `kilo` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| KoboldCpp (local) | `koboldcpp` | | local | `openai-chat` | 0 | Local | Open catalog; port 5001 |
-| Lemonade Server (local) | `lemonade` | | local | `openai-chat` | 0 | Local | Open catalog; port 8000; `path` override (`/api/v1/chat/completions`) |
-| LiteLLM Proxy (local) | `litellm` | | local | `openai-chat` | 0 | Local | Open catalog; port 4000; key only if the proxy has one |
-| llama-swap (local) | `llama-swap` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
-| llama.cpp server (local) | `llamacpp` | | local | `openai-chat` | 0 | Local | Open catalog; default port 9931 (older builds: 8080) |
-| llamafile (local) | `llamafile` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
-| LLM Gateway | `llmgateway` | | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
-| LM Studio (local) | `lmstudio` | | local | `openai-chat` | 0 | Local | Open catalog; no key; port 1234 |
-| LMDeploy (local) | `lmdeploy` | | local | `openai-chat` | 0 | Local | Open catalog; port 23333 |
-| LocalAI (local) | `localai` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
-| LongCat (Meituan) | `longcat` | | cheap | `openai-chat` | 2 | | Open catalog; LongCat-2.6 Flash Preview unpriced |
-| Meta Model API | `meta` | | paid | `openai-chat` | 3 | | Muse models; catalog prices |
-| MiniMax | `minimax` | ✅ | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
-| MiniMax (China) | `minimax-cn` | | cheap | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; China platform; catalog prices |
-| Mistral AI | `mistral` | ✅ | paid | `openai-chat` | 4 | | |
-| mistral.rs (local) | `mistralrs` | | local | `openai-chat` | 0 | Local | Open catalog; port 1234 (same as LM Studio) |
-| MLX LM server (local) | `mlx-lm` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080; Apple silicon |
-| ModelScope API-Inference | `modelscope` | | free | `openai-chat` | 3 | | Open catalog; free daily quota, no per-token price (costed at $0) |
-| Moonshot AI (Kimi) | `moonshot` | ✅ | cheap | `anthropic-messages` | 3 | | Anthropic-compatible endpoint |
-| Moonshot AI (Kimi, China) | `moonshot-cn` | | cheap | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; China platform; catalog prices converted from CNY |
-| Morph | `morph` | | cheap | `openai-chat` | 5 | | Fast-apply models plus hosted open models; catalog prices |
-| NEAR AI Cloud | `nearai` | | paid | `openai-chat` | 3 | | Private (TEE) inference; catalog prices |
-| Nebius Token Factory | `nebius` | ✅ | paid | `openai-chat` | 8 | | Open catalog |
-| Novita AI | `novita` | | cheap | `openai-chat` | 3 | | Open catalog |
-| NVIDIA NIM (API Catalog) | `nvidia` | ✅ | free | `openai-chat` | 3 | Yes (`hub/free`) | Open catalog; free trial endpoints, no per-token price |
-| Ollama (local) | `ollama` | ✅ | local | `openai-chat` | 4 | Local | Open catalog: any pulled model tag; no key |
-| Ollama Cloud | `ollama-cloud` | | paid | `openai-chat` | 4 | | Open catalog; ollama.com API key; catalog prices |
-| OpenAI | `openai` | ✅ | paid | `openai-chat` | 4 | | |
-| OpenCode Console | `opencode` | | paid | `openai-chat` | 5 | | Open catalog; free models are OpenCode-only and not listed |
-| OpenRouter | `openrouter` | ✅ | paid | `openai-chat` | 12 | Yes (`hub/free`) | Open catalog: any `vendor/model` slug |
-| Oracle OCI Generative AI | `oci` | | paid | `openai-chat` | 4 | | us-chicago-1 (override base URL for other regions); catalog prices |
-| OVHcloud AI Endpoints | `ovhcloud` | | cheap | `openai-chat` | 3 | | EU; case-sensitive model ids |
-| Parasail | `parasail` | | cheap | `openai-chat` | 5 | | Open catalog; `-fast` variants cost more |
-| Phala Confidential AI | `phala` | | paid | `openai-chat` | 3 | | Confidential (TEE) inference; catalog prices |
-| Poe API | `poe` | | paid | `openai-chat` | 3 | | Open catalog; billed in points; catalog prices |
-| poolside | `poolside` | | paid | `openai-chat` | 3 | | Laguna coding models; prices unpublished (costed at $0) |
-| Prime Intellect Inference | `prime-intellect` | | paid | `openai-chat` | 3 | | Open catalog; catalog prices |
-| Qiniu AI Token API | `qiniu` | | cheap | `openai-chat` | 3 | | China; catalog prices converted from CNY |
-| RamaLama (local) | `ramalama` | | local | `openai-chat` | 0 | Local | Open catalog; port 8080 (first free port in 8080-8180) |
-| Reflection AI | `reflection` | | paid | `openai-chat` | 1 | | Prices unpublished (costed at $0) |
-| Regolo.ai | `regolo` | | cheap | `openai-chat` | 3 | | EU (Italy); catalog prices |
-| Requesty | `requesty` | | paid | `openai-chat` | 2 | Yes (`hub/free`) | Open catalog; 5% top-up fee not included |
-| Sakana AI | `sakana` | | paid | `openai-chat` | 3 | | Fugu models; catalog prices |
-| SambaNova Cloud | `sambanova` | | free | `openai-chat` | 4 | Yes (`hub/free`) | Preview models; prices unpublished in docs (costed at $0) |
-| Sarvam AI Token Factory | `sarvam` | | cheap | `openai-chat` | 3 | | India; `path` override (`/v2/chat/completions`); catalog prices converted from INR |
-| Scaleway Generative APIs | `scaleway` | | cheap | `openai-chat` | 3 | Trial credit | EU; prices are EUR stored as-is |
-| SenseNova (SenseTime) | `sensenova` | | cheap | `openai-chat` | 2 | | China; catalog prices |
-| SGLang (local) | `sglang` | | local | `openai-chat` | 0 | Local | Open catalog; port 30000 |
-| SiliconFlow | `siliconflow` | ✅ | paid | `openai-chat` | 4 | | Open catalog (international site) |
-| SiliconFlow (China) | `siliconflow-cn` | | cheap | `openai-chat` | 4 | | China site; catalog prices converted from CNY |
-| Snowflake Cortex | `snowflake-cortex` | | paid | `openai-chat` | 3 | | Set `--base-url` with your account; PAT key; catalog prices |
-| STACKIT AI Model Serving | `stackit` | | cheap | `openai-chat` | 4 | | EU (Germany); catalog prices |
-| StepFun | `stepfun` | | cheap | `openai-chat` | 1 | | International platform |
-| Synthetic | `synthetic` | | paid | `openai-chat` | 3 | | Open catalog; `hf:` model ids; catalog prices |
-| TabbyAPI (local) | `tabbyapi` | | local | `openai-chat` | 0 | Local | Open catalog; port 5000; key on by default |
-| Tencent Cloud TokenHub (Hunyuan) | `tencent-tokenhub` | | cheap | `openai-chat` | 2 | | Hunyuan (Hy) models; catalog prices |
-| Tenstorrent Cloud | `tenstorrent` | | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
-| text-generation-webui (local) | `textgen-webui` | | local | `openai-chat` | 0 | Local | Open catalog; port 5000 |
-| Thinking Machines Tinker | `tinker` | | paid | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; fine-tuned checkpoints; catalog prices |
-| Tinfoil | `tinfoil` | | paid | `openai-chat` | 4 | | Confidential inference (no attestation through this API); catalog prices |
-| Together AI | `together` | ✅ | paid | `openai-chat` | 6 | | Open catalog |
-| Upstage (Solar) | `upstage` | | cheap | `openai-chat` | 2 | | Prices exclude VAT |
-| Venice.ai | `venice` | | paid | `openai-chat` | 5 | | Open catalog |
-| Vercel AI Gateway | `vercel` | | paid | `openai-chat` | 2 | Trial credit | Open catalog; provider list prices, no markup |
-| vLLM (local) | `vllm` | | local | `openai-chat` | 0 | Local | Open catalog; key only if started with `--api-key` |
-| Volcano Engine Ark (China) | `volcengine` | | cheap | `openai-chat` | 3 | | China; `path` override (`/api/v3/chat/completions`); catalog prices converted from CNY |
-| Vultr Serverless Inference | `vultr` | | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
-| W&B Inference (CoreWeave) | `wandb` | | cheap | `openai-chat` | 4 | | Open catalog; W&B API key; catalog prices |
-| WRITER (Palmyra) | `writer` | | paid | `openai-chat` | 1 | | `path` override (`/v1/chat`); OpenAI-shaped chat API |
-| xAI (Grok) | `xai` | ✅ | paid | `openai-chat` | 3 | | Prices double for prompts ≥200K tokens |
-| Xiaomi MiMo | `xiaomi` | | cheap | `openai-chat` | 2 | | MiMo models; catalog prices |
-| Xinference (local) | `xinference` | | local | `openai-chat` | 0 | Local | Open catalog; port 9997 |
-| Z.ai (GLM) | `zai` | ✅ | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
-| Zhipu BigModel (GLM, China) | `zhipu` | | cheap | `openai-chat` | 3 | | China platform; `path` override; CNY prices converted at 7.0/USD |
+| Provider | Id | Default tier | Wire format | Models listed | Free tier | Notes |
+|---|---|---|---|---|---|---|
+| Abacus.AI RouteLLM | `abacus` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| AI/ML API | `aimlapi` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| AI21 Labs (Jamba) | `ai21` | paid | `openai-chat` | 2 | Trial credit | Max 4,096 output tokens; no streaming with tools |
+| Alibaba Cloud Bailian (Qwen, China) | `dashscope-cn` | cheap | `openai-chat` | 3 | | China (Beijing) region; catalog prices converted from CNY |
+| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | | International (Singapore) region; keys are region-bound |
+| Amazon Bedrock (OpenAI-compatible) | `bedrock` | paid | `openai-chat` | 1 | | Bedrock API key; us-east-1 (override base URL for other regions) |
+| Amazon Nova Developer API | `amazon-nova` | paid | `openai-chat` | 2 | | Nova developer API (not Bedrock); prices unpublished (costed at $0) |
+| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | | |
+| Arcee AI | `arcee` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| Azure OpenAI (v1 API) | `azure-openai` | paid | `openai-chat` | 0 | | Set `--base-url` to your resource; model = deployment name (costed at $0) |
+| Baidu Qianfan (ERNIE) | `qianfan` | cheap | `openai-chat` | 3 | | China; `path` override (`/v2/chat/completions`); ERNIE unpriced (costed at $0) |
+| Baseten Model APIs | `baseten` | cheap | `openai-chat` | 1 | | Open catalog |
+| Berget AI | `berget` | cheap | `openai-chat` | 4 | | EU (Sweden); catalog prices converted from EUR/SEK |
+| BytePlus ModelArk | `byteplus` | cheap | `openai-chat` | 3 | | `path` override (`/api/v3/chat/completions`); catalog prices |
+| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | Paid-tier context limits |
+| Chutes | `chutes` | paid | `openai-chat` | 4 | | Open catalog |
+| CloudFerro Sherlock | `cloudferro` | cheap | `openai-chat` | 3 | | EU; catalog prices |
+| Cloudflare Workers AI | `cloudflare-workers-ai` | cheap | `openai-chat` | 4 | | Set `--base-url` with your account id; catalog prices |
+| Cohere | `cohere` | free | `openai-chat` | 1 | Yes (`hub/free`) | OpenAI Compatibility API; Command A+ free until rate limits |
+| Cortecs | `cortecs` | paid | `openai-chat` | 3 | | EU router; catalog prices |
+| Crusoe Managed Inference | `crusoe` | cheap | `openai-chat` | 3 | | Open catalog; catalog prices |
+| DeepInfra | `deepinfra` | cheap | `openai-chat` | 3 | | Open catalog; `path` override (`/v1/openai/chat/completions`) |
+| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | | |
+| DigitalOcean Gradient AI | `digitalocean` | paid | `openai-chat` | 4 | | Model access key; catalog prices |
+| Docker Model Runner (local) | `docker-model-runner` | local | `openai-chat` | 0 | Local | Open catalog; port 12434 (`/engines/v1`); enable host TCP access |
+| Doubleword | `doubleword` | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
+| evroc Think | `evroc` | cheap | `openai-chat` | 4 | | EU (Sweden); catalog prices converted from EUR/SEK |
+| exo (local cluster) | `exo` | local | `openai-chat` | 0 | Local | Open catalog; port 52415 |
+| Featherless | `featherless` | paid | `openai-chat` | 1 | | Open catalog; tool calling not documented |
+| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | | Open catalog: any `accounts/<owner>/models/<model>` path |
+| FriendliAI Model APIs | `friendli` | cheap | `openai-chat` | 4 | | Open catalog; GLM-5.3 at a 10% discount |
+| GMI Cloud | `gmicloud` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| Google Gemini | `gemini` | paid | `gemini` | 6 | Yes (`hub/free`) | |
+| GPT4All (local) | `gpt4all` | local | `openai-chat` | 0 | Local | Open catalog; port 4891 |
+| Groq | `groq` | cheap | `openai-chat` | 3 | Yes (`hub/free`) | |
+| Hetzner AI Inference | `hetzner` | cheap | `openai-chat` | 4 | | EU; catalog prices |
+| Huawei Cloud ModelArts MaaS | `huawei-maas` | cheap | `openai-chat` | 3 | | Catalog prices converted from CNY |
+| Hugging Face Inference Providers | `huggingface` | paid | `openai-chat` | 1 | | Open catalog; HF token; listed model pins a provider (`:novita`) |
+| Hugging Face TGI (local) | `tgi` | local | `openai-chat` | 0 | Local | Open catalog; port 8080; upstream in maintenance mode |
+| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | | Open catalog; tool calling documented for GLM models only |
+| Inception (Mercury) | `inception` | cheap | `openai-chat` | 2 | | Mercury diffusion models; launch discount on Mercury 3 |
+| Infomaniak AI Tools | `infomaniak` | cheap | `openai-chat` | 4 | | Switzerland; set `--base-url` with your product id; catalog prices |
+| Jan (local) | `jan` | local | `openai-chat` | 0 | Local | Open catalog; port 1337; optional key |
+| Kilo AI Gateway | `kilo` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| KoboldCpp (local) | `koboldcpp` | local | `openai-chat` | 0 | Local | Open catalog; port 5001 |
+| Lemonade Server (local) | `lemonade` | local | `openai-chat` | 0 | Local | Open catalog; port 8000; `path` override (`/api/v1/chat/completions`) |
+| LiteLLM Proxy (local) | `litellm` | local | `openai-chat` | 0 | Local | Open catalog; port 4000; key only if the proxy has one |
+| llama-swap (local) | `llama-swap` | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
+| llama.cpp server (local) | `llamacpp` | local | `openai-chat` | 0 | Local | Open catalog; default port 9931 (older builds: 8080) |
+| llamafile (local) | `llamafile` | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
+| LLM Gateway | `llmgateway` | paid | `openai-chat` | 4 | | Open catalog; catalog prices |
+| LM Studio (local) | `lmstudio` | local | `openai-chat` | 0 | Local | Open catalog; no key; port 1234 |
+| LMDeploy (local) | `lmdeploy` | local | `openai-chat` | 0 | Local | Open catalog; port 23333 |
+| LocalAI (local) | `localai` | local | `openai-chat` | 0 | Local | Open catalog; port 8080 |
+| LongCat (Meituan) | `longcat` | cheap | `openai-chat` | 2 | | Open catalog; LongCat-2.6 Flash Preview unpriced |
+| Meta Model API | `meta` | paid | `openai-chat` | 3 | | Muse models; catalog prices |
+| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
+| MiniMax (China) | `minimax-cn` | cheap | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; China platform; catalog prices |
+| Mistral AI | `mistral` | paid | `openai-chat` | 4 | | |
+| mistral.rs (local) | `mistralrs` | local | `openai-chat` | 0 | Local | Open catalog; port 1234 (same as LM Studio) |
+| MLX LM server (local) | `mlx-lm` | local | `openai-chat` | 0 | Local | Open catalog; port 8080; Apple silicon |
+| ModelScope API-Inference | `modelscope` | free | `openai-chat` | 3 | | Open catalog; free daily quota, no per-token price (costed at $0) |
+| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | | Anthropic-compatible endpoint |
+| Moonshot AI (Kimi, China) | `moonshot-cn` | cheap | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; China platform; catalog prices converted from CNY |
+| Morph | `morph` | cheap | `openai-chat` | 5 | | Fast-apply models plus hosted open models; catalog prices |
+| NEAR AI Cloud | `nearai` | paid | `openai-chat` | 3 | | Private (TEE) inference; catalog prices |
+| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | | Open catalog |
+| Novita AI | `novita` | cheap | `openai-chat` | 3 | | Open catalog |
+| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | Yes (`hub/free`) | Open catalog; free trial endpoints, no per-token price |
+| Ollama (local) | `ollama` | local | `openai-chat` | 4 | Local | Open catalog: any pulled model tag; no key |
+| Ollama Cloud | `ollama-cloud` | paid | `openai-chat` | 4 | | Open catalog; ollama.com API key; catalog prices |
+| OpenAI | `openai` | paid | `openai-chat` | 4 | | |
+| OpenCode Console | `opencode` | paid | `openai-chat` | 5 | | Open catalog; free models are OpenCode-only and not listed |
+| OpenRouter | `openrouter` | paid | `openai-chat` | 12 | Yes (`hub/free`) | Open catalog: any `vendor/model` slug |
+| Oracle OCI Generative AI | `oci` | paid | `openai-chat` | 4 | | us-chicago-1 (override base URL for other regions); catalog prices |
+| OVHcloud AI Endpoints | `ovhcloud` | cheap | `openai-chat` | 3 | | EU; case-sensitive model ids |
+| Parasail | `parasail` | cheap | `openai-chat` | 5 | | Open catalog; `-fast` variants cost more |
+| Phala Confidential AI | `phala` | paid | `openai-chat` | 3 | | Confidential (TEE) inference; catalog prices |
+| Poe API | `poe` | paid | `openai-chat` | 3 | | Open catalog; billed in points; catalog prices |
+| poolside | `poolside` | paid | `openai-chat` | 3 | | Laguna coding models; prices unpublished (costed at $0) |
+| Prime Intellect Inference | `prime-intellect` | paid | `openai-chat` | 3 | | Open catalog; catalog prices |
+| Qiniu AI Token API | `qiniu` | cheap | `openai-chat` | 3 | | China; catalog prices converted from CNY |
+| RamaLama (local) | `ramalama` | local | `openai-chat` | 0 | Local | Open catalog; port 8080 (first free port in 8080-8180) |
+| Reflection AI | `reflection` | paid | `openai-chat` | 1 | | Prices unpublished (costed at $0) |
+| Regolo.ai | `regolo` | cheap | `openai-chat` | 3 | | EU (Italy); catalog prices |
+| Requesty | `requesty` | paid | `openai-chat` | 2 | Yes (`hub/free`) | Open catalog; 5% top-up fee not included |
+| Sakana AI | `sakana` | paid | `openai-chat` | 3 | | Fugu models; catalog prices |
+| SambaNova Cloud | `sambanova` | free | `openai-chat` | 4 | Yes (`hub/free`) | Preview models; prices unpublished in docs (costed at $0) |
+| Sarvam AI Token Factory | `sarvam` | cheap | `openai-chat` | 3 | | India; `path` override (`/v2/chat/completions`); catalog prices converted from INR |
+| Scaleway Generative APIs | `scaleway` | cheap | `openai-chat` | 3 | Trial credit | EU; prices are EUR stored as-is |
+| SenseNova (SenseTime) | `sensenova` | cheap | `openai-chat` | 2 | | China; catalog prices |
+| SGLang (local) | `sglang` | local | `openai-chat` | 0 | Local | Open catalog; port 30000 |
+| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | | Open catalog (international site) |
+| SiliconFlow (China) | `siliconflow-cn` | cheap | `openai-chat` | 4 | | China site; catalog prices converted from CNY |
+| Snowflake Cortex | `snowflake-cortex` | paid | `openai-chat` | 3 | | Set `--base-url` with your account; PAT key; catalog prices |
+| STACKIT AI Model Serving | `stackit` | cheap | `openai-chat` | 4 | | EU (Germany); catalog prices |
+| StepFun | `stepfun` | cheap | `openai-chat` | 1 | | International platform |
+| Synthetic | `synthetic` | paid | `openai-chat` | 3 | | Open catalog; `hf:` model ids; catalog prices |
+| TabbyAPI (local) | `tabbyapi` | local | `openai-chat` | 0 | Local | Open catalog; port 5000; key on by default |
+| Tencent Cloud TokenHub (Hunyuan) | `tencent-tokenhub` | cheap | `openai-chat` | 2 | | Hunyuan (Hy) models; catalog prices |
+| Tenstorrent Cloud | `tenstorrent` | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
+| text-generation-webui (local) | `textgen-webui` | local | `openai-chat` | 0 | Local | Open catalog; port 5000 |
+| Thinking Machines Tinker | `tinker` | paid | `anthropic-messages` | 2 | | Anthropic-compatible endpoint; fine-tuned checkpoints; catalog prices |
+| Tinfoil | `tinfoil` | paid | `openai-chat` | 4 | | Confidential inference (no attestation through this API); catalog prices |
+| Together AI | `together` | paid | `openai-chat` | 6 | | Open catalog |
+| Upstage (Solar) | `upstage` | cheap | `openai-chat` | 2 | | Prices exclude VAT |
+| Venice.ai | `venice` | paid | `openai-chat` | 5 | | Open catalog |
+| Vercel AI Gateway | `vercel` | paid | `openai-chat` | 2 | Trial credit | Open catalog; provider list prices, no markup |
+| vLLM (local) | `vllm` | local | `openai-chat` | 0 | Local | Open catalog; key only if started with `--api-key` |
+| Volcano Engine Ark (China) | `volcengine` | cheap | `openai-chat` | 3 | | China; `path` override (`/api/v3/chat/completions`); catalog prices converted from CNY |
+| Vultr Serverless Inference | `vultr` | cheap | `openai-chat` | 4 | | Open catalog; catalog prices |
+| W&B Inference (CoreWeave) | `wandb` | cheap | `openai-chat` | 4 | | Open catalog; W&B API key; catalog prices |
+| WRITER (Palmyra) | `writer` | paid | `openai-chat` | 1 | | `path` override (`/v1/chat`); OpenAI-shaped chat API |
+| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | | Prices double for prompts ≥200K tokens |
+| Xiaomi MiMo | `xiaomi` | cheap | `openai-chat` | 2 | | MiMo models; catalog prices |
+| Xinference (local) | `xinference` | local | `openai-chat` | 0 | Local | Open catalog; port 9997 |
+| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | | Anthropic-compatible endpoint |
+| Zhipu BigModel (GLM, China) | `zhipu` | cheap | `openai-chat` | 3 | | China platform; `path` override; CNY prices converted at 7.0/USD |
 
 Adding a provider that speaks an existing wire format is a TOML file plus one line of Rust in the
 built-in list. See [docs/adding-a-provider.md](docs/adding-a-provider.md).
@@ -727,8 +705,6 @@ Passing your subscription token through a proxy would put your account at risk, 
 
 ### CLI Bridge (experimental, opt-in)
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 The *CLI Bridge* runs **your own installed, unmodified official CLI** (Claude Code `claude -p`,
 `codex exec`, Gemini CLI), which signs in through the vendor's own flow. 9AIHub only starts the CLI
 as a subprocess, in an empty temporary folder with the CLI's own tools off or restricted. It never
@@ -784,13 +760,13 @@ See [Supported tools](#supported-tools).
 
 Not through its tokens. 9AIHub works with official API keys and never reads, stores or proxies
 subscription OAuth tokens. The experimental, opt-in [CLI Bridge](#cli-bridge-experimental-opt-in)
-drives your own installed official CLI instead (on `main`, coming in the next release). Otherwise use
+drives your own installed official CLI instead. Otherwise use
 API keys, free tiers or local models. See
 [Subscriptions & Terms of Service](#subscriptions--terms-of-service).
 
 ### Can my team share one hub?
 
-Yes, on `main` (next release). Run it on a VPS in [server mode](#run-it-for-your-team-vps--docker):
+Yes. Run it on a VPS in [server mode](#run-it-for-your-team-vps--docker):
 the admin adds the API keys the company pays for and gives each person an account and a hub key with
 its own token, USD, rate and model limits, with an audit log. Share API keys this way, not consumer
 subscriptions: Claude Pro/Max, ChatGPT Plus and similar plans are per person, so the CLI Bridge is

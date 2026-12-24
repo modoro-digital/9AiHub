@@ -1,7 +1,5 @@
 # Runaway Guard
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Coding agents (Claude Code, Codex, Cline, Aider, …) sometimes get stuck: they run the same tool
 call with the same arguments, get the same result and try again, or they repeat the same answer, or
 a session simply burns far more tokens than any normal task. The Runaway Guard watches each agent
