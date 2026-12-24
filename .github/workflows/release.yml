@@ -28,8 +28,10 @@ jobs:
           # Linux builds use 22.04 runners for a wider glibc compatibility range.
           - { os: ubuntu-22.04,     target: x86_64-unknown-linux-gnu,  archive: tar.gz }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, archive: tar.gz }
-          - { os: macos-latest,     target: aarch64-apple-darwin,      archive: tar.gz }
-          - { os: macos-latest,     target: x86_64-apple-darwin,       archive: tar.gz }
+          # GitHub's arm64 macOS runners (macos-latest) are often out of capacity (jobs cancelled
+          # after 15 min in queue), so both macOS binaries build on Intel runners, like the desktop.
+          - { os: macos-15-intel,   target: aarch64-apple-darwin,      archive: tar.gz }
+          - { os: macos-15-intel,   target: x86_64-apple-darwin,       archive: tar.gz }
           - { os: windows-latest,   target: x86_64-pc-windows-msvc,    archive: zip }
     steps:
       - uses: actions/checkout@v4
@@ -77,9 +79,9 @@ jobs:
           cargo build --release --locked -p nineaihub $FEATURES --target ${{ matrix.target }}
 
       # Fail the release if the dashboard did not make it into the binary
-      # (cross-compiled macOS x64 binaries cannot run on the arm64 runner).
+      # (cross-compiled macOS arm64 binaries cannot run on the Intel runner).
       - name: Check embedded UI
-        if: matrix.target != 'x86_64-apple-darwin'
+        if: matrix.target != 'aarch64-apple-darwin'
         shell: bash
         run: |
           bin="target/${{ matrix.target }}/release/9aihub"
