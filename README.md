@@ -345,6 +345,8 @@ Manage combos on the **Combos** page (drag to reorder, test which target answers
 
 ### Decision router (experimental, off by default)
 
+> **On `main`, not in the v0.3.0 download.** It ships in the next release; build from source to try it.
+
 A combo with the `decision` strategy first asks a small decision model whether the task is easy or
 hard, once per session: easy work goes to the combo's cheap targets, hard work to its strong ones.
 On a timeout, an error or low confidence the strong targets go first. Use a local decider
