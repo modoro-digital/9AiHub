@@ -1,6 +1,5 @@
 # Prove: find the cheapest model that can do your work
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
 > This first stage ships `scan` (free), `run --dry-run` (free) and the full runner, which is
 > **off by default**: a real run needs an explicit budget, `--yes` and `[prove] allow_paid = true`.
 

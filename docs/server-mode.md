@@ -1,7 +1,5 @@
 # Server mode: run 9AIHub for your team on a VPS
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 In **server mode**, 9AIHub runs on a Linux server as the company's AI API hub:
 
 - the **owner** (admin) adds the provider API keys the company pays for (Anthropic, OpenAI,

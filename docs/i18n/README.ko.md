@@ -20,11 +20,9 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)](https://github.com/modoro-digital/9AiHub/releases)
 [![GitHub stars](https://img.shields.io/github/stars/modoro-digital/9AiHub?style=social)](https://github.com/modoro-digital/9AiHub/stargazers)
 
-[빠른 시작](#quick-start) · [기능](#features) · [지원 도구](#supported-tools) · [프로바이더](#providers) · [FAQ](#faq) · [변경 내역](../../CHANGELOG.md)
+[빠른 시작](#quick-start) · [기능](#features) · [팀 / VPS](#run-it-for-your-team-vps--docker) · [지원 도구](#supported-tools) · [프로바이더](#providers) · [FAQ](#faq) · [변경 내역](../../CHANGELOG.md)
 
 [🇬🇧 English](../../README.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇯🇵 日本語](README.ja.md) · 🇰🇷 **한국어** · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
-
-> 이 번역은 v0.2.0 다운로드 버전 기준입니다. `main`의 새 기능(118개 제공자, 무료 티어, 할당량 추적, 콤보 모델, 계정과 허브 키, VPS 팀 배포, CLI Bridge)은 [영어 README](../../README.md)를 참고하세요.
 
 ![9AIHub 데스크톱 앱: 개요](../../docs/images/overview.png)
 
@@ -33,9 +31,18 @@
 > [!NOTE]
 > 이 번역은 기준 문서인 영어 README보다 늦게 갱신될 수 있습니다. 풀 리퀘스트를 통한 개선을 환영합니다.
 
-> **상태: v0.2.** 라우터, CLI, 데스크톱 앱이 22개 프로바이더의 API 키와 13개 코딩 도구로
-> 처음부터 끝까지 동작합니다. 아직 초기 소프트웨어라 거친 부분이 있을 수 있고 1.0 이전에 설정이 바뀔 수 있습니다.
+> **상태: v0.3.** 라우터, CLI, 데스크톱 앱, 서버 모드가 118개 프로바이더(로컬 서버 별도)의 API 키와 13개 코딩
+> 도구로 처음부터 끝까지 동작합니다. 아직 초기 소프트웨어라 다듬어지지 않은 부분이 있고, 1.0 전에는 설정이
+> 바뀔 수 있습니다.
 > 버그와 아이디어는 [Issues](https://github.com/modoro-digital/9AiHub/issues)에 남겨 주세요.
+
+**v0.3.0 새 기능:** [118개 프로바이더와 `hub/free`](#code-for-free) ·
+[계정, 허브 키, 내 도메인](#remote-access-accounts-and-hub-keys) ·
+[VPS에서 팀용 허브 운영(Docker + HTTPS)](#run-it-for-your-team-vps--docker) ·
+[Runaway Guard](#runaway-guard-stop-agents-that-loop) · [Secret Shield](#secret-shield-keys-never-leave-your-machine) ·
+[Prove](#prove-the-cheapest-model-that-can-do-your-work) · [쿼터 추적](#quota-tracking) ·
+[콤보 모델](#combo-models) · [에이전트를 멈추지 않게 하는 라우팅](#routing-that-keeps-agents-working) ·
+[CLI Bridge](#cli-bridge-experimental-opt-in) · Homebrew. 자세한 내용은 [changelog](../../CHANGELOG.md).
 
 ---
 
@@ -100,7 +107,12 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
   SHA-256 체크섬과 함께 각 [GitHub Release](https://github.com/modoro-digital/9AiHub/releases)에 첨부됩니다.
 - **데스크톱 앱** 설치 파일(`.dmg`, `.msi`/`.exe`, `.AppImage`/`.deb`)도 같은 릴리스 페이지에 있습니다.
   현재는 서명되지 않았습니다.
-- **Homebrew** (macOS, Linux): `brew install modoro-digital/tap/9aihub` (대시보드 내장 CLI. 데스크톱 앱은 아직 서명되지 않아 cask가 없습니다).
+- **Homebrew** (macOS와 Linux, 대시보드 내장 CLI):
+  `brew install modoro-digital/tap/9aihub` 후 `9aihub serve` 또는 `brew services start nineaihub`.
+  brew가 tap이 없다고 하면 아직 공개되지 않은 것이니, 그동안은 미리 빌드된 바이너리를 쓰세요. 데스크톱 앱은
+  아직 서명·공증이 안 되어 cask가 없습니다([자세히](../../docs/getting-started.md#homebrew)).
+- **Docker** (서버 모드, 팀이 함께 쓰는 허브용): `docker pull ghcr.io/modoro-digital/9aihub:0.3.0`, 또는
+  자동 HTTPS가 포함된 compose 파일([팀용으로 운영하기](#run-it-for-your-team-vps--docker) 참고).
 
 <a id="opening-the-unsigned-desktop-app"></a>
 
@@ -145,8 +157,12 @@ echo "$ANTHROPIC_API_KEY" | 9aihub add-key anthropic   # key is read from stdin,
 | `9aihub clients` | 지원 클라이언트 목록: 감지됨, 연결됨, 자동 또는 수동 |
 | `9aihub status` | 라우터 실행 여부, 주소, 오늘의 수치 표시 |
 | `9aihub key [--show]` | 로컬 `sk-hub-…` 클라이언트 키 출력(`--show` 없으면 마스킹) |
+| `9aihub key create\|list\|revoke` | 토큰·비용·속도·모델 한도를 거는 허브 발급 키(`sk-hub-u-…`) |
+| `9aihub user add\|list\|disable\|enable\|delete\|reset-password` | 웹 대시보드 계정(오너 + 일반 계정) |
+| `9aihub public setup\|status\|stop` | Cloudflare Tunnel로 내 도메인에서 공개 접근(기본값 꺼짐) |
 | `9aihub add-key <provider> [--label L] [--base-url URL]` | 프로바이더 계정 추가. 키는 stdin에서 읽음(또는 입력 요청) |
 | `9aihub providers` | 프로바이더와 설정된 계정 목록 |
+| `9aihub prove scan\|tasks\|run\|report` | Prove: 내 커밋을 여러 모델로 다시 풀게 하고 내 테스트로 채점(`scan`과 `run --dry-run`은 무료) |
 | `9aihub doctor [--network]` | 설정, 포트, 데이터베이스, 시크릿, 클라이언트 설정 점검. `--network`는 계정마다 작은 테스트 요청도 보냄 |
 
 <a id="features"></a>
@@ -181,8 +197,44 @@ echo "$ANTHROPIC_API_KEY" | 9aihub add-key anthropic   # key is read from stdin,
 | cheap | DeepSeek V4.1 Flash, Claude Haiku 5.5, GPT-6 Luna, Gemini 3.5 Flash-Lite, DeepSeek V4 Pro(직접 및 OpenRouter 경유) |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 
+**`hub/free`**: 공식 무료 티어만 사용하며, 가장 강한 무료 코딩 모델부터 쓰고 마지막에 로컬. $0로 집계됩니다.
+
+| 티어 | 타깃 |
+|---|---|
+| free | NVIDIA Kimi K3, NVIDIA DeepSeek V4 Pro, OpenRouter GLM-5.3 `:free`, NVIDIA GLM-5.3, Gemini 3.8 Flash, Cerebras / Groq Qwen 3.8 27B, Cohere Command A+, GPT-OSS 120B (Cerebras, Groq, SambaNova), Requesty Gemma 4 31B, Gemini 3.5 Flash-Lite |
+| local | Ollama `qwen3-coder`, `qwen3.5` |
+
 프로필은 그냥 설정입니다. 수정하고, 직접 만든 프로필을 추가하고, 티어별 일일 예산을 정할 수 있습니다.
 자세히: [docs/profiles-and-routing.md](../../docs/profiles-and-routing.md).
+
+<a id="code-for-free"></a>
+
+### 무료로 코딩하기
+
+`hub/free`는 프로바이더의 공식 무료 티어에 있는 모델로만 라우팅하므로, 카드 없이도 코딩 에이전트를 돌릴 수
+있습니다. 아래 키 중 하나 이상을 받으세요(모두 무료이고 구독 토큰은 쓰지 않습니다):
+
+| 키 | 받는 곳 | 얻는 것 |
+|---|---|---|
+| NVIDIA API Catalog | [build.nvidia.com](https://build.nvidia.com) | Kimi K3, DeepSeek V4 Pro, GLM-5.3를 토큰 과금 없는 체험으로(~40 RPM) |
+| Google AI Studio | [aistudio.google.com](https://aistudio.google.com) | 결제 미연결 키로 Gemini 3.8 Flash와 3.5 Flash-Lite(일일 한도 작음) |
+| Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai) | Qwen 3.8 27B와 GPT-OSS 120B, 하루 약 100만 토큰 |
+| Groq | [console.groq.com](https://console.groq.com) | GPT-OSS와 Qwen 3.8 27B, 모델당 하루 100회 요청 |
+| OpenRouter | [openrouter.ai](https://openrouter.ai) | GLM-5.3 같은 `:free` 모델, 하루 50회 요청($10 충전 후 1,000회) |
+| Cohere | [dashboard.cohere.com](https://dashboard.cohere.com) | Command A+, rate limit 안에서 무료 |
+| SambaNova, Requesty | [cloud.sambanova.ai](https://cloud.sambanova.ai), [app.requesty.ai](https://app.requesty.ai) | GPT-OSS 120B / Gemma 4 31B, 일일 한도 작음 |
+
+```bash
+9aihub add-key nvidia        # paste the key when prompted; repeat for each provider
+9aihub add-key gemini
+9aihub connect claude-code --map opus=hub/free --map sonnet=hub/free --map haiku=hub/free
+```
+
+데스크톱 앱의 **Providers → Free tier** 필터에 모든 무료 티어가 한도와 가입 링크와 함께 나옵니다. `hub/free`를
+거쳐 무료 티어 모델로 간 요청은 $0로 기록되고, 같은 모델을 다른 경로로 부르면(예: `gemini/gemini-3.8-flash`를
+직접) 유료 가격이 그대로 적용됩니다. Gemini, Groq, Cerebras는 유료 키에서 같은 모델 id로 과금하기 때문입니다.
+무료 티어는 자주 바뀌고 rate limit도 있으니, 프로바이더를 여러 개 추가해 `hub/free`가 폴백할 수 있게 하고
+마지막 티어에는 로컬 모델을 두세요.
 
 ### 설명 가능한 라우팅
 
@@ -197,6 +249,61 @@ model_map 'claude-*' → hub/balanced; balanced/cheap #2: deepseek/deepseek-flas
 rate limit은 **그 키와 모델**을 백오프하며, 5xx와 타임아웃은 짧게 쿨다운합니다. 잘못된 요청은
 그대로 돌려주고 정상인 키를 쿨다운시키지 않습니다. 폴백은 첫 토큰이 스트리밍되기 전에만 일어나므로,
 한 모델의 답 절반과 다른 모델의 답 절반을 받는 일은 없습니다.
+
+<a id="routing-that-keeps-agents-working"></a>
+
+### 에이전트를 멈추지 않게 하는 라우팅
+
+- **세션 고정(session stickiness).** 대화의 다음 턴은 상태가 건강한 동안 이전 턴과 같은 키와 모델로 가서,
+  Anthropic, OpenAI, DeepSeek, Gemini의 프롬프트 캐시가 계속 적중합니다. Claude Code와 Codex의 세션 id,
+  `prompt_cache_key`가 오면 그것을 쓰고, 없으면 대화 시작 부분의 해시를 씁니다. 해시만, 메모리에, 한 시간 동안만
+  보관합니다.
+- **도구 호출 복구.** 저렴한 모델이나 오픈 모델이 도구 호출을 텍스트(`<tool_call>…`, `[TOOL_CALLS]…`, JSON
+  블록)로 쓰면, 선언된 도구 이름이고 인자가 스키마에 맞을 때만 허브가 진짜 도구 호출로 바꿔 클라이언트에
+  넘깁니다. 아니면 텍스트를 그대로 둡니다.
+- **빈 응답 페일오버.** 텍스트도 도구 호출도 없는 200 응답은 도구에 무엇이든 전달되기 전에 다음 후보로
+  재시도합니다. 스트리밍도 마찬가지입니다.
+
+자세히: [docs/profiles-and-routing.md](../../docs/profiles-and-routing.md#session-stickiness).
+
+<a id="runaway-guard-stop-agents-that-loop"></a>
+
+### Runaway Guard: 무한 루프에 빠진 에이전트 멈추기
+
+에이전트는 가끔 막힙니다. 같은 인자로 같은 도구를 부르고 같은 결과를 받는 일을 반복하거나, 한 세션에서 보통
+작업으로는 말이 안 되는 양의 토큰을 씁니다. 허브는 에이전트 세션마다(해시만, 메모리에서) 똑같은 턴의 반복
+(기본 6회), 분당 120회 초과 요청, 한 세션에서 5천만 토큰 / $20 초과를 지켜봅니다. 처음에는 **경고**(라우트 메모,
+`x-9aihub-guard: warn`, 대시보드)하고, 루프가 계속되면 세션을 10분간 **차단**하며 도구 자체 형식으로 알기 쉬운
+에러를 돌려줍니다. 차단된 요청은 프로바이더에 닿지 않습니다. 대시보드의 Guard 패널이나
+`9aihub guard resume <id>`로 재개할 수 있고, 허브 키마다 세션 한도를 따로 둘 수 있습니다.
+자세히: [docs/runaway-guard.md](../../docs/runaway-guard.md).
+
+<a id="secret-shield-keys-never-leave-your-machine"></a>
+
+### Secret Shield: 키는 내 컴퓨터 밖으로 나가지 않습니다
+
+요청을 업스트림으로 보내기 전에, 허브는 프롬프트와 도구 결과에서 찾은 API 키와 토큰(OpenAI, Anthropic, Google,
+AWS, GitHub, Slack, Stripe, JWT, 개인 키, 엔트로피가 높은 `.env` 시크릿, 9AIHub 키, 허브에 저장된 모든 프로바이더
+키의 정확한 일치)을 `[REDACTED:openai_key:3f2a]` 같은 안정적인 플레이스홀더로 가립니다. 모델이 플레이스홀더를
+다시 써 오면(예: 에이전트가 `.env`를 쓸 때) 도구로 돌아가는 길에 실제 값으로 복원합니다. 스트리밍도
+마찬가지입니다. 매핑은 그 요청 동안만 존재합니다. 라우트 이유에는 `shield: masked 2 secrets`가 표시되고,
+대시보드는 종류만 셀 뿐 값은 보여 주지 않습니다. `[shield] mode = "off" | "mask" | "mask_restore"`, 허용 목록
+패턴을 지원하며, 서버에서는 허브 키에 필수로 걸 수 있습니다. 자세히: [docs/secret-shield.md](../../docs/secret-shield.md).
+
+<a id="prove-the-cheapest-model-that-can-do-your-work"></a>
+
+### Prove: *내* 일을 해낼 수 있는 가장 싼 모델
+
+벤치마크는 내 코드베이스에 대해 거의 아무것도 말해 주지 않습니다. `9aihub prove scan`은 git 기록을 훑어 코드와
+테스트를 함께 바꾼 커밋을 고르고, 일회용 복사본에서 하나씩 확인합니다. 커밋의 테스트가 부모 커밋에서는 실패하고
+그 커밋에서는 통과해야 합니다(불안정한 테스트를 거르려고 두 번씩). 비용이 들지 않고 코드를 어디에도 보내지
+않습니다. `9aihub prove run --models a/x,b/y --dry-run`은 계획과 카탈로그 가격 기준 비용 추정을 보여 줍니다. 실제
+실행에서는 모든 모델이 같은 내장 하니스로 허브를 거쳐 작업을 다시 풀고(모델의 명령은 네트워크 없는 Docker 또는
+bubblewrap 샌드박스에서 실행), 각 시도는 커밋의 원래 테스트로 채점됩니다. `9aihub prove report`는 모델별 통과율
+(95% 구간 포함), 해결한 작업당 비용, 중앙값 소요 시간을 보여 줍니다.
+
+**실제 실행은 돈이 들고 지정한 모델에 코드를 보내므로 기본값은 꺼짐입니다.** `[prove] allow_paid = true`, 명시적인
+`--budget-usd`(실행 후 폐기되는 임시 허브 키로 강제)와 `--yes`가 필요합니다. 자세히: [docs/prove.md](../../docs/prove.md).
 
 ### Squeeze: 더 작은 도구 출력, 같은 신호
 
@@ -227,6 +334,45 @@ Squeeze는 파일 읽기 도구(`Read`, `read_file`, `view`, …)나 `cat`/`head
 같은 프로바이더에 키를 여러 개 추가하세요(`--label work`, `--label personal`). 라우터가 키를 번갈아 쓰면서
 키별 상태를 추적합니다: 쿨다운 상태, 마지막 에러, 지연 시간, 성공·실패 횟수.
 
+<a id="quota-tracking"></a>
+
+### 쿼터 추적
+
+**Quota** 페이지는 프로바이더 키와 허브 키마다 얼마나 썼고 언제 리셋되는지 보여 주며, 80 %에서 경고합니다.
+숫자는 프로바이더가 원래 보내는 rate limit 헤더(OpenAI, Anthropic, Groq 등 OpenAI 스타일 API, `429` 때의
+OpenRouter), 켜 두면 OpenRouter와 DeepSeek의 키 정보 엔드포인트, 또는 직접 입력한 한도(일/월 단위 요청 수,
+토큰, 달러와 리셋 시각·날짜·시간대)를 허브가 세어서 얻습니다. 다 쓴 키는 리셋될 때까지 건너뜁니다. 쿼터를
+확인하려고 요청을 소모하지 않으며, 구독 토큰을 읽지도 않습니다. 자세히: [docs/quota.md](../../docs/quota.md).
+
+<a id="combo-models"></a>
+
+### 콤보 모델
+
+`my-coder` 같은 나만의 모델 이름을 붙이고, `provider/model` 타깃의 순서 있는 목록과 폴백, 가중 라운드 로빈,
+최저가 우선 중 하나의 전략을 줍니다. 어떤 클라이언트든 `/v1`에서 호출할 수 있고, `/v1/models`에도 나오며, 허브
+키의 모델 허용 목록은 그 타깃에도 적용됩니다.
+
+```sh
+9aihub combo add my-coder anthropic/claude-sonnet-5-5 openai/gpt-6.2-sol
+```
+
+**Combos** 페이지(드래그로 순서 변경, 어떤 타깃이 응답하는지 테스트)나 `9aihub combo add|list|rm|test`로
+관리합니다. 자세히: [docs/combos.md](../../docs/combos.md).
+
+<a id="free-model--price-updates"></a>
+
+### 모델·가격 무료 업데이트
+
+새 모델, 가격 변경, 컨텍스트 윈도, 무료 티어가 머지된 그날 업그레이드 없이 허브에 반영됩니다. 다른 라우터는
+이걸 구독으로 팔지만 여기서는 무료입니다. [`providers/`](../../providers/)의 모든 변경은 서명된 카탈로그로
+빌드되고, 허브는 하루 한 번 확인해 Ed25519 서명을 검증하고, 더 오래되었거나 너무 큰 파일은 거부하며, 오프라인일
+때는 마지막 정상본을 유지합니다. 데이터만 업데이트할 뿐 쓰고 있는 프로바이더의 엔드포인트나 인증 방식은 바꾸지
+않고, 내 프로바이더 파일이 항상 우선합니다. 요청은 익명입니다(id 없음, 텔레메트리 없음). `[catalog] auto_update =
+false`로 끄거나, **Settings → Model catalog**와 `9aihub catalog status|update`에서 버전을 보고 **Check now**를 누를
+수 있습니다. 확인은 카탈로그 공개 키가 들어간 빌드에서만 동작하며, 메인테이너가 그 키를 공개하기 전까지는
+([메인테이너 설정](../../docs/catalog.md#maintainer-setup-one-time)) 허브가 요청을 보내지 않고 바이너리에 내장된
+데이터를 씁니다. 자세히: [docs/catalog.md](../../docs/catalog.md).
+
 ### 예산
 
 어떤 티어에든 `daily_budget_usd`를 설정할 수 있습니다. 그 티어의 오늘 지출이 상한에 닿으면
@@ -249,6 +395,52 @@ Squeeze는 파일 읽기 도구(`Read`, `read_file`, `view`, …)나 `cat`/`head
 보이지 않습니다. `--tunnel cloudflare` 또는 `--tunnel tailscale`을 붙이면 다른 네트워크에서도 접근할 수 있습니다
 (이미 설치한 도구를 사용하며, 아무것도 번들하지 않습니다). 언제든 `9aihub share --revoke`로 취소하세요.
 자세히: [docs/remote-dashboard.md](../../docs/remote-dashboard.md).
+
+<a id="remote-access-accounts-and-hub-keys"></a>
+
+### 원격 접근, 계정, 허브 키
+
+내 도메인(`https://hub.example.com`)으로 어디서든 허브를 쓸 수 있습니다. **Settings › Public access**에서
+Cloudflare API 토큰을 붙여 넣고 존과 서브도메인을 고르면, 허브가 Cloudflare Tunnel과 DNS 레코드를 설정합니다.
+설치된 `cloudflared`를 실행할 뿐 아무것도 번들하지 않습니다. 도메인이 없다면 빠른 `trycloudflare.com` 터널을
+쓰세요. 공개 접근은 기본값이 꺼짐이고, 공개 호스트 이름에서 익명으로 쓸 수 있는 것은 없습니다:
+
+- **계정.** 오너는 로그인(argon2id 비밀번호 + 선택적 TOTP 2FA)하면 대시보드 전체를 씁니다. 만들어 준 일반
+  계정은 자기 키의 사용량을 보고 자기 키로 채팅할 수 있습니다.
+- **허브 키**(`sk-hub-u-…`). 사람이나 도구마다 전용 키를 주고, 일/월 토큰 한도, USD 한도, 분당 요청 수, 모델
+  glob, 만료일을 걸 수 있습니다. 한도를 넘으면 어떤 한도인지와 언제 리셋되는지를 담은 `429` 또는 `403`이
+  클라이언트 자체 에러 형식으로 돌아갑니다. 키는 해시로 저장되고, 한 번만 보이며, 즉시 폐기됩니다.
+- **감사 로그**: 로그인, 로그인 실패, 키·사용자·설정 변경을 클라이언트 IP와 함께 남깁니다.
+
+자세히: [docs/remote-access.md](../../docs/remote-access.md).
+
+<a id="run-it-for-your-team-vps--docker"></a>
+
+### 팀용으로 운영하기 (VPS / Docker)
+
+회사 전체가 허브 하나를 씁니다. 관리자는 회사가 비용을 내는 프로바이더 API 키를 추가하고, 직원마다 계정과
+토큰·USD·속도·모델 한도가 걸린 허브 키를 받습니다. **서버 모드**는 모든 요청을 공개 요청으로 취급합니다:
+대시보드는 오너 로그인(+ 2FA), `/v1`은 허브 키, HTTP로는 관리자 토큰 불가, CLI Bridge 없음(구독은 개인용).
+프로바이더 키는 데이터 볼륨 밖에 보관하는 키로 암호화해 저장합니다. 서버에서는 `hub/free`가 NVIDIA NIM과
+Cohere 체험 키를 건너뜁니다. 체험 약관은 키 주인의 개인 평가용이지 회사 공용 허브용이 아니기 때문입니다
+(관리자가 다시 켤 수 있습니다).
+
+```sh
+git clone https://github.com/modoro-digital/9AiHub.git && cd 9AiHub/deploy
+cp .env.example .env                                  # HUB_DOMAIN=hub.example.com
+mkdir -p secrets && openssl rand -hex 32 > secrets/9aihub_secrets_key
+sudo chown 10001:10001 secrets/9aihub_secrets_key && sudo chmod 400 secrets/9aihub_secrets_key
+docker compose up -d                                  # 9AIHub + Caddy (automatic HTTPS)
+docker compose exec 9aihub 9aihub user add admin --owner
+```
+
+compose 파일은 `ghcr.io/modoro-digital/9aihub`(linux/amd64, linux/arm64)를 받습니다. 버전을 고정하려면
+`deploy/.env`에 `NINEAIHUB_VERSION=0.3.0`을 쓰세요. 이미지는 릴리스 워크플로가 푸시하므로 릴리스 파일보다 조금
+늦게 올라옵니다. 이 체크아웃에서 직접 빌드하려면 `deploy/docker-compose.yml`의 `build:` 줄 주석을 해제하세요.
+
+그다음 `https://hub.example.com`에서 로그인합니다. Docker 없이 쓰려면 TLS 리버스 프록시 뒤에서
+`9aihub serve --server --public-url https://hub.example.com`을 [`deploy/9aihub.service`](../../deploy/9aihub.service)
+systemd 유닛과 함께 실행하세요. 백업, 업그레이드, 키 교체, 방화벽: [docs/server-mode.md](../../docs/server-mode.md).
 
 <a id="supported-tools"></a>
 
@@ -280,32 +472,17 @@ OpenAI Chat Completions, OpenAI Responses API(상태 비저장) 또는 Anthropic
 
 ## 지원 프로바이더
 
-[`providers/*.toml`](../../providers/)에서 생성했습니다. 가격과 모델 목록은 2026-12-21에 확인했습니다.
+[`providers/*.toml`](../../providers/)에서 생성: API·로컬 프로바이더 118개(옵트인 CLI Bridge 항목 3개는
+[CLI Bridge](#cli-bridge-experimental-opt-in) 참고). 가격과 모델 목록은 2026-12-21과 2026-12-22에 확인했습니다.
+id, 티어, 모델 수, 무료 티어, 메모가 담긴 전체 표는 [영어 README](../../README.md#providers)에 있습니다.
 
-| 프로바이더 | Id | 기본 티어 | 와이어 포맷 | 모델 수 | 비고 |
-|---|---|---|---|---|---|
-| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | 국제(싱가포르) 리전. 키는 리전에 묶임 |
-| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
-| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | 유료 티어 컨텍스트 한도 |
-| Chutes | `chutes` | paid | `openai-chat` | 4 | 오픈 카탈로그 |
-| Cohere | `cohere` | free | `openai-chat` | 1 | OpenAI Compatibility API. Command A+는 rate limit까지 무료 |
-| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
-| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | 오픈 카탈로그: 모든 `accounts/<owner>/models/<model>` 경로 |
-| Google Gemini | `gemini` | paid | `gemini` | 6 | |
-| Groq | `groq` | cheap | `openai-chat` | 3 | |
-| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | 오픈 카탈로그. 도구 호출은 GLM 모델에만 문서화됨 |
-| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | Anthropic 호환 엔드포인트 |
-| Mistral AI | `mistral` | paid | `openai-chat` | 4 | |
-| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | Anthropic 호환 엔드포인트 |
-| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | 오픈 카탈로그 |
-| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | 오픈 카탈로그. 무료 체험 엔드포인트, 토큰당 가격 없음 |
-| Ollama (local) | `ollama` | local | `openai-chat` | 4 | 오픈 카탈로그: pull한 모든 모델 태그. 키 불필요 |
-| OpenAI | `openai` | paid | `openai-chat` | 4 | |
-| OpenRouter | `openrouter` | paid | `openai-chat` | 11 | 오픈 카탈로그: 모든 `vendor/model` 슬러그 |
-| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | 오픈 카탈로그(국제 사이트) |
-| Together AI | `together` | paid | `openai-chat` | 6 | 오픈 카탈로그 |
-| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | 프롬프트가 200K 토큰 이상이면 가격 두 배 |
-| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | Anthropic 호환 엔드포인트 |
+- **모델 연구소 (16):** OpenAI, Anthropic, Google Gemini, xAI, Mistral, Cohere, DeepSeek, Meta, Amazon Nova, AI21, Arcee, Reflection AI, Sakana AI, poolside, WRITER, Upstage
+- **고속 추론 & GPU 클라우드 (28):** Groq, Cerebras, Fireworks, Together, Hyperbolic, Nebius, Chutes, SambaNova, DeepInfra, Novita, Baseten, Parasail, FriendliAI, Crusoe, GMI Cloud, Featherless, Inception, Morph, Doubleword, Tenstorrent, W&B (CoreWeave), Prime Intellect, NEAR AI, Phala, Tinfoil, Synthetic, Tinker, Ollama Cloud
+- **게이트웨이 & 애그리게이터 (13):** OpenRouter, NVIDIA NIM, Vercel AI Gateway, Requesty, Hugging Face, AI/ML API, Kilo, LLM Gateway, OpenCode Console, Abacus.AI, Poe, Venice, Cortecs
+- **하이퍼스케일러 & 플랫폼 (8):** Amazon Bedrock, Azure OpenAI, Cloudflare Workers AI, Oracle OCI, Snowflake Cortex, DigitalOcean, Vultr, Hetzner
+- **유럽 (8):** Scaleway, OVHcloud, STACKIT, Infomaniak, evroc, Berget, Regolo, CloudFerro
+- **중국 & 아시아 (22):** Qwen (Model Studio, Bailian), Z.ai / Zhipu, Moonshot Kimi (+ 중국), MiniMax (+ 중국), SiliconFlow (+ 중국), StepFun, Baidu Qianfan, Volcano Engine Ark, BytePlus, Tencent TokenHub, Huawei MaaS, SenseNova, Xiaomi MiMo, LongCat, Qiniu, ModelScope, Sarvam
+- **로컬 서버, 키 불필요 (23):** Ollama, LM Studio, vLLM, llama.cpp, Jan, SGLang, LocalAI, TGI, Docker Model Runner, Xinference, LiteLLM Proxy, KoboldCpp, TabbyAPI, GPT4All, text-generation-webui, Lemonade, mistral.rs, exo, LMDeploy, llamafile, RamaLama, llama-swap, MLX LM
 
 기존 와이어 포맷을 쓰는 프로바이더를 추가하려면 TOML 파일 하나와 내장 목록에 Rust 한 줄이면 됩니다.
 [docs/adding-a-provider.md](../../docs/adding-a-provider.md)를 보세요.
@@ -385,7 +562,18 @@ exempt_tools = []
   rate limit이 걸려 있으며, `9aihub share --revoke`로 취소합니다.
 - **채팅은 내 컴퓨터에 남습니다.** 데스크톱 앱의 Chat 화면은 대화를 앱의 로컬 IndexedDB에만 보관합니다.
   대화는 채팅 상대 프로바이더로 전송되지만, 허브 로그에 기록되거나 뷰어 링크로 공유되지 않습니다. 대화를 지우면 완전히 사라집니다.
-- **텔레메트리 없음.** 9AIHub는 설정한 프로바이더와만 통신합니다. 분석도, 크래시 리포트도, 업데이트 확인 핑도 없습니다.
+- **시크릿은 나가기 전에 가립니다.** [Secret Shield](../../docs/secret-shield.md)는 요청이 어떤 프로바이더로
+  가기 전에 API 키, 토큰, 개인 키, `.env` 시크릿, 허브에 저장된 모든 프로바이더 키를 플레이스홀더로 바꾸고,
+  로컬 도구로 돌아가는 응답에서만 복원합니다. 매핑은 한 요청 동안 메모리에만 있고, 로그와 대시보드에는 개수와
+  종류만 보입니다.
+- **폭주하는 에이전트는 멈춥니다.** [Runaway Guard](../../docs/runaway-guard.md)는 루프에 빠지거나 과소비하는
+  에이전트 세션을 먼저 경고하고 그다음 차단합니다. 메모리에서, 해시만 씁니다.
+- **공개 접근은 옵트인이며 익명이 아닙니다.** 공개 호스트 이름에서는 대시보드에 계정(`Secure; HttpOnly;
+  SameSite=Strict` 쿠키, CSRF 토큰, 로그인 rate limit과 잠금)이, `/v1/*`에는 허브 키가 필요합니다. 관리자 토큰은
+  그곳에서 거부됩니다.
+- **텔레메트리 없음.** 9AIHub는 설정한 프로바이더와만 통신합니다. 분석도 크래시 리포트도 없습니다. 유일한 예외는
+  끌 수 있는 [모델 카탈로그](../../docs/catalog.md) 확인으로, 하루 한 번 GitHub의 공개 서명 파일을 익명으로
+  `GET`합니다(식별자 없음, `User-Agent: 9aihub/<version>`만). `[catalog] auto_update = false`로 끕니다.
 
 취약점을 발견했나요? [SECURITY.md](../../SECURITY.md)를 보세요.
 
@@ -401,20 +589,34 @@ exempt_tools = []
 [Claude Code legal and compliance 페이지](https://code.claude.com/docs/en/legal-and-compliance)를 참고하세요.
 구독 토큰을 프록시에 통과시키면 계정이 위험해지므로, 우리는 그런 기능을 만들지 않습니다.
 
-**계획 중, 실험적, 아직 미출시:** **직접 설치한 수정되지 않은 공식 CLI**(예: `claude -p`)를 실행하는 *CLI Bridge*.
-로그인은 벤더 자체 흐름으로 이뤄지며 9AIHub는 자격 증명을 보지 않습니다. 이 CLI들은 자체 도구와 프롬프트를 가진
-에이전트이므로, 브리지는 완전한 에이전트 루프보다는 채팅, 계획, 리뷰 요청에 어울릴 것입니다. 옵트인, 로컬 전용이며
-벤더별 약관 안내가 붙을 예정입니다.
+<a id="cli-bridge-experimental-opt-in"></a>
+
+### CLI Bridge (실험적, 옵트인)
+
+*CLI Bridge*는 **직접 설치한, 수정하지 않은 공식 CLI**(Claude Code `claude -p`, `codex exec`, Gemini CLI)를
+실행하며, 로그인은 벤더 자체 흐름으로 합니다. 9AIHub는 빈 임시 폴더에서 CLI를 하위 프로세스로 띄울 뿐이고,
+CLI 자체 도구는 끄거나 제한합니다. CLI의 자격 증명 파일은 절대 읽지 않습니다.
+
+```sh
+claude login                      # the vendor's own sign-in, once
+9aihub bridge test claude-cli
+9aihub bridge enable claude-cli   # then use hub/subscription or claude-cli/default
+```
+
+알아 둘 제약: 텍스트만(클라이언트 도구가 있는 요청은 기본적으로 bridge를 건너뜀), 요청마다 몇 초의 시작 시간,
+CLI마다 자체 시스템 프롬프트가 붙음, 로컬 요청만, CLI당 기본 동시 실행 2개, 비용은 $0 "subscription"으로 표시.
+**실행되는 것은 당신의 공식 CLI이며, 벤더 약관 준수는 본인 책임이고, 개인적·대화형 수준의 사용을 위한
+기능입니다.** 자세히: [docs/cli-bridge.md](../../docs/cli-bridge.md).
 
 <a id="roadmap"></a>
 
 ## 로드맵
 
-**다음 단계**
-- 벤더 공식 CLI를 위한 **CLI Bridge**(옵트인, 실험적)
-- **빈 스트림 페일오버**와, 컨텍스트 초과 시 더 큰 컨텍스트 모델로 자동 재라우팅
+**다음**
+- **컨텍스트 초과 시 자동 재라우팅** (더 큰 컨텍스트 모델로)
+- **서명된 데스크톱 빌드** (macOS 공증, Windows 코드 서명), 이후 데스크톱 앱용 Homebrew cask
 
-범위 밖: 웹 스크래핑 방식의 "무료" 프로바이더, MITM 가로채기, 이미지/오디오 엔드포인트, 다중 사용자 서버 모드.
+범위 밖: 웹 스크래핑 방식의 "무료" 프로바이더, MITM 가로채기, 구독 토큰 재사용, 이미지/오디오 엔드포인트.
 
 <a id="faq"></a>
 
@@ -427,10 +629,11 @@ exempt_tools = []
 
 ### 내가 고른 프로바이더 말고 다른 곳으로 프롬프트가 가나요?
 
-아니요. 중간에 9AIHub 서버는 없습니다. 라우터는 내 컴퓨터에서 `127.0.0.1`에 바인딩되어 돌아가고, 각 요청을
-프로필이 고른 프로바이더로 곧장 보냅니다. 텔레메트리는 없고, 원장은 메타데이터만 저장하며 프롬프트나 응답은
-저장하지 않습니다. 클라우드 프로바이더로 보낸 프롬프트는 프로바이더가 읽어야 하므로 당연히 컴퓨터 밖으로 나갑니다.
-로컬에 두고 싶다면 Ollama로 라우팅하세요. [개인정보와 보안](#privacy--security)을 참고하세요.
+아니요. 중간에 9AIHub 서버는 없습니다. 라우터는 내 컴퓨터에서 돌고, `127.0.0.1`에 바인딩하며, 각 요청을
+프로필이 고른 프로바이더로 바로 보냅니다. 텔레메트리가 없고, 원장에는 메타데이터만 저장할 뿐 프롬프트나 응답은
+저장하지 않습니다. 클라우드 프로바이더로 보내는 프롬프트는 프로바이더가 읽어야 하므로 당연히 내 컴퓨터를
+떠나지만, 그 안의 API 키와 토큰은 먼저 [Secret Shield](../../docs/secret-shield.md)가 가립니다. 로컬에만 두고
+싶다면 Ollama로 라우팅하세요. [개인정보와 보안](#privacy--security) 참고.
 
 ### 어떤 도구가 동작하나요?
 
@@ -441,9 +644,16 @@ Cursor는 자사 서버에서 사용자 정의 엔드포인트를 호출하므�
 
 ### Claude나 ChatGPT 구독을 쓸 수 있나요?
 
-지금은 안 됩니다. 9AIHub는 공식 API 키로 동작하며 구독 OAuth 토큰을 읽거나 저장하거나 프록시하지 않습니다.
-직접 설치한 공식 CLI를 구동하는 *CLI Bridge*를 실험적 옵트인 기능으로 계획하고 있지만 아직 출시되지 않았습니다.
-그때까지는 API 키, 무료 티어, 로컬 모델을 쓰세요. [구독과 서비스 약관](#subscriptions--terms-of-service)을 참고하세요.
+그 토큰으로는 안 됩니다. 9AIHub는 공식 API 키로 동작하며 구독 OAuth 토큰을 읽거나 저장하거나 프록시하지
+않습니다. 실험적·옵트인인 [CLI Bridge](#cli-bridge-experimental-opt-in)는 대신 직접 설치한 공식 CLI를 구동합니다.
+그 외에는 API 키, 무료 티어, 로컬 모델을 쓰세요. [구독과 서비스 약관](#subscriptions--terms-of-service) 참고.
+
+### 팀이 허브 하나를 같이 쓸 수 있나요?
+
+네. VPS에서 [서버 모드](#run-it-for-your-team-vps--docker)로 돌리면 됩니다. 관리자가 회사가 비용을 내는 API 키를
+추가하고, 각자에게 계정과 토큰·USD·속도·모델 한도가 걸린 허브 키를 주며, 감사 로그도 남습니다. 이렇게 API 키를
+공유하세요. 개인 구독은 공유하면 안 됩니다. Claude Pro/Max, ChatGPT Plus 같은 요금제는 사람 단위라서 서버
+모드에서는 CLI Bridge가 꺼져 있습니다.
 
 ### 왜 Rust인가요?
 

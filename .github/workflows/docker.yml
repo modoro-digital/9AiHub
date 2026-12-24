@@ -1,0 +1,148 @@
+name: Docker
+
+# Builds the server image (ADR-010) for linux/amd64 without pushing it, runs it the way
+# deploy/docker-compose.yml does (server mode, read-only root, no capabilities, secrets key
+# from a file) and checks that it becomes healthy. Also validates the compose file.
+# Publishing to ghcr.io happens only in release.yml.
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - deploy/**
+      - crates/**
+      - providers/**
+      - Cargo.toml
+      - Cargo.lock
+      - apps/desktop/package.json
+      - apps/desktop/pnpm-lock.yaml
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    name: docker compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deploy/docker-compose.yml
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          mkdir -p secrets
+          openssl rand -hex 32 > secrets/9aihub_secrets_key
+          docker compose -f docker-compose.yml config --quiet
+          # The variables the file requires must stay required.
+          if HUB_DOMAIN= docker compose -f docker-compose.yml --env-file /dev/null config --quiet 2>/dev/null; then
+            echo "::error::docker compose config accepted an empty HUB_DOMAIN"; exit 1
+          fi
+          docker compose -f docker-compose.yml config --images
+
+  image:
+    name: Build and run (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: 9aihub:ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=docker-ci-amd64
+          cache-to: type=gha,mode=max,scope=docker-ci-amd64
+
+      - name: Image facts
+        run: |
+          docker image inspect "$IMAGE" --format 'user={{.Config.User}} entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} size={{.Size}}'
+          test "$(docker image inspect "$IMAGE" --format '{{.Config.User}}')" = "9aihub:9aihub"
+          docker run --rm "$IMAGE" --version
+
+      - name: Run in server mode
+        run: |
+          mkdir -p "$RUNNER_TEMP/secrets"
+          openssl rand -hex 32 > "$RUNNER_TEMP/secrets/9aihub_secrets_key"
+          chmod 444 "$RUNNER_TEMP/secrets/9aihub_secrets_key"
+          docker volume create 9aihub-ci-data
+          docker run -d --name 9aihub-ci \
+            --init --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e NINEAIHUB_PUBLIC_URL=https://hub.example.com \
+            -e NINEAIHUB_SECRETS_KEY_FILE=/run/secrets/9aihub_secrets_key \
+            -v "$RUNNER_TEMP/secrets/9aihub_secrets_key:/run/secrets/9aihub_secrets_key:ro" \
+            -v 9aihub-ci-data:/data \
+            -p 127.0.0.1:31391:31391 \
+            "$IMAGE"
+
+      - name: Wait until healthy
+        run: |
+          for i in $(seq 1 60); do
+            if docker exec 9aihub-ci 9aihub healthcheck; then echo "healthcheck ok after ${i}s"; break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' 9aihub-ci)" != true ]; then
+              echo "::error::container exited"; docker logs 9aihub-ci; exit 1
+            fi
+            if [ "$i" = 60 ]; then echo "::error::not healthy after 60s"; docker logs 9aihub-ci; exit 1; fi
+            sleep 1
+          done
+          # Docker's own HEALTHCHECK (the Dockerfile's) must agree.
+          for i in $(seq 1 60); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' 9aihub-ci)"
+            [ "$status" = healthy ] && break
+            [ "$i" = 60 ] && { echo "::error::Docker health status is $status"; docker logs 9aihub-ci; exit 1; }
+            sleep 2
+          done
+          echo "Docker health status: healthy"
+
+      - name: Check the running hub
+        run: |
+          set -x
+          base=http://127.0.0.1:31391
+          host='Host: hub.example.com'
+          # Server mode treats every request from outside the container as public:
+          # /health answers only the in-container loopback check, the API needs a hub key.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$host" $base/health)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$host" $base/v1/models)" = 401
+          # The web dashboard is embedded (embed-ui) and served anonymously.
+          curl -fsS -H "$host" $base/ | grep -qi '<div id="root"'
+          # First-owner bootstrap from inside, as in docs/server-mode.md.
+          echo 'ci-password-123456' | docker exec -i 9aihub-ci 9aihub user add ci-admin --owner --password-stdin
+          docker exec 9aihub-ci 9aihub user list | tee /dev/stderr | grep -q ci-admin
+          # All state lives in the /data volume.
+          docker exec 9aihub-ci ls -la /data
+
+      - name: Survives a restart
+        run: |
+          docker restart 9aihub-ci
+          for i in $(seq 1 60); do
+            docker exec 9aihub-ci 9aihub healthcheck && break
+            [ "$i" = 60 ] && { docker logs 9aihub-ci; exit 1; }
+            sleep 1
+          done
+          docker exec 9aihub-ci 9aihub user list | grep -q ci-admin
+
+      - name: Logs
+        if: always()
+        run: docker logs 9aihub-ci 2>&1 | tail -n 100 || true
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f 9aihub-ci || true
+          docker volume rm 9aihub-ci-data || true

@@ -20,11 +20,9 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)](https://github.com/modoro-digital/9AiHub/releases)
 [![GitHub stars](https://img.shields.io/github/stars/modoro-digital/9AiHub?style=social)](https://github.com/modoro-digital/9AiHub/stargazers)
 
-[快速开始](#quick-start) · [功能](#features) · [支持的工具](#supported-tools) · [服务商](#providers) · [FAQ](#faq) · [更新日志](../../CHANGELOG.md)
+[快速开始](#quick-start) · [功能](#features) · [团队 / VPS](#run-it-for-your-team-vps--docker) · [支持的工具](#supported-tools) · [服务商](#providers) · [FAQ](#faq) · [更新日志](../../CHANGELOG.md)
 
 [🇬🇧 English](../../README.md) · 🇨🇳 **简体中文** · [🇯🇵 日本語](README.ja.md) · [🇰🇷 한국어](README.ko.md) · [🇪🇸 Español](README.es.md) · [🇧🇷 Português (Brasil)](README.pt-BR.md) · [🇷🇺 Русский](README.ru.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇻🇳 Tiếng Việt](README.vi.md) · [🇮🇩 Bahasa Indonesia](README.id.md)
-
-> 本译文对应 v0.2.0 下载版。`main` 上的新功能（118 个提供商、免费额度、配额跟踪、组合模型、账户与 Hub 密钥、VPS 团队部署、CLI Bridge）请见[英文 README](../../README.md)。
 
 ![9AIHub 桌面应用：总览](../../docs/images/overview.png)
 
@@ -33,9 +31,17 @@
 > [!NOTE]
 > 本译文可能落后于英文 README，英文版为唯一权威来源。欢迎通过 pull request 改进译文。
 
-> **状态：v0.2。** 路由器、CLI 和桌面应用已完整打通，支持 22 家服务商的 API 密钥
-> 和 13 款编程工具。这仍是早期软件：难免有粗糙之处，1.0 之前配置也可能变化。
-> 欢迎在 [Issues](https://github.com/modoro-digital/9AiHub/issues) 中反馈问题和想法。
+> **状态：v0.3。** 路由器、CLI、桌面应用和服务器模式均已端到端可用，支持 118 家服务商的 API 密钥
+> （另有本地服务器）和 13 款编程工具。这是早期软件：难免有粗糙之处，1.0 之前配置也可能变化。
+> 欢迎在 [Issues](https://github.com/modoro-digital/9AiHub/issues) 反馈 bug 和想法。
+
+**v0.3.0 新增：**[118 家服务商与 `hub/free`](#code-for-free) ·
+[账号、Hub 密钥与自有域名](#remote-access-accounts-and-hub-keys) ·
+[在 VPS 上为团队部署 hub（Docker + HTTPS）](#run-it-for-your-team-vps--docker) ·
+[Runaway Guard](#runaway-guard-stop-agents-that-loop) · [Secret Shield](#secret-shield-keys-never-leave-your-machine) ·
+[Prove](#prove-the-cheapest-model-that-can-do-your-work) · [配额跟踪](#quota-tracking) ·
+[组合模型](#combo-models) · [让 agent 持续工作的路由](#routing-that-keeps-agents-working) ·
+[CLI Bridge](#cli-bridge-experimental-opt-in) · Homebrew。详见 [changelog](../../CHANGELOG.md)。
 
 ---
 
@@ -98,7 +104,12 @@ cargo install --locked --git https://github.com/modoro-digital/9AiHub nineaihub
 - **预编译二进制文件**覆盖 Linux（x86_64、aarch64）、macOS（Intel、Apple Silicon）和 Windows（x86_64），
   附在每个 [GitHub Release](https://github.com/modoro-digital/9AiHub/releases) 中，并带有 SHA-256 校验值。
 - **桌面应用**安装包（`.dmg`、`.msi`/`.exe`、`.AppImage`/`.deb`）在同一发布页面，目前尚未签名。
-- **Homebrew**（macOS、Linux）：`brew install modoro-digital/tap/9aihub`（内置仪表盘的 CLI；桌面应用尚未签名，暂无 cask）。
+- **Homebrew**（macOS 和 Linux，内置仪表盘的 CLI）：
+  `brew install modoro-digital/tap/9aihub`，然后运行 `9aihub serve` 或 `brew services start nineaihub`。
+  如果 brew 提示 tap 不存在，说明它还没有发布：请先使用预编译二进制文件。桌面应用还没有 cask，
+  因为它尚未签名和公证（[详情](../../docs/getting-started.md#homebrew)）。
+- **Docker**（服务器模式，用于团队共享的 hub）：`docker pull ghcr.io/modoro-digital/9aihub:0.3.0`，
+  或使用自带自动 HTTPS 的 compose 文件，见[为团队部署](#run-it-for-your-team-vps--docker)。
 
 <a id="opening-the-unsigned-desktop-app"></a>
 
@@ -143,8 +154,12 @@ echo "$ANTHROPIC_API_KEY" | 9aihub add-key anthropic   # key is read from stdin,
 | `9aihub clients` | 列出支持的客户端：已检测、已连接、自动或手动 |
 | `9aihub status` | 显示路由器是否在运行、地址以及今天的数据 |
 | `9aihub key [--show]` | 打印本地 `sk-hub-…` 客户端密钥（除非加 `--show`，否则打码） |
+| `9aihub key create\|list\|revoke` | Hub 签发的密钥（`sk-hub-u-…`），可限制 token、花费、速率和模型 |
+| `9aihub user add\|list\|disable\|enable\|delete\|reset-password` | Web 仪表盘账号（owner + 普通账号） |
+| `9aihub public setup\|status\|stop` | 通过 Cloudflare Tunnel 在自有域名上公开访问（默认关闭） |
 | `9aihub add-key <provider> [--label L] [--base-url URL]` | 添加服务商账号；密钥从 stdin 读取（或交互输入） |
 | `9aihub providers` | 列出服务商和你已配置的账号 |
+| `9aihub prove scan\|tasks\|run\|report` | Prove：在多个模型上重放你自己的提交，用你的测试评分（`scan` 和 `run --dry-run` 免费） |
 | `9aihub doctor [--network]` | 检查配置、端口、数据库、密钥和客户端设置；`--network` 还会为每个账号发送一个很小的测试请求 |
 
 <a id="features"></a>
@@ -179,8 +194,43 @@ echo "$ANTHROPIC_API_KEY" | 9aihub add-key anthropic   # key is read from stdin,
 | cheap | DeepSeek V4.1 Flash、Claude Haiku 5.5、GPT-6 Luna、Gemini 3.5 Flash-Lite、DeepSeek V4 Pro（直连及经 OpenRouter） |
 | local | Ollama `qwen3-coder`、`qwen3.5` |
 
+**`hub/free`**：只使用官方免费额度，最强的免费编程模型优先，然后是本地模型。按 $0 计费。
+
+| 层级 | Target |
+|---|---|
+| free | NVIDIA Kimi K3、NVIDIA DeepSeek V4 Pro、OpenRouter GLM-5.3 `:free`、NVIDIA GLM-5.3、Gemini 3.8 Flash、Cerebras / Groq Qwen 3.8 27B、Cohere Command A+、GPT-OSS 120B（Cerebras、Groq、SambaNova）、Requesty Gemma 4 31B、Gemini 3.5 Flash-Lite |
+| local | Ollama `qwen3-coder`、`qwen3.5` |
+
 Profile 就是普通配置：可以修改、添加自己的 profile，或为每个层级设置每日预算。
 详见：[docs/profiles-and-routing.md](../../docs/profiles-and-routing.md)。
+
+<a id="code-for-free"></a>
+
+### 免费写代码
+
+`hub/free` 只路由到服务商官方免费额度中列出的模型，所以不用绑卡也能跑编程 agent。
+申请下面一个或几个密钥（全部免费，与订阅令牌无关）：
+
+| 密钥 | 地址 | 能得到什么 |
+|---|---|---|
+| NVIDIA API Catalog | [build.nvidia.com](https://build.nvidia.com) | Kimi K3、DeepSeek V4 Pro、GLM-5.3 试用，不按 token 收费（约 40 RPM） |
+| Google AI Studio | [aistudio.google.com](https://aistudio.google.com) | 未开通计费的密钥可用 Gemini 3.8 Flash 和 3.5 Flash-Lite（每日额度较小） |
+| Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai) | Qwen 3.8 27B 和 GPT-OSS 120B，约每天 100 万 token |
+| Groq | [console.groq.com](https://console.groq.com) | GPT-OSS 和 Qwen 3.8 27B，每个模型每天 100 次请求 |
+| OpenRouter | [openrouter.ai](https://openrouter.ai) | GLM-5.3 等 `:free` 模型，每天 50 次请求（充值 $10 后 1,000 次） |
+| Cohere | [dashboard.cohere.com](https://dashboard.cohere.com) | Command A+，在速率限制内免费 |
+| SambaNova、Requesty | [cloud.sambanova.ai](https://cloud.sambanova.ai)、[app.requesty.ai](https://app.requesty.ai) | GPT-OSS 120B / Gemma 4 31B，每日额度较小 |
+
+```bash
+9aihub add-key nvidia        # paste the key when prompted; repeat for each provider
+9aihub add-key gemini
+9aihub connect claude-code --map opus=hub/free --map sonnet=hub/free --map haiku=hub/free
+```
+
+桌面应用的 **Providers → Free tier** 筛选会列出所有免费额度、限制和注册链接。经 `hub/free` 路由到免费
+模型的请求按 $0 记账；同一模型通过其他方式调用（例如直接用 `gemini/gemini-3.8-flash`）仍按付费价格计算，
+因为 Gemini、Groq 和 Cerebras 在付费密钥上对相同的模型 id 收费。免费额度经常变化且有速率限制：
+多加几家服务商让 `hub/free` 有回退余地，并把本地模型留作最后一层。
 
 ### 可解释的路由
 
@@ -194,6 +244,60 @@ model_map 'claude-*' → hub/balanced; balanced/cheap #2: deepseek/deepseek-flas
 先对错误分类，再决定怎么处理。认证和配额错误只冷却**该密钥**；限流只对**该密钥和该模型**退避；
 5xx 和超时短暂冷却；错误的请求原样返回给你，绝不会让健康的密钥进入冷却。故障转移只发生在
 第一个 token 流出之前，所以你永远不会收到一半来自这个模型、一半来自另一个模型的回答。
+
+<a id="routing-that-keeps-agents-working"></a>
+
+### 让 agent 持续工作的路由
+
+- **会话粘性（session stickiness）。** 同一对话的后续轮次在健康时会走与上一轮相同的密钥和模型，
+  让 Anthropic、OpenAI、DeepSeek 和 Gemini 的 prompt 缓存持续命中。客户端发送时会使用 Claude Code
+  的 session id、Codex 的 session id 和 `prompt_cache_key`，否则使用对话开头的哈希。只保存哈希，
+  仅在内存中，保留一小时。
+- **工具调用恢复。** 当廉价或开源模型把工具调用写成文本（`<tool_call>…`、`[TOOL_CALLS]…`、一段 JSON）时，
+  hub 会把它转换成真正的工具调用交给客户端，但前提是它调用的是已声明的工具且参数符合 schema，
+  否则原样保留文本。
+- **空回复故障转移。** 状态码 200 却既没有文本也没有工具调用的回复，会在任何内容到达你的工具之前
+  换下一个候选重试，流式响应也一样。
+
+详见：[docs/profiles-and-routing.md](../../docs/profiles-and-routing.md#session-stickiness)。
+
+<a id="runaway-guard-stop-agents-that-loop"></a>
+
+### Runaway Guard：拦住陷入死循环的 agent
+
+agent 有时会卡住：同样的工具调用、同样的参数、同样的结果，一遍又一遍；或者一个会话消耗的 token 远超
+任何正常任务。hub 会监视每个 agent 会话（只用哈希，只在内存中）：连续重复相同的轮次（默认 6 次）、
+每分钟超过 120 次请求，或单个会话超过 5000 万 token / $20。第一次它会**警告**（路由备注、
+`x-9aihub-guard: warn`、仪表盘）；如果循环继续，就**阻止**该会话 10 分钟，并以你的工具自己的格式
+返回清晰的错误。被阻止的请求永远不会到达服务商。可在仪表盘的 Guard 面板或用 `9aihub guard resume <id>`
+恢复；Hub 密钥可以带有自己的会话上限。详见：[docs/runaway-guard.md](../../docs/runaway-guard.md)。
+
+<a id="secret-shield-keys-never-leave-your-machine"></a>
+
+### Secret Shield：密钥绝不离开你的机器
+
+请求发往上游之前，hub 会把提示词和工具结果中找到的 API 密钥和令牌（OpenAI、Anthropic、Google、AWS、
+GitHub、Slack、Stripe、JWT、私钥、`.env` 中的高熵密钥、9AIHub 密钥，以及 hub 中保存的每个服务商密钥，
+按精确匹配）替换成稳定的占位符，例如 `[REDACTED:openai_key:3f2a]`。当模型把占位符写回来时（比如 agent
+正在写你的 `.env`），hub 会在返回给工具的路上恢复真实值，流式响应也一样。映射表只在该请求内存在。
+路由原因会写 `shield: masked 2 secrets`；仪表盘只统计类型，从不显示值。`[shield] mode = "off" | "mask" |
+"mask_restore"`，支持 allowlist，在服务器上还可以对 Hub 密钥强制启用。
+详见：[docs/secret-shield.md](../../docs/secret-shield.md)。
+
+<a id="prove-the-cheapest-model-that-can-do-your-work"></a>
+
+### Prove：找出能胜任*你的*工作的最便宜模型
+
+基准测试很难说明你的代码库的情况。`9aihub prove scan` 遍历你的 git 历史，挑出同时修改代码和测试的提交，
+并在一次性副本中逐个检查：该提交的测试必须在父提交上失败、在该提交上通过（跑两次，排除不稳定的测试）。
+这一步不花钱，也不会把代码发到任何地方。`9aihub prove run --models a/x,b/y --dry-run` 会显示计划和按目录
+价格估算的成本。真正运行时，每个模型都通过 hub、用同一个内置 harness 重做这些任务（模型执行的命令在
+无网络的 Docker 或 bubblewrap 沙箱中运行），用提交原有的测试为每次尝试评分，`9aihub prove report` 按模型
+显示通过率（含 95% 区间）、每个已解决任务的成本和中位耗时。
+
+**真实运行会花钱，并把你的代码发送给你列出的模型，所以默认关闭。** 需要 `[prove] allow_paid = true`、
+明确的 `--budget-usd`（由一个运行后即撤销的临时 Hub 密钥强制执行）以及 `--yes`。
+详见：[docs/prove.md](../../docs/prove.md)。
 
 ### Squeeze：更小的工具输出，同样的信号
 
@@ -222,6 +326,44 @@ Squeeze 节省的 token 以及对应的金额。桌面应用显示今天、7 天
 为同一服务商添加多个密钥（`--label work`、`--label personal`）。路由器在它们之间轮换，
 并按密钥跟踪健康状态：冷却状态、最近错误、延迟、成功和失败次数。
 
+<a id="quota-tracking"></a>
+
+### 配额跟踪
+
+**Quota** 页面显示每个服务商密钥和每个 Hub 密钥已用多少、何时重置，用到 80 % 时给出警告。数据来自服务商
+本来就会返回的速率限制响应头（OpenAI、Anthropic、Groq 等 OpenAI 风格的 API，以及 OpenRouter 的 `429`），
+来自 OpenRouter 和 DeepSeek 的密钥信息接口（需手动开启），或来自你自己填写的限额（按日或按月的请求数、
+token 或美元，可设重置的时刻、日期和时区），由 hub 自行计数。耗尽的密钥会被跳过直到重置。hub 从不为查配额
+而额外发请求，也从不读取订阅令牌。详见：[docs/quota.md](../../docs/quota.md)。
+
+<a id="combo-models"></a>
+
+### 组合模型
+
+给你自己的模型起个名字，比如 `my-coder`，再给它一个有序的 `provider/model` target 列表，选择回退、加权轮询
+或最便宜优先策略。任何客户端都能在 `/v1` 上调用它，它会出现在 `/v1/models` 中，Hub 密钥的模型白名单也会
+作用到它的 target 上。
+
+```sh
+9aihub combo add my-coder anthropic/claude-sonnet-5-5 openai/gpt-6.2-sol
+```
+
+在 **Combos** 页面管理组合（拖拽排序，测试哪个 target 会应答），或使用 `9aihub combo add|list|rm|test`。
+详见：[docs/combos.md](../../docs/combos.md)。
+
+<a id="free-model--price-updates"></a>
+
+### 免费的模型与价格更新
+
+新模型、价格变动、上下文窗口和免费额度，合并当天就能到达你的 hub，无需升级。别的路由器把这当订阅卖，
+这里免费。[`providers/`](../../providers/) 的每次改动都会构建成一个签名的目录（catalog）；hub 每天检查一次，
+校验 Ed25519 签名，拒绝更旧或过大的文件，离线时保留最后一份有效副本。它只更新数据：从不改变你正在使用的
+服务商的端点或认证方式，你自己的 provider 文件永远优先。请求是匿名的（无 id、无遥测）。用
+`[catalog] auto_update = false` 关闭，或在 **Settings → Model catalog** 和 `9aihub catalog status|update` 中
+查看版本、点 **Check now**。只有内置了目录公钥的构建才会执行检查；在维护者发布该公钥之前
+（[维护者设置](../../docs/catalog.md#maintainer-setup-one-time)），hub 不发任何请求，只使用二进制内置的数据。
+详见：[docs/catalog.md](../../docs/catalog.md)。
+
 ### 预算
 
 在任意层级上设置 `daily_budget_usd`。当天该层级的花费达到上限后，该层级会被跳过
@@ -242,6 +384,51 @@ Squeeze 节省的 token 以及对应的金额。桌面应用显示今天、7 天
 **只读链接**，供手机或另一台电脑查看：实时流量、用量和服务商健康状态，但不包含密钥、提示词或设置。
 加上 `--tunnel cloudflare` 或 `--tunnel tailscale` 可以从其他网络访问（使用你已安装的工具，不内置任何东西）。
 随时可以用 `9aihub share --revoke` 撤销。详见：[docs/remote-dashboard.md](../../docs/remote-dashboard.md)。
+
+<a id="remote-access-accounts-and-hub-keys"></a>
+
+### 远程访问、账号与 Hub 密钥
+
+通过你自己的域名（`https://hub.example.com`）随时随地使用 hub。在 **Settings › Public access** 中粘贴一个
+Cloudflare API 令牌，选择 zone 和子域名，hub 就会建立 Cloudflare Tunnel 及其 DNS 记录。它运行你已安装的
+`cloudflared`，不捆绑任何东西。没有域名？改用快速的 `trycloudflare.com` 隧道。公开访问默认关闭，
+公共主机名上没有任何匿名可用的内容：
+
+- **账号。** owner 登录后（argon2id 密码，可选 TOTP 两步验证）获得完整仪表盘。你创建的普通账号只能看到
+  自己密钥的用量，并通过自己的密钥聊天。
+- **Hub 密钥**（`sk-hub-u-…`）。给每个人或每个工具一把自己的密钥，可设每日和每月 token 上限、美元上限、
+  每分钟请求数、模型 glob 和过期时间。超限时请求会以客户端自己的错误格式收到 `429` 或 `403`，并写明是哪项
+  限制、何时重置。密钥以哈希存储，只显示一次，撤销立即生效。
+- **审计日志**记录登录、登录失败，以及密钥、用户和配置的变更，附带客户端 IP。
+
+详见：[docs/remote-access.md](../../docs/remote-access.md)。
+
+<a id="run-it-for-your-team-vps--docker"></a>
+
+### 为团队部署（VPS / Docker）
+
+为整个公司运行一个 hub：管理员添加公司付费的服务商 API 密钥，每位员工拥有一个账号和自己的 Hub 密钥，
+带 token、美元、速率和模型限制。**服务器模式**把每个请求都视为公网请求：仪表盘需要 owner 登录（+ 2FA），
+`/v1` 需要 Hub 密钥，HTTP 上不接受管理令牌，也没有 CLI Bridge（订阅是个人的）。服务商密钥用一把保存在
+数据卷之外的密钥加密存储。在服务器上，`hub/free` 会跳过 NVIDIA NIM 和 Cohere 的试用密钥，因为其试用条款
+只覆盖密钥所有者自己的评估，而不是公司共享的 hub（管理员可以重新开启）。
+
+```sh
+git clone https://github.com/modoro-digital/9AiHub.git && cd 9AiHub/deploy
+cp .env.example .env                                  # HUB_DOMAIN=hub.example.com
+mkdir -p secrets && openssl rand -hex 32 > secrets/9aihub_secrets_key
+sudo chown 10001:10001 secrets/9aihub_secrets_key && sudo chmod 400 secrets/9aihub_secrets_key
+docker compose up -d                                  # 9AIHub + Caddy (automatic HTTPS)
+docker compose exec 9aihub 9aihub user add admin --owner
+```
+
+compose 文件会拉取 `ghcr.io/modoro-digital/9aihub`（linux/amd64 和 linux/arm64；在 `deploy/.env` 中用
+`NINEAIHUB_VERSION=0.3.0` 固定版本）。镜像由发布工作流推送，所以会比发布文件稍晚出现。若想从源码构建镜像，
+取消 `deploy/docker-compose.yml` 中 `build:` 一行的注释。
+
+然后在 `https://hub.example.com` 登录。不用 Docker：在任意 TLS 反向代理后运行 `9aihub serve --server
+--public-url https://hub.example.com`，配合 [`deploy/9aihub.service`](../../deploy/9aihub.service) 中的 systemd
+单元。备份、升级、密钥轮换和防火墙：[docs/server-mode.md](../../docs/server-mode.md)。
 
 <a id="supported-tools"></a>
 
@@ -272,32 +459,17 @@ Squeeze 节省的 token 以及对应的金额。桌面应用显示今天、7 天
 
 ## 支持的服务商
 
-由 [`providers/*.toml`](../../providers/) 生成。价格和模型列表核实于 2026-12-21。
+由 [`providers/*.toml`](../../providers/) 生成：118 家 API 与本地服务商（三个需手动开启的 CLI Bridge 条目见
+[CLI Bridge](#cli-bridge-experimental-opt-in)）。价格和模型列表核对于 2026-12-21 和 2026-12-22。
+包含 id、层级、模型数量、免费额度和备注的完整表格见[英文 README](../../README.md#providers)。
 
-| 服务商 | Id | 默认层级 | Wire format | 模型数 | 备注 |
-|---|---|---|---|---|---|
-| Alibaba Cloud Model Studio (Qwen) | `dashscope` | cheap | `openai-chat` | 3 | 国际站（新加坡）区域；密钥与区域绑定 |
-| Anthropic | `anthropic` | paid | `anthropic-messages` | 4 | |
-| Cerebras | `cerebras` | cheap | `openai-chat` | 3 | 付费档的上下文限制 |
-| Chutes | `chutes` | paid | `openai-chat` | 4 | 开放目录 |
-| Cohere | `cohere` | free | `openai-chat` | 1 | OpenAI Compatibility API；Command A+ 在触及限流前免费 |
-| DeepSeek | `deepseek` | cheap | `openai-chat` | 2 | |
-| Fireworks AI | `fireworks` | paid | `openai-chat` | 4 | 开放目录：任意 `accounts/<owner>/models/<model>` 路径 |
-| Google Gemini | `gemini` | paid | `gemini` | 6 | |
-| Groq | `groq` | cheap | `openai-chat` | 3 | |
-| Hyperbolic | `hyperbolic` | paid | `openai-chat` | 5 | 开放目录；工具调用仅对 GLM 模型有文档说明 |
-| MiniMax | `minimax` | cheap | `anthropic-messages` | 4 | Anthropic 兼容端点 |
-| Mistral AI | `mistral` | paid | `openai-chat` | 4 | |
-| Moonshot AI (Kimi) | `moonshot` | cheap | `anthropic-messages` | 3 | Anthropic 兼容端点 |
-| Nebius Token Factory | `nebius` | paid | `openai-chat` | 8 | 开放目录 |
-| NVIDIA NIM (API Catalog) | `nvidia` | free | `openai-chat` | 3 | 开放目录；免费试用端点，不按 token 计价 |
-| Ollama (local) | `ollama` | local | `openai-chat` | 4 | 开放目录：任意已拉取的模型 tag；无需密钥 |
-| OpenAI | `openai` | paid | `openai-chat` | 4 | |
-| OpenRouter | `openrouter` | paid | `openai-chat` | 11 | 开放目录：任意 `vendor/model` slug |
-| SiliconFlow | `siliconflow` | paid | `openai-chat` | 4 | 开放目录（国际站） |
-| Together AI | `together` | paid | `openai-chat` | 6 | 开放目录 |
-| xAI (Grok) | `xai` | paid | `openai-chat` | 3 | 提示词 ≥200K token 时价格翻倍 |
-| Z.ai (GLM) | `zai` | cheap | `anthropic-messages` | 4 | Anthropic 兼容端点 |
+- **模型实验室（16）：** OpenAI、Anthropic、Google Gemini、xAI、Mistral、Cohere、DeepSeek、Meta、Amazon Nova、AI21、Arcee、Reflection AI、Sakana AI、poolside、WRITER、Upstage
+- **高速推理与 GPU 云（28）：** Groq、Cerebras、Fireworks、Together、Hyperbolic、Nebius、Chutes、SambaNova、DeepInfra、Novita、Baseten、Parasail、FriendliAI、Crusoe、GMI Cloud、Featherless、Inception、Morph、Doubleword、Tenstorrent、W&B (CoreWeave)、Prime Intellect、NEAR AI、Phala、Tinfoil、Synthetic、Tinker、Ollama Cloud
+- **网关与聚合器（13）：** OpenRouter、NVIDIA NIM、Vercel AI Gateway、Requesty、Hugging Face、AI/ML API、Kilo、LLM Gateway、OpenCode Console、Abacus.AI、Poe、Venice、Cortecs
+- **超大规模云与平台（8）：** Amazon Bedrock、Azure OpenAI、Cloudflare Workers AI、Oracle OCI、Snowflake Cortex、DigitalOcean、Vultr、Hetzner
+- **欧洲（8）：** Scaleway、OVHcloud、STACKIT、Infomaniak、evroc、Berget、Regolo、CloudFerro
+- **中国与亚洲（22）：** 通义千问 Qwen（Model Studio、百炼）、Z.ai / 智谱、Moonshot Kimi（+ 国内站）、MiniMax（+ 国内站）、SiliconFlow 硅基流动（+ 国内站）、阶跃星辰 StepFun、百度千帆、火山方舟、BytePlus、腾讯 TokenHub、华为 MaaS、商汤 SenseNova、小米 MiMo、LongCat、七牛云、魔搭 ModelScope、Sarvam
+- **本地服务器，无需密钥（23）：** Ollama、LM Studio、vLLM、llama.cpp、Jan、SGLang、LocalAI、TGI、Docker Model Runner、Xinference、LiteLLM Proxy、KoboldCpp、TabbyAPI、GPT4All、text-generation-webui、Lemonade、mistral.rs、exo、LMDeploy、llamafile、RamaLama、llama-swap、MLX LM
 
 添加一个使用现有 wire format 的服务商，只需要一个 TOML 文件，再在内置列表中加一行 Rust。
 参见 [docs/adding-a-provider.md](../../docs/adding-a-provider.md)。
@@ -376,7 +548,16 @@ exempt_tools = []
   有速率限制，可用 `9aihub share --revoke` 撤销。
 - **聊天留在你的机器上。** 桌面应用的 Chat 界面只把对话保存在应用本地的 IndexedDB 中。
   它们会发送给你正在对话的服务商，但从不写入 hub 日志，也不会通过只读链接分享。删除对话即彻底删除。
-- **没有遥测。** 9AIHub 只与你配置的服务商通信，别无其他：没有统计分析、没有崩溃上报、没有更新检查请求。
+- **密钥在离开前就被遮蔽。** [Secret Shield](../../docs/secret-shield.md) 会在请求发往任何服务商之前，
+  把 API 密钥、令牌、私钥、`.env` 中的密钥以及 hub 中保存的每个服务商密钥替换成占位符，只在返回给你本地
+  工具的回答里恢复。映射只在一个请求的内存中存在；日志和仪表盘只看得到数量和类型。
+- **失控的 agent 会被拦住。** [Runaway Guard](../../docs/runaway-guard.md) 会先警告，再阻止陷入循环或超支的
+  agent 会话，只在内存中、只基于哈希。
+- **公开访问需手动开启，且从不匿名。** 在公共主机名上，仪表盘需要账号（`Secure; HttpOnly; SameSite=Strict`
+  cookie、CSRF 令牌、登录速率限制和锁定），`/v1/*` 需要 Hub 密钥。管理令牌在那里会被拒绝。
+- **没有遥测。** 9AIHub 只与你配置的服务商通信：没有统计分析，没有崩溃上报。唯一的例外是可关闭的
+  [模型目录](../../docs/catalog.md)检查：每天一次匿名 `GET`，获取 GitHub 上一个公开的签名文件（不带任何
+  标识，只有 `User-Agent: 9aihub/<version>`）。用 `[catalog] auto_update = false` 关闭。
 
 发现漏洞？请参阅 [SECURITY.md](../../SECURITY.md)。
 
@@ -392,20 +573,34 @@ exempt_tools = []
 [Claude Code legal and compliance 页面](https://code.claude.com/docs/en/legal-and-compliance)。
 让订阅令牌经过代理会让你的账号面临风险，所以我们不做这个功能。
 
-**已计划、实验性、尚未发布：** 一个 *CLI Bridge*，运行**你自己安装的、未经修改的官方 CLI**
-（例如 `claude -p`），由厂商自己的流程完成登录。9AIHub 永远看不到凭据。由于这些 CLI 本身是带有
-自己工具和提示词的 agent，bridge 更适合聊天、规划和代码审查类请求，而不是完整的 agent 循环。
-它将需要手动开启、仅限本地，并附带针对各厂商的服务条款说明。
+<a id="cli-bridge-experimental-opt-in"></a>
+
+### CLI Bridge（实验性，需手动开启）
+
+*CLI Bridge* 运行**你自己安装的、未经修改的官方 CLI**（Claude Code `claude -p`、`codex exec`、Gemini CLI），
+由厂商自己的流程完成登录。9AIHub 只把 CLI 作为子进程启动，放在一个空的临时目录中，并关闭或限制 CLI 自带的
+工具。它从不读取 CLI 的凭据文件。
+
+```sh
+claude login                      # the vendor's own sign-in, once
+9aihub bridge test claude-cli
+9aihub bridge enable claude-cli   # then use hub/subscription or claude-cli/default
+```
+
+需要知道的限制：只支持文本（带客户端工具的请求默认绕过 bridge），每个请求有几秒的启动时间，每个 CLI 会加上
+自己的系统提示词，只接受本地请求，默认每个 CLI 最多两个并发，费用显示为 $0 "subscription"。**它运行的是你的
+官方 CLI；遵守厂商条款是你自己的责任，它面向个人、交互频率的使用。**
+详见：[docs/cli-bridge.md](../../docs/cli-bridge.md)。
 
 <a id="roadmap"></a>
 
 ## 路线图
 
 **下一步**
-- 面向厂商官方 CLI 的 **CLI Bridge**（需手动开启，实验性）
-- **空流故障转移**，以及上下文溢出时自动改道到更大上下文的模型
+- **上下文溢出时自动改道**到更大上下文的模型
+- **签名的桌面构建**（macOS 公证、Windows 代码签名），之后为桌面应用提供 Homebrew cask
 
-不在范围内：网页抓取式“免费”服务商、MITM 拦截、图像/音频端点、多用户服务器模式。
+不在范围内：网页抓取式“免费”服务商、MITM 拦截、复用订阅令牌、图像/音频端点。
 
 <a id="faq"></a>
 
@@ -418,10 +613,10 @@ exempt_tools = []
 
 ### 它会把我的提示词发到我选择的服务商以外的地方吗？
 
-不会。中间没有任何 9AIHub 服务器。路由器运行在你的机器上，绑定 `127.0.0.1`，把每个请求直接发给
-profile 选中的服务商。没有遥测，账本只存元数据，从不存提示词或回复。发给云端服务商的提示词当然会
-离开你的机器，因为服务商必须读取它。如果希望留在本地，请路由到 Ollama。
-参见[隐私与安全](#privacy--security)。
+不会。中间没有任何 9AIHub 服务器。路由器运行在你的机器上，绑定 `127.0.0.1`，把每个请求直接发给 profile
+选中的服务商。没有遥测，账本只存元数据，从不存提示词或回复。发给云服务商的提示词当然会离开你的机器，
+因为服务商需要读取它，但其中的 API 密钥和令牌会先被 [Secret Shield](../../docs/secret-shield.md) 遮蔽。
+想让数据完全留在本地，就路由到 Ollama。参见[隐私与安全](#privacy--security)。
 
 ### 哪些工具可以用？
 
@@ -432,9 +627,15 @@ Cursor 不行，因为它从自己的服务器调用自定义端点。参见[支
 
 ### 能用我的 Claude 或 ChatGPT 订阅吗？
 
-目前不能。9AIHub 使用官方 API 密钥，从不读取、存储或代理订阅 OAuth 令牌。一个驱动你本机已安装
-官方 CLI 的 *CLI Bridge* 已在计划中，作为实验性、需手动开启的功能，但尚未发布。在此之前，请使用
-API 密钥、免费档或本地模型。参见[订阅与服务条款](#subscriptions--terms-of-service)。
+不能通过订阅令牌来用。9AIHub 使用官方 API 密钥，从不读取、存储或代理订阅的 OAuth 令牌。实验性、需手动
+开启的 [CLI Bridge](#cli-bridge-experimental-opt-in) 则改为驱动你自己安装的官方 CLI。除此之外，请使用
+API 密钥、免费额度或本地模型。参见[订阅与服务条款](#subscriptions--terms-of-service)。
+
+### 团队能共用一个 hub 吗？
+
+可以。在 VPS 上以[服务器模式](#run-it-for-your-team-vps--docker)运行：管理员添加公司付费的 API 密钥，给每个人
+一个账号和一把 Hub 密钥，各自带 token、美元、速率和模型限制，并有审计日志。请用这种方式共享 API 密钥，
+而不是共享个人订阅：Claude Pro/Max、ChatGPT Plus 等套餐是按人授权的，所以服务器模式下 CLI Bridge 是关闭的。
 
 ### 为什么用 Rust？
 

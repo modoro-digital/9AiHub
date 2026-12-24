@@ -1,7 +1,5 @@
 # Model & price catalog (free, signed, self-updating)
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 9AIHub knows each provider's models, prices, context windows and free tiers from the files in
 [`providers/`](../providers/). They are compiled into the binary, so until now new models and price
 changes only reached you with a new download.
@@ -110,7 +108,7 @@ grow with every new catalog.
 
 ## Maintainer setup (one time)
 
-Remote updates are **off** in builds where `CATALOG_PUBLIC_KEY` is empty (as on `main` today): the
+Remote updates are **off** in builds where `CATALOG_PUBLIC_KEY` is empty (as in v0.3.0): the
 hub makes no request at all and uses its built-in data. To turn them on:
 
 1. **Generate the key pair** on a trusted machine:

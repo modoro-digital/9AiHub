@@ -1,6 +1,6 @@
 [package]
 name = "nineaihub-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "9AIHub desktop app: tray + dashboard with the hub server embedded in-process"
 authors = ["9AIHub contributors"]
 license = "MIT"

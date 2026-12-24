@@ -1,7 +1,5 @@
 # Combo models
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 A combo is a model name you make up, such as `my-coder`, that stands for an ordered list of
 `provider/model` targets. Clients send `my-coder` as the model, and the hub tries the targets in
 order, falling back on errors, cooldowns and exhausted quota just as it does for profiles. Design
