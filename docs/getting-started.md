@@ -20,8 +20,8 @@ and put `9aihub` (or `9aihub.exe`) on your `PATH`:
 
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
-tar -xzf 9aihub-v0.2.0-x86_64-unknown-linux-gnu.tar.gz
-sudo mv 9aihub-v0.2.0-x86_64-unknown-linux-gnu/9aihub /usr/local/bin/
+tar -xzf 9aihub-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
+sudo mv 9aihub-v0.3.0-x86_64-unknown-linux-gnu/9aihub /usr/local/bin/
 ```
 
 On macOS, binaries are not notarized yet. If Gatekeeper blocks the binary, run

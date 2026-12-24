@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published release tag to put in the tap, e.g. v0.2.0"
+        description: "Published release tag to put in the tap, e.g. v0.3.0"
         required: true
   workflow_call:
     inputs:
@@ -119,6 +119,12 @@ jobs:
           draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
           if [ "$draft" != "false" ]; then
             echo "::notice title=Homebrew tap not updated yet::Release $TAG is a draft, so its files are not public. Publishing the release runs this workflow again and updates the tap."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Publishing a release from the GitHub UI fires `release: published` before release.yml
+          # has uploaded the files; release.yml calls this workflow again once they are there.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx SHA256SUMS.txt; then
+            echo "::notice title=Homebrew tap not updated yet::Release $TAG has no SHA256SUMS.txt yet. The Release workflow updates the tap after it uploads the files."
             echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "go=true" >> "$GITHUB_OUTPUT"
