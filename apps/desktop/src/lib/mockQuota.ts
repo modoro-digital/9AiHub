@@ -175,6 +175,16 @@ let combos: Combo[] = EMPTY
         ],
       },
       {
+        name: "auto",
+        description: "Decision router: easy → cheap, hard → strong (experimental)",
+        strategy: "decision",
+        targets: [
+          { target: "anthropic/claude-sonnet-4-5", weight: 1, class: "hard" },
+          { target: "deepseek/deepseek-chat", weight: 1, class: "easy" },
+          { target: "gemini/gemini-2.5-flash", weight: 1, class: "easy" },
+        ],
+      },
+      {
         name: "team-cheap",
         strategy: "round-robin",
         targets: [
@@ -194,7 +204,15 @@ function validate(c: Combo, others: Combo[], profileIds: string[], providerIds: 
   if (providerIds.includes(name)) throw new ApiError(400, `combo name '${name}' clashes with a provider id`);
   if (others.some((o) => o.name === name)) throw new ApiError(400, `a combo named '${name}' already exists`);
   if (c.targets.length === 0 || c.targets.length > 16) throw new ApiError(400, `combo '${name}' needs 1-16 targets`);
-  return { ...c, name, targets: c.targets.map((t) => ({ target: t.target.trim(), weight: t.weight ?? 1 })) };
+  if (c.strategy === "decision")
+    for (const cls of ["easy", "hard"] as const)
+      if (!c.targets.some((t) => (t.class ?? "hard") === cls))
+        throw new ApiError(400, `combo '${name}' uses the decision strategy and needs at least one '${cls}' target`);
+  return {
+    ...c,
+    name,
+    targets: c.targets.map((t) => ({ target: t.target.trim(), weight: t.weight ?? 1, ...(t.class ? { class: t.class } : {}) })),
+  };
 }
 
 export function mockComboModels(enabled: (provider: string) => boolean): ModelEntry[] {

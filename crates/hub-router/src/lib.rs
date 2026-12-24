@@ -13,7 +13,7 @@ mod sticky;
 
 pub use combo::{
     allow_glob, explicitly_granted, find_combo, valid_combo_name, validate_combo, validate_combos,
-    Combo, ComboStrategy, ComboTarget, MAX_COMBO_TARGETS, MAX_COMBO_WEIGHT,
+    Combo, ComboStrategy, ComboTarget, TargetClass, MAX_COMBO_TARGETS, MAX_COMBO_WEIGHT,
 };
 pub use quota::{parse_rate_limit_headers, parse_reset, RateWindow};
 pub use sticky::{StickyConfig, StickyTarget};
@@ -282,6 +282,20 @@ pub struct RouteRequest {
     /// Opaque session hash (ADR-014). When set and stickiness is on, the account + model
     /// that served this session's previous turn goes first if it is still usable.
     pub session: Option<String>,
+    /// Decision-model verdict for a `decision` combo (ADR-017), made by the caller
+    /// before planning. `None` (or `class: None`) = hard targets first.
+    pub decision: Option<RouteDecision>,
+}
+
+/// What the decision model said about a request (ADR-017). The router does no I/O; the
+/// server asks the decider and passes the verdict in.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RouteDecision {
+    /// Class to try first; `None` when there is no usable verdict (hard first).
+    pub class: Option<TargetClass>,
+    /// Route-reason note, e.g. `decision: easy (confidence 0.92, jev-1.14.0, 84 ms)`.
+    /// Must not contain prompt text.
+    pub note: String,
 }
 
 /// One concrete upstream try, in order.
@@ -800,6 +814,25 @@ impl Router {
         st.sticky.get(session, ttl, now)
     }
 
+    /// Name of the `decision` combo (ADR-017) that `model` resolves to, after the
+    /// model map, if any. The server asks the decision model only for these.
+    pub fn decision_combo(&self, model: &str) -> Option<String> {
+        let st = self.state.lock();
+        let cfg = &st.config;
+        let mut name = model.trim().to_string();
+        if let Some((_, target)) = cfg
+            .model_map
+            .iter()
+            .filter(|(pat, _)| glob_match(pat, &name))
+            .max_by_key(|(pat, _)| pat.len())
+        {
+            name = target.clone();
+        }
+        find_combo(&cfg.combos, &name)
+            .filter(|c| c.strategy == ComboStrategy::Decision)
+            .map(|c| c.name.clone())
+    }
+
     /// Resolve `provider/model` (step c). Returns None when the provider is unknown or
     /// the model is neither listed nor allowed by an open catalog.
     fn resolve_provider_model(&self, s: &str) -> Option<(String, String)> {
@@ -928,6 +961,33 @@ impl Router {
                     }
                     targets = ok;
                 }
+            }
+            if combo.strategy == ComboStrategy::Decision {
+                let first = req.decision.as_ref().and_then(|d| d.class);
+                match req.decision.as_ref().map(|d| d.note.as_str()) {
+                    Some(n) if !n.is_empty() => notes.insert(0, n.to_string()),
+                    _ => notes.insert(0, "decision: none; hard targets first".to_string()),
+                }
+                notes.push(format!("combo '{}' (decision)", combo.name));
+                let groups: Vec<Group> =
+                    combo::decision_split(&combo, first.unwrap_or(TargetClass::Hard))
+                        .into_iter()
+                        .map(|(class, list)| Group {
+                            profile: Some(combo.name.clone()),
+                            tier: Some(class.as_str().to_string()),
+                            budget: None,
+                            targets: list
+                                .iter()
+                                .filter(|t| targets.contains(t))
+                                .filter_map(|s| {
+                                    s.split_once('/')
+                                        .map(|(p, m)| (p.to_string(), m.to_string()))
+                                })
+                                .collect(),
+                        })
+                        .filter(|g| !g.targets.is_empty())
+                        .collect();
+                return self.finish_plan(&mut st, req, &groups, &notes.join("; "), now);
             }
             notes.push(format!(
                 "combo '{}' ({})",
@@ -3172,6 +3232,7 @@ mod tests {
                 .map(|(t, w)| ComboTarget {
                     target: t.to_string(),
                     weight: *w,
+                    class: None,
                 })
                 .collect(),
         }
@@ -3367,5 +3428,112 @@ mod tests {
         assert_eq!(c.targets[0].weight, 1);
         assert_eq!(c.targets[1].weight, 3);
         assert_eq!(cfg.default_profile, "balanced");
+    }
+
+    // ------------------------------------------------------- decision combos (ADR-017)
+
+    fn decision_combo() -> Combo {
+        let mut c = combo(
+            "auto",
+            ComboStrategy::Decision,
+            &[("alpha/alpha-big", 1), ("beta/beta-mid", 1)],
+        );
+        c.targets[0].class = Some(TargetClass::Hard);
+        c.targets[1].class = Some(TargetClass::Easy);
+        c
+    }
+
+    fn dreq(class: Option<TargetClass>, note: &str) -> RouteRequest {
+        RouteRequest {
+            model: "auto".into(),
+            decision: Some(RouteDecision {
+                class,
+                note: note.into(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn decision_combo_orders_by_class() {
+        let r = router_with(vec![decision_combo()]);
+        let now = Instant::now();
+        assert_eq!(r.decision_combo("auto").as_deref(), Some("auto"));
+        assert_eq!(r.decision_combo("hub/AUTO").as_deref(), Some("auto"));
+        assert_eq!(r.decision_combo("hub/main"), None);
+
+        let easy = r
+            .plan(
+                &dreq(Some(TargetClass::Easy), "decision: easy (confidence 0.92)"),
+                now,
+            )
+            .unwrap();
+        assert_eq!(easy[0].provider, "beta");
+        assert_eq!(easy[0].tier.as_deref(), Some("easy"));
+        assert!(easy.iter().skip(1).all(|a| a.provider == "alpha"));
+        assert!(
+            easy[0].reason.starts_with(
+                "decision: easy (confidence 0.92); combo 'auto' (decision); auto/easy #1"
+            ),
+            "{}",
+            easy[0].reason
+        );
+
+        let hard = r
+            .plan(&dreq(Some(TargetClass::Hard), "decision: hard"), now)
+            .unwrap();
+        assert_eq!(hard[0].provider, "alpha");
+        assert_eq!(hard[0].tier.as_deref(), Some("hard"));
+        assert_eq!(hard.last().unwrap().provider, "beta");
+
+        // No verdict (timeout, error, off): hard first, easy as fallback.
+        for rq in [dreq(None, "decision: failed (timeout)"), req("auto")] {
+            let p = r.plan(&rq, now).unwrap();
+            assert_eq!(p[0].provider, "alpha");
+            assert_eq!(p.last().unwrap().provider, "beta");
+        }
+        let p = r.plan(&req("auto"), now).unwrap();
+        assert!(
+            p[0].reason
+                .starts_with("decision: none; hard targets first"),
+            "{}",
+            p[0].reason
+        );
+    }
+
+    #[test]
+    fn decision_combo_respects_allowlist() {
+        let r = router_with(vec![decision_combo()]);
+        let now = Instant::now();
+        let mut rq = dreq(Some(TargetClass::Easy), "decision: easy");
+        rq.allowed_models = Some(vec!["alpha/*".into()]);
+        let p = r.plan(&rq, now).unwrap();
+        assert!(p.iter().all(|a| a.provider == "alpha"));
+    }
+
+    #[test]
+    fn decision_combo_needs_both_classes() {
+        let reg = registry();
+        let profiles = profiles();
+        let mut c = decision_combo();
+        assert!(validate_combo(&mut c, &reg, &profiles, &[]).is_ok());
+        c.targets[1].class = None; // defaults to hard
+        let e = validate_combo(&mut c, &reg, &profiles, &[]).unwrap_err();
+        assert!(e.contains("'easy' target"), "{e}");
+        let cfg: RouterConfig = serde_json::from_value(serde_json::json!({
+            "combos": [{
+                "name": "auto",
+                "strategy": "decision",
+                "targets": [
+                    {"target": "alpha/alpha-big", "class": "hard"},
+                    {"target": "beta/beta-mid", "class": "easy"}
+                ]
+            }]
+        }))
+        .unwrap();
+        assert_eq!(cfg.combos[0], decision_combo());
+        let back = serde_json::to_value(&cfg.combos[0]).unwrap();
+        assert_eq!(back["targets"][1]["class"], "easy");
+        assert_eq!(back["strategy"], "decision");
     }
 }

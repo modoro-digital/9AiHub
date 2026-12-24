@@ -15,6 +15,7 @@ mod cloudflare;
 mod combos;
 pub mod crypto;
 mod custom;
+mod decision;
 mod events;
 mod guard;
 mod keys;
@@ -518,6 +519,12 @@ pub fn build_app(state: Arc<AppState>) -> AxumRouter {
         .route("/api/catalog", get(catalog::get).put(catalog::put))
         .route("/api/catalog/refresh", post(catalog::post_refresh))
         .route("/api/guard", get(guard::get))
+        .route("/api/decision", get(decision::get).put(decision::put))
+        .route(
+            "/api/decision/key",
+            axum::routing::put(decision::put_key).delete(decision::delete_key),
+        )
+        .route("/api/decision/test", post(decision::test))
         .route("/api/guard/{id}/resume", post(guard::resume))
         .route("/api/quota", get(quota::get))
         .route("/api/quota/config", axum::routing::put(quota::put_config))

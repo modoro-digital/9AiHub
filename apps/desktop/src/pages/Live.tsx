@@ -271,10 +271,22 @@ function MiniStat({ icon, label, value, sub }: { icon: ReactNode; label: string;
 
 /** Split "a → b → c" style reasons into steps for a readable timeline. */
 function reasonSteps(reason: string): string[] {
-  return reason
-    .split(/\s(?:→|->)\s|\s·\s/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // ADR-017: a leading `decision: …` note is its own step.
+  const m = reason.match(/^(decision: .*?); (combo '.*)$/);
+  const rest = m ? m[2] : reason;
+  return [
+    ...(m ? [m[1]] : []),
+    ...rest
+      .split(/\s(?:→|->)\s|\s·\s/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ];
+}
+
+/** `easy` / `hard` from a decision-router route reason (ADR-017), if any. */
+function decisionClass(reason: string): string | null {
+  const m = reason.match(/^decision: (easy|hard)\b/);
+  return m ? m[1] : null;
 }
 
 function RequestDrawer({ log, onClose }: { log: RequestLog | null; onClose: () => void }) {
@@ -326,6 +338,7 @@ function RequestDrawer({ log, onClose }: { log: RequestLog | null; onClose: () =
                   {r.provider ?? "–"}/{r.model ?? "–"}
                 </span>
                 {r.tier && <Badge tone="accent">{r.tier}</Badge>}
+                {decisionClass(r.route_reason) && <Badge tone="outline">decision: {decisionClass(r.route_reason)}</Badge>}
                 {r.profile && <Badge tone="outline">hub/{r.profile}</Badge>}
               </div>
             </div>

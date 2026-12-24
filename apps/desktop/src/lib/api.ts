@@ -28,6 +28,9 @@ import type {
   BridgeView,
   Dimension,
   FlowEvent,
+  DecisionConfig,
+  DecisionDoc,
+  DecisionTest,
   GuardDoc,
   GuardEvent,
   ClientDetails,
@@ -201,6 +204,13 @@ export const api = {
   // ---- Runaway Guard + Secret Shield (ADR-015, owner only)
   guard: () => request<GuardDoc>("GET", "/api/guard"),
   resumeGuard: (id: string) => request<{ resumed: number }>("POST", `/api/guard/${enc(id)}/resume`, {}),
+
+  // ---- decision router (ADR-017, owner only, experimental)
+  decision: () => request<DecisionDoc>("GET", "/api/decision"),
+  saveDecision: (c: DecisionConfig) => request<DecisionDoc>("PUT", "/api/decision", c),
+  setDecisionKey: (key: string) => request<DecisionDoc>("PUT", "/api/decision/key", { key }),
+  deleteDecisionKey: () => request<DecisionDoc>("DELETE", "/api/decision/key"),
+  testDecision: (body: { prompt?: string; config?: DecisionConfig }) => request<DecisionTest>("POST", "/api/decision/test", body),
 
   // ---- signed model & price catalog (ADR-013)
   catalog: () => request<CatalogStatus>("GET", "/api/catalog"),

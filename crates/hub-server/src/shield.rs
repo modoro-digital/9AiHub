@@ -780,6 +780,7 @@ impl Shield {
             .accounts()
             .iter()
             .filter_map(|a| st.secret(&a.id))
+            .chain(st.secret(hub_store::DECISION_KEY_ID))
             .chain([admin.clone(), api])
             .chain(viewer)
             .map(|s| s.trim().to_string())

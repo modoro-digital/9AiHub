@@ -4,7 +4,7 @@
 //! once; otherwise edits config.toml directly (read on the next start).
 
 use anyhow::{bail, Context, Result};
-use hub_router::{validate_combos, Combo, ComboStrategy, ComboTarget};
+use hub_router::{validate_combos, Combo, ComboStrategy, ComboTarget, TargetClass};
 use hub_store::Paths;
 use serde_json::Value;
 
@@ -16,10 +16,11 @@ pub enum ComboCmd {
     Add {
         /// Name clients send as the model, e.g. `my-coder`
         name: String,
-        /// Ordered `provider/model` targets; append `=N` for a round-robin weight
+        /// Ordered `provider/model` targets; append `=N` for a round-robin weight, or
+        /// `@easy` / `@hard` for the decision strategy (ADR-017)
         #[arg(required = true)]
         targets: Vec<String>,
-        /// fallback (default), round-robin or cheapest-first
+        /// fallback (default), round-robin, cheapest-first or decision (experimental)
         #[arg(long, default_value = "fallback")]
         strategy: String,
         #[arg(long)]
@@ -38,22 +39,34 @@ fn parse_strategy(s: &str) -> Result<ComboStrategy> {
         "fallback" => ComboStrategy::Fallback,
         "round-robin" | "roundrobin" | "rr" => ComboStrategy::RoundRobin,
         "cheapest-first" | "cheapest" => ComboStrategy::CheapestFirst,
-        other => bail!("unknown strategy `{other}` (fallback, round-robin, cheapest-first)"),
+        "decision" => ComboStrategy::Decision,
+        other => {
+            bail!("unknown strategy `{other}` (fallback, round-robin, cheapest-first, decision)")
+        }
     })
 }
 
-/// `provider/model` or `provider/model=3`.
+/// `provider/model`, `provider/model=3`, `provider/model@easy` or `provider/model@hard`.
 fn parse_target(s: &str) -> Result<ComboTarget> {
-    match s.rsplit_once('=') {
-        Some((t, w)) => Ok(ComboTarget {
+    let s = s.trim();
+    let (s, class) = match s.rsplit_once('@') {
+        Some((t, c)) if c.eq_ignore_ascii_case("easy") => (t, Some(TargetClass::Easy)),
+        Some((t, c)) if c.eq_ignore_ascii_case("hard") => (t, Some(TargetClass::Hard)),
+        _ => (s, None),
+    };
+    let mut t = match s.rsplit_once('=') {
+        Some((t, w)) => ComboTarget {
             target: t.trim().to_string(),
             weight: w
                 .trim()
                 .parse()
                 .with_context(|| format!("invalid weight in `{s}`"))?,
-        }),
-        None => Ok(ComboTarget::new(s.trim())),
-    }
+            class: None,
+        },
+        None => ComboTarget::new(s.trim()),
+    };
+    t.class = class;
+    Ok(t)
 }
 
 pub fn build(
@@ -85,6 +98,8 @@ fn print(combos: &[Combo]) {
             .map(|t| {
                 if c.strategy == ComboStrategy::RoundRobin && t.weight != 1 {
                     format!("{}={}", t.target, t.weight)
+                } else if c.strategy == ComboStrategy::Decision {
+                    format!("{}@{}", t.target, t.class().as_str())
                 } else {
                     t.target.clone()
                 }
@@ -225,5 +240,25 @@ mod tests {
         assert_eq!(c.targets[1].weight, 1);
         assert!(build("x", &["a/b=x".into()], "fallback", None).is_err());
         assert!(build("x", &["a/b".into()], "random", None).is_err());
+    }
+
+    #[test]
+    fn builds_decision_combo() {
+        let c = build(
+            "auto",
+            &[
+                "a/strong@hard".into(),
+                "b/cheap:free@easy".into(),
+                "c/d".into(),
+            ],
+            "decision",
+            None,
+        )
+        .unwrap();
+        assert_eq!(c.strategy, ComboStrategy::Decision);
+        assert_eq!(c.targets[0].class, Some(TargetClass::Hard));
+        assert_eq!(c.targets[1].target, "b/cheap:free");
+        assert_eq!(c.targets[1].class, Some(TargetClass::Easy));
+        assert_eq!(c.targets[2].class(), TargetClass::Hard);
     }
 }

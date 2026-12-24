@@ -817,11 +817,15 @@ export interface QuotaDoc {
 
 // ---------------------------------------------------------------- combos (ADR-012)
 
-export type ComboStrategy = "fallback" | "round-robin" | "cheapest-first";
+export type ComboStrategy = "fallback" | "round-robin" | "cheapest-first" | "decision";
+
+/** Task class of a `decision` combo target (ADR-017); missing means `hard`. */
+export type TargetClass = "easy" | "hard";
 
 export interface ComboTarget {
   target: string;
   weight: number;
+  class?: TargetClass;
 }
 
 /** hub-router::Combo (`[[router.combos]]`). */
@@ -944,4 +948,67 @@ export interface GuardEvent {
   client: string | null;
   ts_ms: number;
   blocked_until_ms: number | null;
+}
+
+// ---------------------------------------------------------------- decision router (ADR-017)
+
+export type DecisionProvider = "jev" | "openrouter-jev" | "ollaya" | "openai-chat";
+
+/** hub-store::DecisionConfig (`[decision]`). The API key is never part of it. */
+export interface DecisionConfig {
+  enabled: boolean;
+  provider: DecisionProvider;
+  base_url?: string;
+  model?: string;
+  timeout_ms: number;
+  min_confidence: number;
+  max_chars: number;
+  input_per_mtok?: number;
+  output_per_mtok?: number;
+}
+
+export interface DecisionPreset {
+  id: DecisionProvider;
+  name: string;
+  ledger: string;
+  base_url: string;
+  model: string;
+  hosted: boolean;
+  needs_key: boolean;
+  input_per_mtok: number;
+  system_one: boolean;
+  docs: string;
+}
+
+export interface DecisionStats {
+  calls: number;
+  easy: number;
+  hard: number;
+  low_confidence: number;
+  failures: number;
+  skipped: number;
+  reused: number;
+  cost_usd: number;
+  last_latency_ms: number | null;
+}
+
+/** `GET /api/decision` (owner). */
+export interface DecisionDoc {
+  config: DecisionConfig;
+  has_key: boolean;
+  effective: { url: string; model: string; hosted: boolean };
+  presets: DecisionPreset[];
+  stats: DecisionStats;
+}
+
+/** `POST /api/decision/test`. */
+export interface DecisionTest {
+  ok: boolean;
+  verdict?: { class: TargetClass; confidence: number; model: string; input_tokens: number; output_tokens: number };
+  class: TargetClass | null;
+  note: string;
+  latency_ms: number;
+  masked: number;
+  cost_usd: number;
+  error?: string;
 }

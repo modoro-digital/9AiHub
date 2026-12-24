@@ -2,6 +2,7 @@
 // Append `?empty=1` to the URL to see the first-run onboarding state.
 import { ApiError, type HubEvent } from "./api";
 import { mockAccountsRequest, mockKeyOf, NO_ROUTE } from "./mockAccounts";
+import { mockDecisionRequest } from "./mockDecision";
 import { mockGuardRequest } from "./mockGuard";
 import { mockComboModels, mockQuotaHealth, mockQuotaRequest, redactQuota } from "./mockQuota";
 import { flowOf, mockBreakdown, mockStats, mockTopology } from "./mockUsage";
@@ -845,6 +846,52 @@ if (!EMPTY) {
     logs.push(makeLog(ts));
     ts -= Math.floor(8_000 + rnd() * 70_000);
   }
+  // Decision router (ADR-017): a routed request and the decision call's own ledger row.
+  const t0 = now() - 1200;
+  const base = makeLog(t0);
+  logs.unshift(
+    {
+      ...base,
+      id: uid(),
+      requested_model: "auto",
+      provider: "deepseek",
+      model: "deepseek-chat",
+      profile: "auto",
+      tier: "easy",
+      status: 200,
+      attempts: 1,
+      error: null,
+      route_reason:
+        "decision: easy (confidence 0.93, laya:en, 41 ms); combo 'auto' (decision); auto/easy #1: deepseek/deepseek-chat via 'Personal'",
+    },
+    {
+      ...base,
+      id: uid(),
+      ts_ms: t0 - 60,
+      client_format: "decision",
+      client: null,
+      requested_model: "laya",
+      provider: "ollaya",
+      model: "laya:en",
+      account_id: null,
+      profile: null,
+      tier: null,
+      status: 200,
+      stream: false,
+      latency_ms: 41,
+      ttft_ms: null,
+      input_tokens: 188,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      cost_usd: 0,
+      squeeze_saved_tokens: 0,
+      saved_usd: 0,
+      attempts: 1,
+      error: null,
+      route_reason: "decision for request req_mock: decision: easy (confidence 0.93, laya:en, 41 ms)",
+    },
+  );
 }
 
 function providersView(): ProviderView[] {
@@ -1012,6 +1059,8 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
   if (cat !== NO_ROUTE) return res(cat);
   const guard = mockGuardRequest(method, p);
   if (guard !== NO_ROUTE) return res(guard);
+  const decision = mockDecisionRequest(method, p, body);
+  if (decision !== NO_ROUTE) return res(decision);
   if (p === "/api/share") {
     if (method === "POST") {
       const b = (body ?? {}) as { rotate?: boolean; host?: string };

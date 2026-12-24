@@ -652,8 +652,9 @@ pub(crate) async fn handle(
     // Session key (ADR-014): stickiness and the Runaway Guard (ADR-015).
     let scope = hub_key.as_ref().map_or("owner", |k| k.id.as_str());
     let guard_on = guard_cfg.mode != GuardMode::Off;
-    let session_hash =
-        (sticky_on || guard_on).then(|| crate::session::session_key(scope, &headers, &req).hash);
+    let decision_on = st.config.read().decision.enabled;
+    let session_hash = (sticky_on || guard_on || decision_on)
+        .then(|| crate::session::session_key(scope, &headers, &req).hash);
     if sticky_on {
         ctx.session = session_hash.clone();
     }
@@ -714,6 +715,17 @@ pub(crate) async fn handle(
     }
     ctx.empty_failover = empty_on;
 
+    // Decision router (ADR-017): only for `decision` combos; never fails the request.
+    let decision = crate::decision::for_request(
+        &st,
+        &req,
+        session_hash.as_deref(),
+        opt_out,
+        hub_key.as_ref().map(|k| k.id.clone()),
+        &ctx.log.id,
+    )
+    .await;
+
     let route_req = RouteRequest {
         model: req.model.clone(),
         needs_tools: !req.tools.is_empty(),
@@ -726,6 +738,7 @@ pub(crate) async fn handle(
             .map(|k| k.limits.models.clone())
             .filter(|m| !m.is_empty()),
         session: ctx.session.clone(),
+        decision,
     };
     st.router.roll_day(&util::today());
     let attempts = match st.router.plan_or_cooling(&route_req, Instant::now()) {

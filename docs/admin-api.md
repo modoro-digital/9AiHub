@@ -343,6 +343,8 @@ expired, revoked), in the request's wire format, naming the limit and its reset 
 Quota endpoints (`/api/quota`, `/api/quota/config`, `/api/quota/refresh`, `/api/me/quota`,
 `/view/api/quota`) are described in [quota.md](quota.md#api). Combo endpoints (`/api/combos`,
 `/api/combos/{name}`, `/api/combos/{name}/test`) are described in [combos.md](combos.md#api-owner-only).
+Decision router endpoints (`/api/decision`, `/api/decision/key`, `/api/decision/test`,
+experimental) are described in [decision-router.md](decision-router.md#api-owner-only).
 All writes are owner-only.
 
 ## Runaway Guard and Secret Shield

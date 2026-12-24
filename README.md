@@ -362,6 +362,22 @@ it is listed in `/v1/models`, and hub-key model allowlists apply to its targets 
 Manage combos on the **Combos** page (drag to reorder, test which target answers) or with
 `9aihub combo add|list|rm|test`. Details: [docs/combos.md](docs/combos.md).
 
+### Decision router (experimental, off by default)
+
+A combo with the `decision` strategy first asks a small decision model whether the task is easy or
+hard, once per session: easy work goes to the combo's cheap targets, hard work to its strong ones.
+On a timeout, an error or low confidence the strong targets go first. Use a local decider
+([Ollaya](https://github.com/ollaya-dev/ollaya), or any chat model through Ollama) or hosted
+[TypeSafe Jev](https://docs.typesafe.ai/models) directly or through OpenRouter. Only a short,
+Secret-Shield-masked excerpt of the latest user message is sent, and never when the client sent
+`x-9aihub-shield: off`. Each decision call is its own ledger row, so its cost shows up.
+
+```sh
+9aihub combo add auto anthropic/claude-sonnet-5-5@hard deepseek/deepseek-flash@easy --strategy decision
+```
+
+Turn it on in **Settings → Decision router**. Details: [docs/decision-router.md](docs/decision-router.md).
+
 ### Free model & price updates
 
 > **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
