@@ -24,8 +24,8 @@ Press **⌘K** / **Ctrl+K** for the command palette.
 The UI uses the same local HTTP admin API as everything else ([admin-api.md](admin-api.md)): `/api/*`
 plus Server-Sent Events on `/api/events`. Inside Tauri, the shell exposes one command,
 `get_connection`, which returns the embedded server's base URL and local key once it's listening.
-Because the UI is plain HTTP, the same build can later be served headless by the binary (planned
-for v0.2).
+Because the UI is plain HTTP, the same build is also served headless by the CLI binary as the web
+dashboard (`9aihub serve`, see [remote-dashboard.md](remote-dashboard.md)).
 
 Don't run the desktop app and `9aihub serve` at the same time on the same port; they share one
 config and database.

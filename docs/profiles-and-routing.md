@@ -63,8 +63,6 @@ target) or `all candidates unavailable: <every skip reason>`.
 
 ## Session stickiness
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Provider prompt caches (Anthropic `cache_control`, OpenAI automatic caching and `prompt_cache_key`,
 DeepSeek and Gemini context caching) only hit when the next turn goes to the **same key and model**.
 Round-robin would move turn 2 to another key and pay full input price again, so the router remembers
@@ -99,8 +97,6 @@ Turn it off with `[router.sticky] enabled = false`.
 
 ## Tool-call recovery
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 Some models, often open models behind OpenAI-compatible APIs, answer a request that has tools by
 writing the call as text instead of a structured tool call. When the request declared tools (and
 `tool_choice` is not `none`) and the answer has no structured call, the hub checks whether the
@@ -126,8 +122,6 @@ first token that cannot start one. The hold is capped at 64 KiB. Turn it off wit
 
 ## Empty-reply failover
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 An upstream can answer 200 with nothing in it: no text, no tool call, no reasoning (for example
 `finish_reason: "stop"` with empty content, or a stream that ends without a content delta). While
 another candidate remains, the hub treats that as a transient failure: a short cooldown on that
@@ -147,7 +141,7 @@ and reports it back to the router:
 | `credential` | 401, 402, 403; 429 or any 4xx whose body mentions quota/credit (`insufficient_quota`, `credit balance`, …) | Whole key cools down **10 min**, or **60 min** for quota/credit/402 problems | Yes |
 | `rate_limit` | 429 without quota text | That key + model cools down: `Retry-After` if sent (capped at 1 h), else exponential backoff 2 s, 4 s, 8 s … capped at **4 min** | Yes |
 | `transient` | 5xx, 529 overloaded, 408, timeouts, connection errors | That key + model: backoff 5 s, 10 s … capped at **60 s** (or `Retry-After` if longer) | Yes |
-| `context_overflow` | 400/413/422 (or 5xx) whose body says the prompt exceeds the context window | **None.** The key is fine. | Yes (automatic reroute to a larger-context model is planned for v0.2) |
+| `context_overflow` | 400/413/422 (or 5xx) whose body says the prompt exceeds the context window | **None.** The key is fine. | Yes (automatic reroute to a larger-context model is planned) |
 | `request` | Any other 4xx: your request is invalid | **None** | **No.** The upstream error is returned to the client unchanged. |
 
 A success clears that key's cooldowns and backoff streaks and updates its latency average (EWMA).

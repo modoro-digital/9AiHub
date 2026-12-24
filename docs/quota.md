@@ -1,7 +1,5 @@
 # Quota tracking
 
-> **Coming in the next release.** This is on `main` but not in the v0.2.0 download yet.
-
 The **Quota** page shows, for every provider account (API key) and every hub key, how much of its
 quota is used, when it resets, and where the number comes from. When an account is out of quota,
 the router skips it until it resets and moves on to the next account or target. Design notes:

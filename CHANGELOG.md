@@ -7,6 +7,26 @@ configuration.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+The team and free-tier release. Highlights:
+
+- **118 providers** (was 22), official free tiers as first-class data and a **`hub/free`** profile.
+- **Accounts, hub keys with limits, an audit log and your own domain** (Cloudflare Tunnel), and
+  **server mode** for one company hub on a VPS, with a Docker image on `ghcr.io` and a compose file
+  with automatic HTTPS.
+- **Routing that keeps agents working:** session stickiness for prompt caches, tool-call recovery,
+  empty-reply failover, **quota tracking** and user-named **combo models**.
+- **Runaway Guard** stops looping or overspending agent sessions; **Secret Shield** masks keys and
+  tokens before a request leaves your machine and restores them in the answer.
+- **Prove** (stage 1): replay your own commits on several models, graded by your own tests.
+- **Signed model & price catalog** (switched on once the maintainers publish its signing key),
+  **CLI Bridge** (experimental, opt-in) and a **Homebrew** tap for the CLI.
+
+Upgrading from 0.2.0: the database moves from schema v2 to v6 automatically on first start (back
+up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 database).
+`config.toml` from 0.2.0 keeps working.
+
 ### Added
 - **Decision router** (experimental, off by default; ADR-017,
   [docs/decision-router.md](docs/decision-router.md)): a new combo strategy `decision` with
@@ -257,6 +277,11 @@ configuration.
   links and a FAQ section. The English README stays the source of truth.
 
 ### Changed
+- **CI checks the server image.** A Docker workflow builds the image for linux/amd64 on pull requests
+  that touch it, runs it like `deploy/docker-compose.yml` (read-only root, no capabilities, secrets
+  key file) and checks `9aihub healthcheck`, Docker's health status, the embedded dashboard, owner
+  bootstrap and a restart; `docker compose config` is validated too. The Homebrew tap update now
+  waits until a published release has its files instead of failing.
 - **View-only links work on this computer and the LAN only** (ADR-008). Through a tunnel, a proxy
   or the public host name, `/view/*` answers `403`; remote users sign in with an account instead.
   `9aihub share --tunnel cloudflare` now starts quick public access, and `--tunnel tailscale` no
@@ -361,6 +386,7 @@ First public release.
 - **Desktop app** (Tauri 2): tray, overview, live requests, providers, profiles, connect, settings,
   command palette.
 
-[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/modoro-digital/9AiHub/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/modoro-digital/9AiHub/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/modoro-digital/9AiHub/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/modoro-digital/9AiHub/releases/tag/v0.1.0
