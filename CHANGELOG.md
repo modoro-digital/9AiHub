@@ -7,6 +7,27 @@ configuration.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+The team and free-tier release. Highlights:
+
+- **118 providers** (was 22), official free tiers as first-class data and a **`hub/free`** profile.
+- **Accounts, hub keys with limits, an audit log and your own domain** (Cloudflare Tunnel), and
+  **server mode** for one company hub on a VPS, with a Docker image on `ghcr.io` and a compose file
+  with automatic HTTPS.
+- **Routing that keeps agents working:** session stickiness for prompt caches, tool-call recovery,
+  empty-reply failover, **quota tracking** and user-named **combo models**.
+- **Runaway Guard** stops looping or overspending agent sessions; **Secret Shield** masks keys and
+  tokens before a request leaves your machine and restores them in the answer.
+- **Prove** (stage 1): replay your own commits on several models, graded by your own tests.
+- **Decision router** (experimental, off by default): a small local or hosted model (Jev, Ollaya, any chat model) sends easy turns to cheap models and hard ones to strong models.
+- **Signed model & price catalog** (switched on once the maintainers publish its signing key),
+  **CLI Bridge** (experimental, opt-in) and a **Homebrew** tap for the CLI.
+
+Upgrading from 0.2.0: the database moves from schema v2 to v6 automatically on first start (back
+up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 database).
+`config.toml` from 0.2.0 keeps working.
+
 ### Added
 - **Decision router** (experimental, off by default; ADR-017,
   [docs/decision-router.md](docs/decision-router.md)): a new combo strategy `decision` with
@@ -24,28 +45,6 @@ configuration.
   owner-only `/api/decision`, `/api/decision/key`, `/api/decision/test`, a Settings card with a
   test button, a class picker on the Combos page, and `9aihub combo add … target@easy --strategy
   decision`. All tests run against mock servers.
-
-## [0.3.0] - 2026-12-24
-
-The team and free-tier release. Highlights:
-
-- **118 providers** (was 22), official free tiers as first-class data and a **`hub/free`** profile.
-- **Accounts, hub keys with limits, an audit log and your own domain** (Cloudflare Tunnel), and
-  **server mode** for one company hub on a VPS, with a Docker image on `ghcr.io` and a compose file
-  with automatic HTTPS.
-- **Routing that keeps agents working:** session stickiness for prompt caches, tool-call recovery,
-  empty-reply failover, **quota tracking** and user-named **combo models**.
-- **Runaway Guard** stops looping or overspending agent sessions; **Secret Shield** masks keys and
-  tokens before a request leaves your machine and restores them in the answer.
-- **Prove** (stage 1): replay your own commits on several models, graded by your own tests.
-- **Signed model & price catalog** (switched on once the maintainers publish its signing key),
-  **CLI Bridge** (experimental, opt-in) and a **Homebrew** tap for the CLI.
-
-Upgrading from 0.2.0: the database moves from schema v2 to v6 automatically on first start (back
-up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 database).
-`config.toml` from 0.2.0 keeps working.
-
-### Added
 - **Prove, stage 1** (ADR-016, [docs/prove.md](docs/prove.md)): replay your own commits on several
   models and grade them with the commit's tests. `9aihub prove scan [--repo] [--limit] [--since]
   [--max-tasks] [--test-cmd] [--json]` picks commits that change source and tests together (size
