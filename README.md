@@ -372,6 +372,8 @@ and in `9aihub catalog status|update`. The check only runs in builds that carry 
 public key; until the maintainers publish it ([maintainer setup](docs/catalog.md#maintainer-setup-one-time)),
 the hub makes no request and uses the data built into the binary. Details: [docs/catalog.md](docs/catalog.md).
 
+A daily [model radar](docs/model-radar.md) compares the provider files with models.dev and opens a pull request with new models and price changes for a maintainer to review.
+
 ### Budgets
 
 Set `daily_budget_usd` on any tier. Once today's spend on that tier reaches the cap, the tier is

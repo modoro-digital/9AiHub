@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub mod catalog;
+pub mod radar;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RegistryError {

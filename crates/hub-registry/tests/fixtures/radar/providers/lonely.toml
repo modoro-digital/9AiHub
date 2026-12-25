@@ -1,0 +1,12 @@
+# verified: 2026-12-01 https://lonely.example
+id = "lonely"
+name = "Lonely"
+wire = "openai-chat"
+base_url = "https://api.lonely.example"
+auth = { kind = "bearer" }
+
+[[models]]
+id = "l1"
+context = 1000
+input_per_mtok = 1.0
+output_per_mtok = 1.0

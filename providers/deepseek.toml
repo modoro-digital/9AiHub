@@ -1,6 +1,7 @@
 # verified: 2026-12-21 https://api-docs.deepseek.com/quick_start/pricing
 # Prices in USD per 1M tokens at PEAK rates (01:00-04:00 and 06:00-10:00 UTC Mon-Fri);
 # off-peak is half price. cache_read = "input, cache hit"; input = "cache miss".
+# model-radar: pinned (models.dev shows half our price, the off-peak rate; we record peak on purpose)
 # `deepseek-flash` is served by DeepSeek-V4.1-Flash-1214; legacy names are aliases.
 id = "deepseek"
 name = "DeepSeek"

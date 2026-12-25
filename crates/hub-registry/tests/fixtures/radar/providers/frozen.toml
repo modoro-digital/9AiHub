@@ -1,0 +1,13 @@
+# verified: 2026-12-01 https://frozen.example
+# model-radar: pinned (prices negotiated by hand)
+id = "frozen"
+name = "Frozen"
+wire = "openai-chat"
+base_url = "https://api.frozen.example"
+auth = { kind = "bearer" }
+
+[[models]]
+id = "f1"
+context = 1000
+input_per_mtok = 1.0
+output_per_mtok = 1.0
