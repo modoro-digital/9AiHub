@@ -206,9 +206,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Download only the CLI and desktop files: the docker job runs in parallel and uploads
+      # buildx `.dockerbuild` records and digest files, which must not land in the release
+      # (downloading every artifact failed on v0.3.0).
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: cli-*
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: desktop-*
           merge-multiple: true
 
       - name: Checksums
