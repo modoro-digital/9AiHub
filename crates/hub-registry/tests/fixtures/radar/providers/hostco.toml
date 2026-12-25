@@ -1,0 +1,15 @@
+# verified: 2026-12-01 https://hostco.example/models
+id = "hostco"
+name = "HostCo"
+wire = "openai-chat"
+base_url = "https://api.hostco.example/v1"
+auth = { kind = "bearer" }
+tier = "cheap"
+open_catalog = true
+
+[[models]]
+id = "vendor/model-a"
+context = 100000
+input_per_mtok = 0.30
+output_per_mtok = 0.60
+caps = ["streaming"]

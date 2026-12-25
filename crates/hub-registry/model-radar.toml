@@ -1,0 +1,104 @@
+# Model radar mapping (ADR-020, docs/model-radar.md).
+#
+# Each entry maps one of our providers (providers/<id>.toml) to its provider id on models.dev
+# (a top-level key of https://models.dev/api.json). Providers not listed here are never compared.
+#
+#   upstream    = models.dev provider id
+#   new_models  = "add"    append new models to our file (marked "unverified")
+#               | "report" list new models in the PR body only (default; aggregators)
+#               | "ignore" do not look for new models
+#
+# Prices and context windows of models we already list are compared for every entry.
+# Ids taken from the mastra.ai links in our files (a mirror of models.dev) are reliable; the
+# others are best guesses: an id that is not in the source is listed under "Mapping" in the
+# radar summary, so fix it here.
+
+[providers]
+# First-party labs: new models are proposed as file edits.
+openai = { upstream = "openai", new_models = "add" }
+anthropic = { upstream = "anthropic", new_models = "add" }
+gemini = { upstream = "google", new_models = "add" }
+deepseek = { upstream = "deepseek", new_models = "add" }
+mistral = { upstream = "mistral", new_models = "add" }
+xai = { upstream = "xai", new_models = "add" }
+cohere = { upstream = "cohere", new_models = "add" }
+moonshot = { upstream = "moonshotai", new_models = "add" }
+moonshot-cn = { upstream = "moonshotai-cn", new_models = "add" }
+zai = { upstream = "zai", new_models = "add" }
+zhipu = { upstream = "zhipuai", new_models = "add" }
+minimax = { upstream = "minimax", new_models = "add" }
+minimax-cn = { upstream = "minimax-cn", new_models = "add" }
+dashscope = { upstream = "alibaba", new_models = "add" }
+dashscope-cn = { upstream = "alibaba-cn", new_models = "add" }
+inception = { upstream = "inception", new_models = "add" }
+upstage = { upstream = "upstage", new_models = "add" }
+xiaomi = { upstream = "xiaomi", new_models = "add" }
+meta = { upstream = "meta", new_models = "add" }
+amazon-nova = { upstream = "nova", new_models = "add" }
+reflection = { upstream = "reflection", new_models = "add" }
+sakana = { upstream = "sakana", new_models = "add" }
+poolside = { upstream = "poolside", new_models = "add" }
+sarvam = { upstream = "sarvam", new_models = "add" }
+longcat = { upstream = "longcat", new_models = "add" }
+morph = { upstream = "morph", new_models = "add" }
+tinker = { upstream = "thinkingmachines", new_models = "add" }
+groq = { upstream = "groq", new_models = "add" }
+cerebras = { upstream = "cerebras", new_models = "add" }
+
+# Hosts and aggregators: prices of listed models are compared, new models only reported.
+abacus = { upstream = "abacus" }
+aimlapi = { upstream = "aimlapi" }
+arcee = { upstream = "arcee" }
+baseten = { upstream = "baseten" }
+bedrock = { upstream = "amazon-bedrock" }
+berget = { upstream = "berget" }
+byteplus = { upstream = "byteplus" }
+chutes = { upstream = "chutes" }
+cloudferro = { upstream = "cloudferro-sherlock" }
+cloudflare-workers-ai = { upstream = "cloudflare-workers-ai" }
+cortecs = { upstream = "cortecs" }
+crusoe = { upstream = "crusoe" }
+deepinfra = { upstream = "deepinfra" }
+digitalocean = { upstream = "digitalocean" }
+doubleword = { upstream = "doubleword" }
+evroc = { upstream = "evroc" }
+fireworks = { upstream = "fireworks-ai" }
+friendli = { upstream = "friendli" }
+gmicloud = { upstream = "gmicloud" }
+hetzner = { upstream = "hetzner" }
+huawei-maas = { upstream = "huawei-maas" }
+huggingface = { upstream = "huggingface" }
+infomaniak = { upstream = "infomaniak" }
+kilo = { upstream = "kilo" }
+llmgateway = { upstream = "llmgateway" }
+modelscope = { upstream = "modelscope" }
+nearai = { upstream = "nearai" }
+nebius = { upstream = "nebius" }
+nvidia = { upstream = "nvidia" }
+oci = { upstream = "oci" }
+ollama-cloud = { upstream = "ollama-cloud" }
+opencode = { upstream = "opencode" }
+openrouter = { upstream = "openrouter" }
+ovhcloud = { upstream = "ovhcloud" }
+phala = { upstream = "phala" }
+poe = { upstream = "poe" }
+prime-intellect = { upstream = "prime" }
+qiniu = { upstream = "qiniu-ai" }
+regolo = { upstream = "regolo-ai" }
+requesty = { upstream = "requesty" }
+scaleway = { upstream = "scaleway" }
+sensenova = { upstream = "sensenova" }
+siliconflow = { upstream = "siliconflow" }
+siliconflow-cn = { upstream = "siliconflow-cn" }
+snowflake-cortex = { upstream = "snowflake-cortex" }
+stackit = { upstream = "stackit" }
+synthetic = { upstream = "synthetic" }
+tencent-tokenhub = { upstream = "tencent-tokenhub" }
+tenstorrent = { upstream = "tenstorrent" }
+tinfoil = { upstream = "tinfoil" }
+together = { upstream = "togetherai" }
+venice = { upstream = "venice" }
+vercel = { upstream = "vercel" }
+volcengine = { upstream = "volcengine" }
+vultr = { upstream = "vultr" }
+wandb = { upstream = "wandb" }

@@ -1,0 +1,6 @@
+[providers]
+acme = { upstream = "acme-upstream", new_models = "add" }
+hostco = { upstream = "hostco" }
+frozen = { upstream = "frozen", new_models = "add" }
+ghost = { upstream = "ghost" }
+lonely = { upstream = "nowhere" }

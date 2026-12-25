@@ -11,11 +11,17 @@ rust-version.workspace = true
 name = "catalog-tool"
 path = "src/bin/catalog-tool.rs"
 
+[[bin]]
+# Daily new-model and price detection against models.dev (ADR-020, docs/model-radar.md).
+name = "model-radar"
+path = "src/bin/model-radar.rs"
+
 [dependencies]
 hub-ir.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+toml_edit.workspace = true
 thiserror.workspace = true
 ed25519-dalek.workspace = true
 rand.workspace = true

@@ -1,0 +1,149 @@
+# Model radar (ADR-020, docs/model-radar.md).
+#
+# Once a day, compare providers/*.toml with the public models.dev catalog and, if anything
+# changed, open or update ONE pull request from `bot/model-radar` for a person to review.
+# Never merges, never pushes to main. No secrets needed.
+#
+# Note: pull requests opened with GITHUB_TOKEN do not start other workflows, so CI does not run
+# on them by itself. This job runs `cargo test -p hub-registry` on the edited files before it
+# opens the PR (and says so in the body). To run the full CI, close and reopen the PR, or set the
+# optional MODEL_RADAR_TOKEN secret (fine-grained token: contents + pull requests, this repo).
+name: Model radar
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+  # A pull request that changes the radar itself gets a dry run: the report is shown in the job
+  # summary and the log, nothing is pushed and no PR is opened.
+  pull_request:
+    paths:
+      - "crates/hub-registry/model-radar.toml"
+      - "crates/hub-registry/src/radar.rs"
+      - "crates/hub-registry/src/bin/model-radar.rs"
+      - ".github/workflows/model-radar.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: model-radar-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  BRANCH: bot/model-radar
+  SOURCE_URL: https://models.dev/api.json
+
+jobs:
+  radar:
+    name: Compare with models.dev
+    # Forks keep the file but do not run the daily schedule.
+    if: github.event_name != 'schedule' || github.repository == 'modoro-digital/9AiHub'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The radar always works on main; a PR dry run checks out the PR.
+          ref: ${{ github.event_name != 'pull_request' && 'main' || '' }}
+          fetch-depth: 0
+          token: ${{ secrets.MODEL_RADAR_TOKEN || github.token }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: model-radar
+
+      - name: Download the models.dev catalog
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' --retry 3 --max-time 120 --max-filesize 67108864 \
+            -o "$RUNNER_TEMP/api.json" "$SOURCE_URL"
+          ls -l "$RUNNER_TEMP/api.json"
+
+      - name: Build model-radar
+        run: cargo build --release --locked -p hub-registry --bin model-radar
+
+      - name: Compare and edit providers/
+        id: radar
+        run: |
+          set -euo pipefail
+          target/release/model-radar --source "$RUNNER_TEMP/api.json" --providers providers \
+            --date "$(date -u +%F)" --summary "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/summary.md"
+          if git diff --quiet -- providers; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No file changes; no pull request." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat -- providers
+            git diff -- providers
+          fi
+
+      - name: Test the edited provider files
+        if: steps.radar.outputs.changed == 'true'
+        run: cargo test --locked -p hub-registry
+
+      - name: Open or update the pull request
+        if: steps.radar.outputs.changed == 'true' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.MODEL_RADAR_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          bot_email="41898282+github-actions[bot]@users.noreply.github.com"
+          today=$(date -u +%F)
+
+          # Never overwrite a reviewer's work: stop if someone else pushed to the branch.
+          existing=""
+          if git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null; then
+            existing="origin/$BRANCH"
+            others=$(git log --format='%ae' "origin/main..$existing" | grep -vxF "$bot_email" || true)
+            if [ -n "$others" ]; then
+              msg="$BRANCH has commits by someone else; leaving it alone. Merge or close that PR first."
+              echo "::warning title=Model radar PR not updated::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
+          git switch -C "$BRANCH"
+          git add -- providers
+          git -c user.name="github-actions[bot]" -c user.email="$bot_email" \
+            commit -qm "model radar $today: proposed provider updates from models.dev"
+
+          if [ -n "$existing" ] && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$existing^{tree}")" ]; then
+            echo "Same changes as the open branch; not pushing."
+          else
+            git push --force origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+          body="$RUNNER_TEMP/body.md"
+          {
+            head -c 60000 "$RUNNER_TEMP/summary.md"
+            echo
+            echo "---"
+            echo "Opened by [.github/workflows/model-radar.yml]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/.github/workflows/model-radar.yml) ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)), see [docs/model-radar.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/model-radar.md)."
+            echo
+            echo "- \`cargo test -p hub-registry\` passed on these files in that run (every provider file parses and validates)."
+            echo "- CI does not start by itself on a PR opened with \`GITHUB_TOKEN\`: close and reopen this PR to run it."
+            echo "- **Review every number before merging.** Nothing here is merged automatically; on merge, the signed catalog (ADR-013) is rebuilt as usual."
+            echo "- Wrong or unwanted? Add \`# model-radar: pinned\` to the model or file, or an \`ignore_models\` entry in \`crates/hub-registry/model-radar.toml\`."
+          } > "$body"
+
+          gh label create model-radar --color 1d76db \
+            --description "Proposed by the daily model radar (models.dev)" 2>/dev/null || true
+          title="Model radar: provider updates from models.dev ($today)"
+          num=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh pr edit "$num" --title "$title" --body-file "$body" --add-label model-radar
+            echo "Updated PR #$num" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$body" --label model-radar
+            echo "Opened a PR from $BRANCH" >> "$GITHUB_STEP_SUMMARY"
+          fi

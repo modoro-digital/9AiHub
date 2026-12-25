@@ -1,0 +1,36 @@
+# verified: 2026-12-01 https://acme.example/pricing
+# Prices in USD per 1M tokens.
+id = "acme"
+name = "Acme AI"
+wire = "openai-chat"
+base_url = "https://api.acme.example"
+auth = { kind = "bearer" }
+docs = "https://acme.example/docs"
+tier = "paid"
+
+[[models]]
+id = "acme-large"
+name = "Acme Large"
+context = 128000
+max_output = 16000
+input_per_mtok = 1.0   # standard tier
+output_per_mtok = 4.0
+cache_read_per_mtok = 0.10
+caps = ["tools", "streaming", "prompt_cache"]
+aliases = ["acme-large-2026"]
+
+[[models]]
+id = "acme-small"
+context = 32000
+input_per_mtok = 0.2
+output_per_mtok = 0.8
+caps = ["streaming"]
+
+# Off-peak price on purpose; models.dev lists the peak one.
+# model-radar: pinned
+[[models]]
+id = "acme-pinned"
+context = 64000
+input_per_mtok = 0.5
+output_per_mtok = 1.0
+caps = ["streaming"]
