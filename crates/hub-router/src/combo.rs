@@ -23,6 +23,10 @@ pub enum ComboStrategy {
     RoundRobin,
     /// Cheapest catalog price first (unknown prices last), then listed order.
     CheapestFirst,
+    /// A decision model classifies the task first (ADR-017): targets of the chosen
+    /// [`TargetClass`] go first, the other class follows as fallback. Without a usable
+    /// decision the `hard` targets go first.
+    Decision,
 }
 
 impl ComboStrategy {
@@ -31,6 +35,33 @@ impl ComboStrategy {
             Self::Fallback => "fallback",
             Self::RoundRobin => "round-robin",
             Self::CheapestFirst => "cheapest-first",
+            Self::Decision => "decision",
+        }
+    }
+}
+
+/// Task class of a [`ComboStrategy::Decision`] target (ADR-017).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum TargetClass {
+    /// Routine work: cheap targets.
+    Easy,
+    /// Demanding work: strong targets. Also the safe default.
+    #[default]
+    Hard,
+}
+
+impl TargetClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Hard => "hard",
+        }
+    }
+    pub fn other(self) -> Self {
+        match self {
+            Self::Easy => Self::Hard,
+            Self::Hard => Self::Easy,
         }
     }
 }
@@ -41,6 +72,10 @@ pub struct ComboTarget {
     pub target: String,
     /// Round-robin weight (1–100). Ignored by the other strategies.
     pub weight: u32,
+    /// Class for the `decision` strategy (ADR-017); `None` means `hard`. Ignored by the
+    /// other strategies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<TargetClass>,
 }
 
 impl<'de> Deserialize<'de> for ComboTarget {
@@ -53,14 +88,28 @@ impl<'de> Deserialize<'de> for ComboTarget {
                 target: String,
                 #[serde(default = "one")]
                 weight: u32,
+                #[serde(default)]
+                class: Option<TargetClass>,
             },
         }
         fn one() -> u32 {
             1
         }
         Ok(match Repr::deserialize(d)? {
-            Repr::Plain(target) => ComboTarget { target, weight: 1 },
-            Repr::Full { target, weight } => ComboTarget { target, weight },
+            Repr::Plain(target) => ComboTarget {
+                target,
+                weight: 1,
+                class: None,
+            },
+            Repr::Full {
+                target,
+                weight,
+                class,
+            } => ComboTarget {
+                target,
+                weight,
+                class,
+            },
         })
     }
 }
@@ -70,7 +119,12 @@ impl ComboTarget {
         Self {
             target: target.into(),
             weight: 1,
+            class: None,
         }
+    }
+    /// Effective class for the `decision` strategy.
+    pub fn class(&self) -> TargetClass {
+        self.class.unwrap_or_default()
     }
 }
 
@@ -166,6 +220,17 @@ pub fn validate_combo(
             return Err(format!(
                 "target '{target}': weight must be 1-{MAX_COMBO_WEIGHT}"
             ));
+        }
+    }
+    if c.strategy == ComboStrategy::Decision {
+        for class in [TargetClass::Easy, TargetClass::Hard] {
+            if !c.targets.iter().any(|t| t.class() == class) {
+                return Err(format!(
+                    "combo '{n}' uses the decision strategy and needs at least one '{}' target \
+                     (set class = \"easy\" or \"hard\" on each target)",
+                    class.as_str()
+                ));
+            }
         }
     }
     Ok(())
@@ -264,6 +329,21 @@ pub(crate) fn ordered_targets(c: &Combo, registry: &Registry, counter: &mut u64)
             // Stable: equal prices keep listed order.
             list.sort_by(|a, b| price(a).total_cmp(&price(b)));
         }
+        // Grouped by class in the router (`decision_groups`); listed order here.
+        ComboStrategy::Decision => {}
     }
     list
+}
+
+/// `decision` strategy: the targets of `first`, then those of the other class, each in
+/// listed order (ADR-017).
+pub(crate) fn decision_split(c: &Combo, first: TargetClass) -> [(TargetClass, Vec<String>); 2] {
+    let of = |class: TargetClass| -> Vec<String> {
+        c.targets
+            .iter()
+            .filter(|t| t.class() == class)
+            .map(|t| t.target.clone())
+            .collect()
+    };
+    [(first, of(first)), (first.other(), of(first.other()))]
 }

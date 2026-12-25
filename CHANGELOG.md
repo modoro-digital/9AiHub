@@ -20,6 +20,7 @@ The team and free-tier release. Highlights:
 - **Runaway Guard** stops looping or overspending agent sessions; **Secret Shield** masks keys and
   tokens before a request leaves your machine and restores them in the answer.
 - **Prove** (stage 1): replay your own commits on several models, graded by your own tests.
+- **Decision router** (experimental, off by default): a small local or hosted model (Jev, Ollaya, any chat model) sends easy turns to cheap models and hard ones to strong models.
 - **Signed model & price catalog** (switched on once the maintainers publish its signing key),
   **CLI Bridge** (experimental, opt-in) and a **Homebrew** tap for the CLI.
 
@@ -28,6 +29,22 @@ up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 d
 `config.toml` from 0.2.0 keeps working.
 
 ### Added
+- **Decision router** (experimental, off by default; ADR-017,
+  [docs/decision-router.md](docs/decision-router.md)): a new combo strategy `decision` with
+  `class = "easy" | "hard"` per target. Before planning, the hub asks a small decision model about
+  the session's first turn and puts the chosen class first; a timeout (`timeout_ms`, default
+  600 ms), an error, a missing key or an `easy` verdict below `min_confidence` (default 0.7) keeps
+  the hard targets first. Adapters: TypeSafe's System One wire format (`POST /v1/systemone`, one
+  `choice` question) for hosted Jev, Jev through OpenRouter and the local Ollaya server, plus an
+  OpenAI-chat fallback that asks any chat model (Ollama by default) for a JSON verdict. Only a
+  bounded excerpt of the latest user message plus counts is sent; hosted deciders get it masked by
+  the Secret Shield detector, and requests with `x-9aihub-shield: off` are never sent to them. The
+  decision is reused for the rest of the session and respects sticky pins. Each call is its own
+  ledger row (`client_format = "decision"`) with tokens and cost; route reasons start with
+  `decision: easy|hard (confidence …)`. `[decision]` config, key in the secret store,
+  owner-only `/api/decision`, `/api/decision/key`, `/api/decision/test`, a Settings card with a
+  test button, a class picker on the Combos page, and `9aihub combo add … target@easy --strategy
+  decision`. All tests run against mock servers.
 - **Prove, stage 1** (ADR-016, [docs/prove.md](docs/prove.md)): replay your own commits on several
   models and grade them with the commit's tests. `9aihub prove scan [--repo] [--limit] [--since]
   [--max-tasks] [--test-cmd] [--json]` picks commits that change source and tests together (size

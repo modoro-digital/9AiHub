@@ -32,6 +32,7 @@ fn config() -> Config {
         guard: Default::default(),
         shield: Default::default(),
         prove: Default::default(),
+        decision: Default::default(),
     }
 }
 

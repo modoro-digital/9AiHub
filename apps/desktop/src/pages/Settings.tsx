@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/overlay";
 import { ShareSection } from "@/components/settings/ShareSection";
 import { PublicAccessSection } from "@/components/settings/PublicAccessSection";
 import { CatalogSection } from "@/components/settings/CatalogSection";
+import { DecisionSection } from "@/components/settings/DecisionSection";
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -102,6 +103,8 @@ export function SettingsPage() {
         {!serverMode && <PublicAccessSection />}
 
         {!serverMode && <ShareSection />}
+
+        <DecisionSection />
 
         <CatalogSection />
 

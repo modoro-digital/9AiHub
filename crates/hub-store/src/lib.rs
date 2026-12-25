@@ -9,6 +9,7 @@
 mod accounts;
 pub mod analytics;
 pub mod catalog;
+pub mod decision;
 mod fsutil;
 pub mod protect;
 pub mod prove;
@@ -23,6 +24,7 @@ pub use accounts::{
 };
 pub use analytics::{BreakdownRow, Dimension, Insight, Insights, RouteStat, SeriesPoint};
 pub use catalog::{CatalogConfig, CATALOG_AUTO_UPDATE_ENV};
+pub use decision::{DecisionConfig, DecisionProvider, DECISION_KEY_ID};
 pub use protect::{BlockStatus, GuardConfig, GuardMode, ShieldConfig, ShieldMode};
 pub use prove::{ProveAttempt, ProveConfig, ProveRun, ProveTask};
 pub use quota::{AccountUsage, ManualLimits, QuotaConfig, QuotaWindows};
@@ -171,6 +173,9 @@ pub struct Config {
     /// Prove (ADR-016).
     #[serde(default, skip_serializing_if = "ProveConfig::is_default")]
     pub prove: ProveConfig,
+    /// Decision router (ADR-017). Experimental, off by default.
+    #[serde(default, skip_serializing_if = "DecisionConfig::is_default")]
+    pub decision: DecisionConfig,
 }
 
 /// How the hub is exposed publicly.
@@ -246,6 +251,7 @@ impl Default for Config {
             guard: GuardConfig::default(),
             shield: ShieldConfig::default(),
             prove: ProveConfig::default(),
+            decision: DecisionConfig::default(),
         }
     }
 }
@@ -272,6 +278,7 @@ struct ConfigFile {
     guard: Option<GuardConfig>,
     shield: Option<ShieldConfig>,
     prove: Option<ProveConfig>,
+    decision: Option<DecisionConfig>,
 }
 
 impl ConfigFile {
@@ -298,6 +305,7 @@ impl ConfigFile {
             guard: self.guard.unwrap_or_default(),
             shield: self.shield.unwrap_or_default(),
             prove: self.prove.unwrap_or_default(),
+            decision: self.decision.unwrap_or_default(),
         }
     }
 }

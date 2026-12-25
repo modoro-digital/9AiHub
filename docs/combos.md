@@ -15,6 +15,7 @@ and appear in `/v1/models` with `owned_by: "9aihub-combo"`. `hub/my-coder` works
 | `fallback` (default) | Always start with the first target; the rest are fallbacks in listed order |
 | `round-robin` | Spread requests across targets by `weight` (1–100). The chosen target goes first; the others follow in listed order as fallbacks |
 | `cheapest-first` | Order by the catalog's input + output price; targets with no known price go last |
+| `decision` (experimental) | A decision model labels the session's task easy or hard; targets with that `class` go first, the others follow. No usable verdict → `hard` first. See [decision-router.md](decision-router.md) |
 
 ## Create one
 

@@ -19,6 +19,11 @@ const STRATEGIES: { value: ComboStrategy; label: string; help: string }[] = [
   { value: "fallback", label: "Fallback", help: "Always try the first target; later ones only when it fails." },
   { value: "round-robin", label: "Round-robin", help: "Rotate the first target by weight; the others stay as fallbacks." },
   { value: "cheapest-first", label: "Cheapest first", help: "Order by catalog price; unknown prices last." },
+  {
+    value: "decision",
+    label: "Decision (experimental)",
+    help: "A decision model labels each session’s task easy or hard (Settings → Decision router). Easy targets first for easy tasks; hard targets first otherwise. Needs at least one of each.",
+  },
 ];
 
 const move = <T,>(xs: T[], from: number, to: number): T[] => {
@@ -264,7 +269,13 @@ function ComboEditor({
 
       <Card className="overflow-hidden">
         <div className="border-b border-line bg-surface-2/40 px-4 py-2.5 text-[13px] font-medium">Targets (in order)</div>
-        <TargetRows targets={draft.targets} byId={byId} weights={draft.strategy === "round-robin"} onChange={setTargets} />
+        <TargetRows
+          targets={draft.targets}
+          byId={byId}
+          weights={draft.strategy === "round-robin"}
+          classes={draft.strategy === "decision"}
+          onChange={setTargets}
+        />
         <div className="px-4 pb-3">
           <Combobox
             label="Add a target"
@@ -349,11 +360,13 @@ function TargetRows({
   targets,
   byId,
   weights,
+  classes,
   onChange,
 }: {
   targets: ComboTarget[];
   byId: Map<string, ModelEntry>;
   weights: boolean;
+  classes: boolean;
   onChange: (t: ComboTarget[]) => void;
 }) {
   const [drag, setDrag] = useState<number | null>(null);
@@ -421,6 +434,17 @@ function TargetRows({
                   className="h-7 w-14 text-[12px] tabular"
                 />
               </label>
+            )}
+            {classes && (
+              <Segmented
+                label={`Class of ${t.target}`}
+                value={t.class ?? "hard"}
+                onChange={(v) => onChange(targets.map((x, j) => (j === i ? { ...x, class: v } : x)))}
+                options={[
+                  { value: "easy", label: "easy" },
+                  { value: "hard", label: "hard" },
+                ]}
+              />
             )}
             <div className="flex items-center opacity-60 group-focus-within:opacity-100 group-hover:opacity-100">
               <Button size="icon-sm" variant="ghost" aria-label={`Move ${t.target} up`} disabled={i === 0} onClick={() => onChange(move(targets, i, i - 1))}>

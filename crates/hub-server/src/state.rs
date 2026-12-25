@@ -64,6 +64,8 @@ pub struct AppState {
     pub(crate) guard: crate::guard::Guard,
     /// Secret Shield stats and allowlist cache (ADR-015).
     pub(crate) shield: crate::shield::Shield,
+    /// Decision router memo and counters (ADR-017).
+    pub(crate) decision: crate::decision::DecisionRuntime,
 }
 
 impl AppState {
@@ -123,6 +125,7 @@ impl AppState {
             catalog: crate::catalog::CatalogRuntime::default(),
             guard: crate::guard::Guard::default(),
             shield: crate::shield::Shield::default(),
+            decision: crate::decision::DecisionRuntime::default(),
         })
     }
 
