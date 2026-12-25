@@ -178,6 +178,7 @@ fn build_provider(body: &NewCustomProvider, id: String) -> Result<Provider, Resp
                 .clone()
                 .unwrap_or_else(|| vec![Capability::Tools, Capability::Streaming]),
             aliases: Vec::new(),
+            history_immutable: false,
         });
     }
     let has_key = body

@@ -54,7 +54,7 @@ and a plan holds at most **8 attempts**.
 Each attempt's reason looks like:
 
 ```
-balanced/primary #1: anthropic/claude-sonnet-5-5 via 'work'
+balanced/primary #1: anthropic/claude-sonnet-5-6 via 'work'
 balanced/cheap #2: deepseek/deepseek-flash via 'personal' (skipped: <everything skipped since the previous attempt>)
 ```
 
@@ -119,6 +119,36 @@ Streaming: only the first text block is checked. It is held back only while it s
 the start of a tool call (for example `<tool_call>` or `{"name"`); ordinary text is released at the
 first token that cannot start one. The hold is capped at 64 KiB. Turn it off with
 `[router] recover_tool_calls = false`.
+
+Recovery never runs for models marked `history_immutable` in the registry (Claude Opus 5.6, Sonnet
+5.6, Fable 5.2, Opus 5.5, Sonnet 5.5; ADR-018). Those models reject a conversation whose earlier
+turns differ from what they wrote, and a recovered call is something the model did not write.
+
+## Claude Opus 5.6 and Sonnet 5.6: append-only history
+
+`claude-opus-5-6` and `claude-sonnet-5-6` (direct or `openrouter/anthropic/claude-*-5.6`) are
+routable by name. `hub/best` puts Opus 5.6 first in its `strong` tier and `hub/balanced` puts
+Sonnet 5.6 first in `primary`, each with its 5.5 model right behind it.
+
+These models answer `400 ... bound to a different conversation` when the `system` prompt, the tools
+or an earlier message differ from what the model saw when it wrote a thinking block. 9AIHub keeps
+earlier turns byte for byte identical across turns: Squeeze and Secret Shield give the same output
+for the same history on every turn, thinking blocks are passed through untouched, and tool-call
+recovery is off for these models (ADR-018). Things that still change history, and so fail on these
+models: editing `[squeeze]` or `[shield]` settings in the middle of a conversation, and a client
+that edits or drops earlier turns itself. A conversation moved to an Anthropic key of another
+organization keeps working but loses its thinking (session stickiness keeps it on one key).
+
+Check it with your own key (3 requests, a few cents):
+
+```bash
+9aihub &                                              # Squeeze and Secret Shield at defaults
+scripts/smoke-claude-5-6.sh                           # MODEL=claude-sonnet-5-6 for Sonnet
+```
+
+Expected: three lines `turn N: HTTP/1.1 200 OK | x-9aihub-route: anthropic/claude-opus-5-6 | …`
+whose `blocks` start with `"thinking"`. A failure prints a 400 with "bound to a different
+conversation".
 
 ## Empty-reply failover
 
@@ -187,13 +217,13 @@ Four profiles ship: `hub/best`, `hub/balanced` (default), `hub/cheap` and `hub/f
 | Tier | Targets (in order) |
 |---|---|
 | `frontier` | `anthropic/claude-fable-5-2`, `openai/gpt-6.3-astra`, `gemini/gemini-4-carbon`, `openrouter/anthropic/claude-fable-5.2`, `openrouter/openai/gpt-6.3-astra`, `openrouter/google/gemini-4-carbon` |
-| `strong` | `anthropic/claude-opus-5-5`, `gemini/gemini-4-argon`, `openrouter/anthropic/claude-opus-5.5` |
+| `strong` | `anthropic/claude-opus-5-6`, `anthropic/claude-opus-5-5`, `gemini/gemini-4-argon`, `openrouter/anthropic/claude-opus-5.6`, `openrouter/anthropic/claude-opus-5.5` |
 
 ### `hub/balanced` (default)
 
 | Tier | Targets (in order) |
 |---|---|
-| `primary` | `anthropic/claude-sonnet-5-5`, `openai/gpt-6.2-sol`, `gemini/gemini-helium`, `openrouter/anthropic/claude-sonnet-5.5`, `openrouter/openai/gpt-6.2-sol`, `openrouter/google/gemini-helium` |
+| `primary` | `anthropic/claude-sonnet-5-6`, `anthropic/claude-sonnet-5-5`, `openai/gpt-6.2-sol`, `gemini/gemini-helium`, `openrouter/anthropic/claude-sonnet-5.6`, `openrouter/anthropic/claude-sonnet-5.5`, `openrouter/openai/gpt-6.2-sol`, `openrouter/google/gemini-helium` |
 | `cheap` | `deepseek/deepseek-v4-pro`, `deepseek/deepseek-flash`, `openrouter/deepseek/deepseek-v4-pro-0813`, `openrouter/deepseek/deepseek-v4.1-flash-1214`, `gemini/gemini-3.8-flash`, `anthropic/claude-haiku-5-5`, `openai/gpt-6-luna`, `openrouter/anthropic/claude-haiku-5.5`, `openrouter/openai/gpt-6-luna` |
 | `local` | `ollama/qwen3-coder`, `ollama/qwen3.5` |
 

@@ -67,6 +67,14 @@ pub struct ModelInfo {
     /// Alternative ids clients may send (e.g. dated snapshots).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
+    /// Thinking blocks are bound to the exact conversation they were written in
+    /// (Anthropic's history-editing check, ADR-018): any change to `system`, `tools` or
+    /// an earlier message makes the API reject the request. The hub then skips answer
+    /// rewrites that the client would send back as history (tool-call recovery).
+    /// A plain field, not a [`Capability`], so older binaries reading a newer
+    /// catalog ignore it instead of rejecting the provider.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub history_immutable: bool,
 }
 
 /// An official free tier (`[free_tier]` in a provider file).

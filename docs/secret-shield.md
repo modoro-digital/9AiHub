@@ -65,6 +65,14 @@ correctly (a private key's newlines become `\n`).
 The placeholder → value map exists only while the request runs. It is never logged, never written
 to disk and not kept for the session: every request carries the conversation, so it is masked again.
 
+Masking is the same on every turn: a placeholder is an HMAC of the value (keyed by this hub's admin
+token), so the same secret always gets the same placeholder, and a value found anywhere in a request
+is also masked wherever it shows up later in that request, even without its `NAME=` context. That
+covers a value the hub restored into an answer and the client now sends back in the assistant turn.
+The provider therefore gets back exactly what the model wrote, which Claude Opus 5.6 and Sonnet 5.6
+require (they reject a conversation whose earlier turns changed; ADR-018). Thinking blocks are
+never masked or restored.
+
 `mode = "mask"` never restores: the agent sees placeholders too. Use it where agents should never
 handle real secrets.
 

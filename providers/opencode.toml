@@ -46,6 +46,7 @@ context = 1000000
 input_per_mtok = 4.0
 output_per_mtok = 20.0
 caps = ["tools", "vision", "streaming", "thinking"]
+history_immutable = true
 
 [[models]]
 id = "gpt-5.5"
