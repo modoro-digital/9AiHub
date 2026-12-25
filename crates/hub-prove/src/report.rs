@@ -104,7 +104,7 @@ pub fn build(run: &ProveRun, attempts: &[ProveAttempt]) -> Report {
             } else {
                 cost / mine.len() as f64
             },
-            cost_per_pass: (passes > 0).then(|| cost / passes as f64),
+            cost_per_pass: (passes > 0).then_some(cost / passes as f64),
             median_secs: median(
                 valid
                     .iter()
