@@ -55,7 +55,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "5"
 uuid = { version = "1", features = ["v4", "v7"] }
-rand = "0.8"
+rand = "0.10"
 regex = "1"
 once_cell = "1"
 parking_lot = "0.12"
