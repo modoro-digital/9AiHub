@@ -4,7 +4,8 @@
 //! ```text
 //! model-radar --source api.json --providers providers --date YYYY-MM-DD --summary summary.md
 //!             [--mapping FILE] [--max-changes 40] [--max-new-per-provider 5]
-//!             [--max-ratio 5] [--new-within-days 60] [--dry-run true]
+//!             [--max-ratio 5] [--new-within-days 60] [--min-price-change 0.01]
+//!             [--min-limit-change 0.05] [--dry-run true]
 //! ```
 //! No network: the workflow downloads the source. Prints `applied=N needs_check=M` and exits 0
 //! whether or not anything changed; exits 1 on errors (bad source, an edit that does not validate).
@@ -20,7 +21,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: model-radar --source api.json --providers DIR --date YYYY-MM-DD --summary FILE\n\
          \x20      [--mapping FILE] [--max-changes N] [--max-new-per-provider N] [--max-ratio X]\n\
-         \x20      [--new-within-days N] [--dry-run true]"
+         \x20      [--new-within-days N] [--min-price-change F] [--min-limit-change F] [--dry-run true]"
     );
     ExitCode::from(2)
 }
@@ -101,6 +102,8 @@ fn run(args: &[String]) -> Result<(), String> {
         max_new_per_provider: num(&f, "max-new-per-provider", defaults.max_new_per_provider)?,
         max_ratio: num(&f, "max-ratio", defaults.max_ratio)?,
         new_within_days: num(&f, "new-within-days", defaults.new_within_days)?,
+        min_price_change: num(&f, "min-price-change", defaults.min_price_change)?,
+        min_limit_change: num(&f, "min-limit-change", defaults.min_limit_change)?,
         ..defaults
     };
     if opts.max_ratio.is_nan() || opts.max_ratio <= 1.0 {

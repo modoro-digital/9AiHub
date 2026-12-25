@@ -29,6 +29,8 @@ which the summary links next to each change.
 | Same, for a host or aggregator (policy `report`) | lists it in the PR body only |
 | A model we list is not there | lists it (report only, **never deleted**) |
 
+Differences smaller than 1% for a price or 5% for a limit are treated as rounding and ignored
+(currency conversion, or 1,000,000 vs 1,048,576 tokens); the summary counts them.
 Only fields both sides have are compared: the radar never adds a cache price or a `max_output`
 that our file leaves out. New models get `caps` from upstream flags (`tools` from `tool_call`,
 `vision` from image input, `thinking` from `reasoning`, `prompt_cache` when a cache price is
@@ -130,5 +132,6 @@ cargo run -p hub-registry --bin model-radar -- \
 ```
 
 `--dry-run true` writes only the summary. Other options: `--mapping FILE`, `--max-changes 40`,
-`--max-new-per-provider 5`, `--max-ratio 5`, `--new-within-days 60`. The tool itself makes no
+`--max-new-per-provider 5`, `--max-ratio 5`, `--new-within-days 60`, `--min-price-change 0.01`,
+`--min-limit-change 0.05`. The tool itself makes no
 network requests.

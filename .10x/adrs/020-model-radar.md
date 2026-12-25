@@ -53,6 +53,9 @@ off-peak, long-context). We must not pay for anything, store secrets, or push to
     appended as a `[[models]]` table preceded by `# from models.dev YYYY-MM-DD, unverified`,
     newest first, at most 5 per provider per run;
   - models we list that are missing upstream → **report only, never deleted**.
+* **Rounding is not a change**: price differences under 1% and limit differences under 5% are
+  ignored and counted (the first live run showed dozens of 1,000,000 vs 1,048,576 contexts and
+  currency-conversion residue such as 0.3 vs 0.29985).
 * **Guard rails** (a guarded change is listed under "Needs check" and **not** applied):
   a price that changes by more than 5× either way, drops to 0, or rises from 0; a new model whose
   price is 0. At most 40 applied changes per run (the rest are listed as deferred). A file or a

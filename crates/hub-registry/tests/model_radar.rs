@@ -251,9 +251,11 @@ fn bad_input_is_an_error() {
 #[test]
 fn no_changes_means_no_edits() {
     // Our files compared with themselves: build a source from the fixture providers.
-    let src = r#"{"hostco": {"models": {"vendor/model-a": {"cost": {"input": 0.3, "output": 0.6}, "limit": {"context": 100000}}}}}"#;
+    // Rounding-sized differences (0.03% price, 2.4% context) are ignored, not proposed.
+    let src = r#"{"hostco": {"models": {"vendor/model-a": {"cost": {"input": 0.2999, "output": 0.6}, "limit": {"context": 102400}}}}}"#;
     let m = Mapping::parse("[providers]\nhostco = { upstream = \"hostco\" }\n").expect("mapping");
     let out = radar::run(src, &files(), &m, &Options::new("2026-12-25")).expect("run");
     assert!(out.edited.is_empty());
     assert!(!out.report.has_edits());
+    assert_eq!(out.report.minor, 2);
 }

@@ -81,6 +81,10 @@ pub struct Options {
     pub max_ratio: f64,
     /// Only upstream models released within this many days count as new.
     pub new_within_days: i64,
+    /// Price differences below this fraction are rounding (e.g. currency conversion): ignored.
+    pub min_price_change: f64,
+    /// Context / max-output differences below this fraction are ignored (1M vs 1,048,576).
+    pub min_limit_change: f64,
 }
 
 impl Options {
@@ -91,6 +95,8 @@ impl Options {
             max_new_per_provider: 5,
             max_ratio: 5.0,
             new_within_days: 60,
+            min_price_change: 0.01,
+            min_limit_change: 0.05,
         }
     }
 }
@@ -247,6 +253,8 @@ pub struct Report {
     pub compared: usize,
     /// Source entries that could not be read.
     pub unreadable: usize,
+    /// Differences below [`Options::min_price_change`] / [`Options::min_limit_change`].
+    pub minor: usize,
 }
 
 impl Report {
@@ -285,6 +293,16 @@ fn days(date: &str) -> Option<i64> {
 fn differs(a: f64, b: f64) -> bool {
     let diff = (a - b).abs();
     diff > 1e-9 && diff > 1e-6 * a.abs().max(b.abs())
+}
+
+/// Relative change, against the larger value (0 when both are 0).
+fn rel_change(a: f64, b: f64) -> f64 {
+    let m = a.abs().max(b.abs());
+    if m == 0.0 {
+        0.0
+    } else {
+        (a - b).abs() / m
+    }
 }
 
 fn price_guard(old: f64, new: f64, max_ratio: f64) -> Option<String> {
@@ -437,6 +455,7 @@ fn compare_model(
     up_key: &str,
     up: &SrcModel,
     opts: &Options,
+    minor: &mut usize,
 ) -> Vec<Change> {
     let mut out = Vec::new();
     let cost = up.cost.clone().unwrap_or_default();
@@ -461,13 +480,24 @@ fn compare_model(
         if !differs(old, new) {
             continue;
         }
+        if rel_change(old, new) < opts.min_price_change {
+            *minor += 1;
+            continue;
+        }
         let mut c = ctx.change(&ours.id, up_key, ChangeKind::Price { field, old, new });
         c.reason = price_guard(old, new, opts.max_ratio);
         out.push(c);
     }
     let lim = up.limit.clone().unwrap_or_default();
+    let mut small = |old: u64, new: u64| {
+        let tiny = rel_change(old as f64, new as f64) < opts.min_limit_change;
+        if tiny {
+            *minor += 1;
+        }
+        tiny
+    };
     if let Some(new) = limit(lim.context) {
-        if new != ours.context {
+        if new != ours.context && !small(ours.context, new) {
             out.push(ctx.change(
                 &ours.id,
                 up_key,
@@ -480,7 +510,7 @@ fn compare_model(
         }
     }
     if let (Some(old), Some(new)) = (ours.max_output, limit(lim.output)) {
-        if new != old {
+        if new != old && !small(old, new) {
             out.push(ctx.change(
                 &ours.id,
                 up_key,
@@ -603,7 +633,7 @@ pub fn run(
                     .push(m.id.clone());
                 continue;
             };
-            for c in compare_model(&ctx, m, up_key, &up.models[up_key], opts) {
+            for c in compare_model(&ctx, m, up_key, &up.models[up_key], opts, &mut report.minor) {
                 match (&c.kind, &c.reason) {
                     (_, Some(_)) => report.needs_check.push(c),
                     (ChangeKind::Price { .. }, None) => prices.push(c),
@@ -832,7 +862,7 @@ pub fn summary_markdown(r: &Report, opts: &Options) -> String {
         .count();
     let _ = writeln!(
         out,
-        "- Applied: **{}** ({} price/limit updates, {} new model(s))\n- Needs check (not applied): **{}**\n- Deferred (over the cap): {}\n- New models reported only: {}\n- Listed by us, missing upstream: {}\n",
+        "- Applied: **{}** ({} price/limit updates, {} new model(s))\n- Needs check (not applied): **{}**\n- Deferred (over the cap): {}\n- New models reported only: {}\n- Listed by us, missing upstream: {}\n- Ignored as rounding (price < {}%, limits < {}%): {}\n",
         r.applied.len(),
         r.applied.len() - news,
         news,
@@ -840,6 +870,9 @@ pub fn summary_markdown(r: &Report, opts: &Options) -> String {
         r.deferred.len(),
         r.new_reported.values().map(Vec::len).sum::<usize>(),
         r.missing_upstream.values().map(Vec::len).sum::<usize>(),
+        opts.min_price_change * 100.0,
+        opts.min_limit_change * 100.0,
+        r.minor,
     );
     if !r.needs_check.is_empty() {
         out.push_str("### Needs check (not applied)\n\n");

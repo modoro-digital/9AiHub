@@ -14,7 +14,8 @@ configuration.
   and opens or updates one pull request from `bot/model-radar` with proposed price, context-window
   and new-model edits and a summary linking each change to its source. A person reviews and merges;
   nothing is merged automatically. Price moves over 5×, to or from 0, are listed as "needs check"
-  and not applied; at most 40 edits per run; models missing upstream are reported, never deleted;
+  and not applied; differences under 1% (prices) or 5% (limits) are ignored as rounding; at most
+  40 edits per run; models missing upstream are reported, never deleted;
   `# model-radar: pinned` opts a file or model out. New `model-radar` bin in `hub-registry`
   (no network, reads a downloaded file). See [docs/model-radar.md](docs/model-radar.md) and
   [ADR-020](.10x/adrs/020-model-radar.md).
