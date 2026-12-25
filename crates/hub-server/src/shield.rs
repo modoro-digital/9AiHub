@@ -321,7 +321,14 @@ pub(crate) struct ShieldInputs {
 }
 
 /// Find secrets in `text` (non-overlapping, sorted).
+#[cfg(test)]
 pub(crate) fn find(text: &str, inputs: &ShieldInputs) -> Vec<Found> {
+    find_with(text, inputs, &[])
+}
+
+/// [`find`], plus exact matches of `learned`: values already detected earlier in the
+/// same request (see [`Masker::mask_str`]).
+fn find_with(text: &str, inputs: &ShieldInputs, learned: &[&str]) -> Vec<Found> {
     let mut all: Vec<(Found, usize)> = Vec::new();
     for (order, rule) in rules().iter().enumerate() {
         for caps in rule.re.captures_iter(text) {
@@ -369,6 +376,18 @@ pub(crate) fn find(text: &str, inputs: &ShieldInputs) -> Vec<Found> {
                     kind: "stored_secret",
                 },
                 // Exact matches win over a pattern match of the same span.
+                0,
+            ));
+        }
+    }
+    for s in learned {
+        for (i, _) in text.match_indices(s) {
+            all.push((
+                Found {
+                    start: i,
+                    end: i + s.len(),
+                    kind: "known_secret",
+                },
                 0,
             ));
         }
@@ -457,8 +476,24 @@ impl<'a> Masker<'a> {
     }
 
     /// Masked copy of `text`, or `None` when it holds no secret.
+    ///
+    /// A value already detected earlier in this request is masked wherever it shows up
+    /// again, even without the context its pattern needs (e.g. a password the model
+    /// wrote as a placeholder, that the client got back restored and now resends
+    /// bare in the assistant turn). This keeps masking prefix-stable (ADR-018): text
+    /// at a position only depends on what comes before it, so earlier turns are sent
+    /// byte for byte the same on every later turn.
     pub fn mask_str(&mut self, text: &str) -> Option<String> {
-        let found = find(text, self.inputs);
+        let found = {
+            let mut learned: Vec<&str> = self
+                .by_value
+                .keys()
+                .map(String::as_str)
+                .filter(|v| v.len() >= MIN_EXACT_LEN)
+                .collect();
+            learned.sort_unstable();
+            find_with(text, self.inputs, &learned)
+        };
         if found.is_empty() {
             return None;
         }
@@ -1052,6 +1087,38 @@ mod tests {
         assert!(find(&format!("stripe {k}"), &inp).is_empty());
         let live = fx(&["sk_", "live_", "51HxY2bC3dE4fG5hI6jK7lM8"]);
         assert_eq!(find(&format!("stripe {live}"), &inp).len(), 1);
+    }
+
+    #[test]
+    fn learned_values_are_masked_later_in_the_request_only() {
+        // An `.env` value: only the `env_secret` rule finds it, and only after `NAME=`.
+        let pw = fx(&["Qm7", "vX2", "pL9", "tR4", "zK8"]);
+        let inp = inputs(&[], &[]);
+        let turns = [
+            format!("before: {pw}"),
+            format!("DB_PASSWORD={pw}"),
+            format!("restored by the hub: {pw}"),
+        ];
+        let mask_all = |n: usize| -> Vec<String> {
+            let mut m = Masker::new(&inp);
+            turns[..n]
+                .iter()
+                .map(|t| m.mask_str(t).unwrap_or_else(|| t.clone()))
+                .collect()
+        };
+        let three = mask_all(3);
+        // Before the value was seen it stays as it was; after, it is masked bare too.
+        assert_eq!(three[0], turns[0]);
+        assert!(
+            !three[1].contains(&pw) && !three[2].contains(&pw),
+            "{three:?}"
+        );
+        assert_eq!(
+            placeholder_re().find(&three[1]).unwrap().as_str(),
+            placeholder_re().find(&three[2]).unwrap().as_str()
+        );
+        // Prefix-stable (ADR-018): a shorter history masks to a prefix of a longer one.
+        assert_eq!(mask_all(2)[..], three[..2]);
     }
 
     fn request_with(secret: &str) -> ChatRequest {

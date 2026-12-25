@@ -130,6 +130,7 @@ router tests check that every target exists in the registry.
 | `cache_write_per_mtok` | float | no | Cache-write price. Defaults to 1.25× input when costing. |
 | `caps` | array | no | Any of `tools`, `vision`, `streaming`, `thinking`, `prompt_cache`. The router skips models without `tools` for requests that carry tools, and without `vision` for requests with images. **List capabilities accurately.** |
 | `aliases` | array of strings | no | Other ids clients may send (dated snapshots, legacy names). |
+| `history_immutable` | bool | no | Default `false`. `true` when the provider rejects a conversation whose earlier turns changed (Anthropic's history-editing check, e.g. Claude Opus 5.6). The hub then never rewrites that model's answers (no tool-call recovery), so the client sends back exactly what the model wrote (ADR-018). |
 
 ### Free tier (`[free_tier]`)
 

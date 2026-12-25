@@ -814,6 +814,12 @@ async fn run_attempts(
             continue;
         };
         let who = format!("{}/{} via '{}'", a.provider, a.model, account.label);
+        // ADR-018: the client sends answers back as history, so a model whose thinking is
+        // bound to the exact conversation must get back exactly what it wrote: no
+        // tool-call recovery for it.
+        let history_immutable = provider
+            .model(&a.model)
+            .is_some_and(|m| m.history_immutable);
         let fail_with = |failures: &mut Vec<Failure>, msg: &str, class: ErrorClass| {
             failures.push(Failure {
                 summary: format!("{who}: {msg}"),
@@ -1033,6 +1039,7 @@ async fn run_attempts(
             let recovered = ctx
                 .recover_tools
                 .as_ref()
+                .filter(|_| !history_immutable)
                 .map_or(0, |t| recover_response(&mut resp_ir, t));
             if ctx.empty_failover && n < attempts.len() && is_empty_reply(&resp_ir) {
                 report_failure(&st, a, ErrorClass::Transient, None, EMPTY_REPLY_MSG);
@@ -1095,6 +1102,9 @@ async fn run_attempts(
         ctx.set_attempt(a, n);
         ctx.log.route_reason = explain(&a.reason, &failures);
         ctx.reservation = reservation.take();
+        if history_immutable {
+            ctx.recover_tools = None;
+        }
         let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(64);
         let attempt = a.clone();
         tokio::spawn(pump(
