@@ -1,5 +1,8 @@
 # verified: 2026-12-21 https://platform.claude.com/docs/en/models/overview
 # verified: 2026-12-21 https://platform.claude.com/docs/en/about-claude/pricing
+# verified: 2026-12-25 https://platform.claude.com/docs/en/about-claude/models/overview (Opus 5.6, Sonnet 5.6)
+# verified: 2026-12-25 https://platform.claude.com/docs/en/about-claude/pricing (Opus 5.6, Sonnet 5.6)
+# verified: 2026-12-25 https://platform.claude.com/docs/en/models/opus-5-6/migration-guide (append-only history)
 # Prices in USD per 1M tokens. cache_write = 5-minute cache write price.
 # Haiku 5.5 is tiered: prompts >100k tokens bill at 5x; the ≤100k rate is listed here.
 id = "anthropic"
@@ -24,6 +27,31 @@ output_per_mtok = 40.0
 cache_read_per_mtok = 0.20
 cache_write_per_mtok = 10.0
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+history_immutable = true
+
+[[models]]
+id = "claude-opus-5-6"
+name = "Claude Opus 5.6"
+context = 1000000
+max_output = 128000
+input_per_mtok = 4.0
+output_per_mtok = 20.0
+cache_read_per_mtok = 0.20
+cache_write_per_mtok = 5.0
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+history_immutable = true
+
+[[models]]
+id = "claude-sonnet-5-6"
+name = "Claude Sonnet 5.6"
+context = 1000000
+max_output = 128000
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+cache_read_per_mtok = 0.10
+cache_write_per_mtok = 2.50
+caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+history_immutable = true
 
 [[models]]
 id = "claude-opus-5-5"
@@ -35,6 +63,7 @@ output_per_mtok = 20.0
 cache_read_per_mtok = 0.20
 cache_write_per_mtok = 5.0
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+history_immutable = true
 
 [[models]]
 id = "claude-sonnet-5-5"
@@ -46,6 +75,7 @@ output_per_mtok = 10.0
 cache_read_per_mtok = 0.10
 cache_write_per_mtok = 2.50
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
+history_immutable = true
 
 [[models]]
 id = "claude-haiku-5-5"

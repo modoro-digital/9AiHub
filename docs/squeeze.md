@@ -81,6 +81,15 @@ Earlier versions (before `SQUEEZE_VERSION` 2) skipped tool results inside the ca
 like Claude Code mark their newest turn on every request, so that rule left almost nothing to
 squeeze. `SqueezeStats::results_cache_protected` is kept for compatibility and is always 0.
 
+**Append-only history (Claude Opus 5.6, Sonnet 5.6, ADR-018).** These models bind each thinking
+block to the exact conversation before it and answer `400 ... bound to a different conversation`
+when an earlier turn changed. Because Squeeze re-squeezes the whole history the same way every
+turn, earlier turns reach the provider byte for byte unchanged, so the check passes. Squeezing only
+the newest turn would be the bug here: the newest result would be sent squeezed once and raw on
+the next turn. Changing `[squeeze]` settings, or upgrading to a different `SQUEEZE_VERSION`, in the
+middle of a conversation does change old turns once: on these models that conversation then
+fails; start a new one.
+
 ## Robustness
 
 Squeeze reads content that the agent fetched from anywhere (repositories, web pages), so it must

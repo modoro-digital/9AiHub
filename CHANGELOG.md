@@ -20,6 +20,9 @@ The team and free-tier release. Highlights:
 - **Runaway Guard** stops looping or overspending agent sessions; **Secret Shield** masks keys and
   tokens before a request leaves your machine and restores them in the answer.
 - **Prove** (stage 1): replay your own commits on several models, graded by your own tests.
+- **Claude Opus 5.6 and Sonnet 5.6**: routable by name, first in `hub/best` (strong tier) and
+  `hub/balanced`, and safe with their append-only history check (Squeeze, Secret Shield and
+  tool-call recovery never change earlier turns).
 - **Decision router** (experimental, off by default): a small local or hosted model (Jev, Ollaya, any chat model) sends easy turns to cheap models and hard ones to strong models.
 - **Signed model & price catalog** (switched on once the maintainers publish its signing key),
   **CLI Bridge** (experimental, opt-in) and a **Homebrew** tap for the CLI.
@@ -29,6 +32,17 @@ up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 d
 `config.toml` from 0.2.0 keeps working.
 
 ### Added
+- **Claude Opus 5.6 and Claude Sonnet 5.6** (ADR-018): `claude-opus-5-6` and `claude-sonnet-5-6`
+  on Anthropic (1M context, 128K output, $4/$20 and $2/$10 per 1M tokens, cache reads $0.20 /
+  $0.10) and `anthropic/claude-opus-5.6` / `anthropic/claude-sonnet-5.6` on OpenRouter. Before,
+  these ids fell through to `hub/balanced`. `hub/best` tries Opus 5.6 before Opus 5.5 in its
+  `strong` tier; `hub/balanced` and `hub/subscription` try Sonnet 5.6 before Sonnet 5.5. The 5.5
+  models stay. New optional model field `history_immutable` in provider files (set on the 5.6, 5.5
+  and Fable 5.2 Claude models): those models reject a conversation whose earlier turns changed, so
+  the hub never rewrites their answers (no tool-call recovery for them). A wiremock test replays a
+  three-turn agent conversation with Squeeze and Secret Shield on and checks that every earlier
+  turn, thinking blocks and signatures included, reaches the model unchanged.
+  `scripts/smoke-claude-5-6.sh` checks the same with your own key.
 - **Decision router** (experimental, off by default; ADR-017,
   [docs/decision-router.md](docs/decision-router.md)): a new combo strategy `decision` with
   `class = "easy" | "hard"` per target. Before planning, the hub asks a small decision model about
@@ -300,6 +314,11 @@ up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 d
     public access is on.
 
 ### Fixed
+- **Secret Shield: a restored secret could go upstream unmasked on the next turn.** With
+  `mask_restore`, a value that only a context pattern finds (a `.env` line such as
+  `DB_PASSWORD=…`) was restored into the answer, and when the client sent that answer back the
+  bare value no longer matched. A value detected anywhere in a request is now also masked wherever
+  it appears later in the same request, so the provider gets back exactly what the model wrote.
 - **Concurrent requests could overshoot a tier's daily budget.** Each attempt now reserves its
   estimated cost (input tokens plus an output allowance capped by `max_tokens`) before dispatch,
   the tier counts `spent + reserved` against its cap, and the reservation is settled to the actual

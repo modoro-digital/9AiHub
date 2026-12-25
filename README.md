@@ -161,20 +161,20 @@ Full walkthrough: [docs/getting-started.md](docs/getting-started.md).
 
 Send the model name `hub/<profile>` and 9AIHub walks the profile's tiers in order. Inside a tier,
 targets are tried in order, and each provider's accounts are rotated round-robin. Send a concrete name
-instead (`anthropic/claude-sonnet-5-5`, or just `claude-sonnet-5-5`) to bypass profiles.
+instead (`anthropic/claude-sonnet-5-6`, or just `claude-sonnet-5-6`) to bypass profiles.
 
 **`hub/best`**: strongest models first; falls back only on failure.
 
 | Tier | Targets |
 |---|---|
 | frontier | Claude Fable 5.2, GPT-6.3 Astra, Gemini 4 Carbon (direct, then via OpenRouter) |
-| strong | Claude Opus 5.5, Gemini 4 Argon, Claude Opus 5.5 via OpenRouter |
+| strong | Claude Opus 5.6, Claude Opus 5.5, Gemini 4 Argon (direct, then via OpenRouter) |
 
 **`hub/balanced`** (default): strong mid-size models, then cheap providers, then local.
 
 | Tier | Targets |
 |---|---|
-| primary | Claude Sonnet 5.5, GPT-6.2 Sol, Gemini Helium (direct, then via OpenRouter) |
+| primary | Claude Sonnet 5.6, Claude Sonnet 5.5, GPT-6.2 Sol, Gemini Helium (direct, then via OpenRouter) |
 | cheap | DeepSeek V4 Pro, DeepSeek V4.1 Flash (direct, then OpenRouter), Gemini 3.8 Flash, Claude Haiku 5.5, GPT-6 Luna, … |
 | local | Ollama `qwen3-coder`, `qwen3.5` |
 

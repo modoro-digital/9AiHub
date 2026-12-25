@@ -81,7 +81,7 @@ pub struct Profile {
 /// no other profile includes bridges), `cheap`, `free`.
 ///
 /// Every target is a `provider/model` pair listed in the built-in registry
-/// (enforced by tests). Model ids were verified on 2026-12-21; see `/providers`.
+/// (enforced by tests). Model ids were verified on 2026-12-21 (Claude 5.6: 2026-12-25); see `/providers`.
 pub fn default_profiles() -> Vec<Profile> {
     fn tier(name: &str, targets: &[&str]) -> Tier {
         Tier {
@@ -103,9 +103,11 @@ pub fn default_profiles() -> Vec<Profile> {
     ];
     let local_targets = ["ollama/qwen3-coder", "ollama/qwen3.5"];
     let balanced_primary = [
+        "anthropic/claude-sonnet-5-6",
         "anthropic/claude-sonnet-5-5",
         "openai/gpt-6.2-sol",
         "gemini/gemini-helium",
+        "openrouter/anthropic/claude-sonnet-5.6",
         "openrouter/anthropic/claude-sonnet-5.5",
         "openrouter/openai/gpt-6.2-sol",
         "openrouter/google/gemini-helium",
@@ -147,8 +149,10 @@ pub fn default_profiles() -> Vec<Profile> {
                 tier(
                     "strong",
                     &[
+                        "anthropic/claude-opus-5-6",
                         "anthropic/claude-opus-5-5",
                         "gemini/gemini-4-argon",
+                        "openrouter/anthropic/claude-opus-5.6",
                         "openrouter/anthropic/claude-opus-5.5",
                     ],
                 ),
@@ -1837,6 +1841,7 @@ mod tests {
             cache_write_per_mtok: None,
             caps: caps.to_vec(),
             aliases: vec![],
+            history_immutable: false,
         }
     }
 
@@ -2871,7 +2876,8 @@ mod tests {
         assert_eq!(ids(&p), vec!["or:openrouter/anthropic/claude-opus-5.5"]);
         let p = r.plan(&req("hub/balanced"), now).expect("plan");
         assert_eq!(p[0].provider, "openrouter");
-        assert_eq!(p[0].model, "anthropic/claude-sonnet-5.5");
+        assert_eq!(p[0].model, "anthropic/claude-sonnet-5.6");
+        assert_eq!(p[1].model, "anthropic/claude-sonnet-5.5");
         assert!(p[0].reason.contains("skipped: "), "{}", p[0].reason);
         assert!(p.len() <= MAX_ATTEMPTS);
         // A bare OpenRouter slug resolves via find_model.
@@ -2879,6 +2885,40 @@ mod tests {
             .plan(&req("anthropic/claude-opus-5.5"), now)
             .expect("plan");
         assert_eq!(ids(&p), vec!["or:openrouter/anthropic/claude-opus-5.5"]);
+    }
+
+    #[test]
+    fn claude_5_6_is_routable_and_preferred() {
+        let r = Router::new(Arc::new(Registry::builtin()), RouterConfig::default());
+        r.set_accounts(vec![acct("an", "anthropic", "Work")]);
+        let now = Instant::now();
+        for id in ["claude-opus-5-6", "anthropic/claude-opus-5-6"] {
+            let p = r.plan(&req(id), now).expect("plan");
+            assert_eq!(ids(&p), vec!["an:anthropic/claude-opus-5-6"], "{id}");
+        }
+        let p = r.plan(&req("claude-sonnet-5-6"), now).expect("plan");
+        assert_eq!(ids(&p), vec!["an:anthropic/claude-sonnet-5-6"]);
+        // hub/best: Fable 5.2 (frontier), then Opus 5.6 before Opus 5.5 (strong).
+        let p = r.plan(&req("hub/best"), now).expect("plan");
+        let models: Vec<&str> = p.iter().map(|a| a.model.as_str()).collect();
+        assert_eq!(
+            models[..3],
+            ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5"]
+        );
+        // hub/balanced: Sonnet 5.6 first, Sonnet 5.5 right behind it.
+        let p = r.plan(&req("hub/balanced"), now).expect("plan");
+        assert_eq!(p[0].model, "claude-sonnet-5-6");
+        assert_eq!(p[1].model, "claude-sonnet-5-5");
+        let reg = Registry::builtin();
+        for (prov, id) in [
+            ("anthropic", "claude-opus-5-6"),
+            ("anthropic", "claude-sonnet-5-6"),
+            ("openrouter", "anthropic/claude-opus-5.6"),
+            ("openrouter", "anthropic/claude-sonnet-5.6"),
+        ] {
+            let m = reg.get(prov).and_then(|p| p.model(id)).expect(id);
+            assert!(m.history_immutable, "{prov}/{id}");
+        }
     }
 
     #[test]
