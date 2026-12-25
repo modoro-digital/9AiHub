@@ -32,7 +32,7 @@ jobs:
     name: docker compose config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate deploy/docker-compose.yml
         working-directory: deploy
@@ -54,7 +54,7 @@ jobs:
     env:
       IMAGE: 9aihub:ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v3
 
