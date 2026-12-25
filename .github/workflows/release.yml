@@ -176,7 +176,7 @@ jobs:
 
       # Build only; the publish job attaches the bundles to one draft release.
       # Unsigned for now: no Apple/Windows signing secrets are configured.
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
