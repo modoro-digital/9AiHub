@@ -23,6 +23,7 @@ you changed `default_profile`.
 | OpenCode | `opencode` | auto | `model`, `small_model` | `~/.config/opencode`, `~/.local/share/opencode`, `opencode` |
 | Qwen Code | `qwen-code` | auto | `model` | `~/.qwen`, `qwen` |
 | Factory Droid | `droid` | auto | `primary`, `fast`, `strong` | `~/.factory`, `droid` |
+| DeepSeek Harness | `deepseek-harness` (alias `dsh`) | auto | – (see below) | `~/.dsh`, `dsh` |
 | Cline | `cline` | manual | – | `~/.cline`, extension `saoudrizwan.claude-dev` |
 | Kilo Code | `kilo-code` | manual | – | extension `kilocode.kilo-code`, `kilo` |
 | Roo Code | `roo-code` | manual | – | extension `rooveterinaryinc.roo-cline` |
@@ -261,6 +262,37 @@ Sources: [Model providers](https://qwenlm.github.io/qwen-code-docs/en/users/conf
 them with `/model` in droid. Entries you added yourself are untouched.
 
 Source: [Custom models (BYOK)](https://docs.factory.ai/model-independence/byok)
+
+## DeepSeek Harness (auto)
+
+**File:** `~/.dsh/.env` (`$DSH_HOME/.env`; a custom `DSH_HOME` is not followed, add the lines there
+by hand). `9aihub connect dsh` is the same as `9aihub connect deepseek-harness`.
+
+```dotenv
+DEEPSEEK_BASE_URL=http://127.0.0.1:31391
+DEEPSEEK_API_KEY=sk-hub-…
+```
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`, MIT) loads this file at
+start (`dsh web`, `npx @deepseek-ai/dsh web` and the desktop app), so restart it after connecting.
+Its built-in DeepSeek route speaks **Anthropic Messages**: it posts to `<base>/v1/messages` with the
+key in `x-api-key`. Other lines in the file are kept as they are.
+
+- **Models:** dsh has no model variable. It keeps sending `deepseek-flash` and `deepseek-v4-pro`,
+  which the router sends to your DeepSeek account (or any provider listing them, else the default
+  profile). To use another target, add a hub `model_map`, e.g. `"deepseek-*" = "hub/best"`.
+- **A saved key wins.** A key saved on dsh's **Settings → Models** page
+  (`~/.dsh/.credentials.yaml`) or an exported `DEEPSEEK_API_KEY` outranks `.env`, and requests then
+  fail with 401. Clear it (**Clear API key**) or unset the variable; `connect` warns about a saved key.
+- **Account sign-in** uses the same base URL, so DeepSeek account chat does not work while
+  connected; use the API-key route.
+- Custom providers in `profiles/<profile>/cordis.patch.yml` (OpenAI Chat, Responses, Anthropic
+  Messages) also work with `http://127.0.0.1:31391/v1`, but 9AIHub does not edit that file.
+
+Sources: [`dsh-llm-deepseek` (`baseURL`, `$DEEPSEEK_BASE_URL`)](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/llm/llm-deepseek/README.md),
+[app boot (`$DSH_HOME/.env`)](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/boot/app-boot/README.md),
+[credential precedence](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/credentials/credentials-local/README.md),
+[Configure models](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/guide/providers.md)
 
 ## Kilo Code (manual)
 

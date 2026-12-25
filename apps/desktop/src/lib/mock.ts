@@ -587,6 +587,13 @@ const clients: MockClient[] = [
       slot("strong", "Strong", "Optional third custom model, e.g. hub/best.", "customModels[id=9aihub-strong]"),
     ],
   }),
+  mc("deepseek-harness", "DeepSeek Harness", "DeepSeek's open-source agent harness (dsh). Its DeepSeek route talks Anthropic Messages to 9AIHub.", {
+    mode: "auto",
+    detected: true,
+    protocol: "anthropic",
+    config_path: "~/.dsh/.env",
+    docs_url: "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/llm/llm-deepseek/README.md",
+  }),
   mc("cline", "Cline", "Autonomous coding agent for VS Code, via its OpenAI Compatible provider.", {
     mode: "manual",
     detected: true,
@@ -675,6 +682,8 @@ function mockInstructions(c: MockClient, ov: Record<string, string>): string {
             return { id: `9aihub-${s.key}`, model: m, displayName: `9AIHub · ${m}`, provider: "anthropic", baseUrl: MOCK_BASE, apiKey: MOCK_KEY };
           }),
       })}\n(Docs: ${c.docs_url})`;
+    case "deepseek-harness":
+      return `Run \`9aihub connect deepseek-harness\` (or \`9aihub connect dsh\`), or add these lines to ~/.dsh/.env ($DSH_HOME/.env if you set DSH_HOME):\nDEEPSEEK_BASE_URL=${MOCK_BASE}\nDEEPSEEK_API_KEY=${MOCK_KEY}\nThen restart \`dsh web\` or the desktop app. dsh keeps its own model names (deepseek-flash, deepseek-v4-pro); 9AIHub routes them, or add a model_map such as "deepseek-*" = "hub/best". A key saved on dsh's Settings → Models page wins over this file: clear it (Clear API key). (Docs: ${c.docs_url})`;
     case "continue":
       return `Add this model to ~/.continue/config.yaml (if the file already exists, add only the entry under \`models:\`):\nname: 9AIHub\nversion: 1.0.0\nschema: v1\nmodels:\n  - name: 9AIHub ${model}\n    provider: openai\n    model: ${model}\n    apiBase: ${base}\n    apiKey: ${MOCK_KEY}\n    roles:\n      - chat\n      - edit\n      - apply\n(Docs: ${c.docs_url})`;
     case "aider":

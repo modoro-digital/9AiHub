@@ -464,6 +464,7 @@ https://hub.example.com` за любым обратным прокси с TLS, �
 | **OpenCode** | Авто + маппинг моделей | Добавляет провайдера `9aihub` (`@ai-sdk/openai-compatible`), `model` и при желании `small_model` в `~/.config/opencode/opencode.json`. |
 | **Qwen Code** | Авто + маппинг моделей | Добавляет запись `modelProviders.openai`, выбирает тип аутентификации OpenAI и задаёт `model.name` в `~/.qwen/settings.json`. |
 | **Factory Droid** | Авто + маппинг моделей | Добавляет до трёх записей `9AIHub · <model>` в `customModels` в `~/.factory/settings.json`. |
+| **DeepSeek Harness** | Авто | Задаёт `DEEPSEEK_BASE_URL` и `DEEPSEEK_API_KEY` в `~/.dsh/.env` (`9aihub connect dsh`). Маршрут DeepSeek работает по Anthropic Messages; `deepseek-*` можно перенаправить через `model_map`. |
 | **Cline**, **Roo Code**, **Kilo Code** | Вручную | Провайдер OpenAI Compatible с base URL `http://127.0.0.1:31391/v1` и вашим ключом `sk-hub-…`. Эти расширения хранят настройки в хранилище редактора, поэтому записать их мы не можем. |
 | **Continue** | Вручную | Модель `provider: openai` с `apiBase` в `~/.continue/config.yaml`. |
 | **Zed** | Вручную | `language_models.openai_compatible` в настройках Zed; ключ вводится в Agent Panel. |
@@ -660,7 +661,7 @@ claude login                      # the vendor's own sign-in, once
 
 ### Какие инструменты поддерживаются?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code и Factory Droid подключаются автоматически. Для Cline, Roo
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid и DeepSeek Harness подключаются автоматически. Для Cline, Roo
 Code, Kilo Code, Continue, Zed, Crush, Goose и Aider нужно несколько ручных шагов, которые 9AIHub
 печатает за вас. Любой другой инструмент, говорящий на OpenAI Chat Completions, OpenAI Responses API или Anthropic
 Messages, тоже работает. Cursor — нет, потому что он вызывает пользовательские эндпоинты со своих серверов.

@@ -134,7 +134,7 @@ function HubStrip() {
   return (
     <Card className="mb-6 overflow-hidden">
       <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] md:divide-x md:divide-y-0">
-        <EndpointField label="Anthropic base URL" hint="Claude Code, Droid" value={base} />
+        <EndpointField label="Anthropic base URL" hint="Claude Code, Droid, DeepSeek Harness" value={base} />
         <EndpointField label="OpenAI base URL" hint="OpenCode, Qwen Code, Cline, Continue, …" value={base ? `${base}/v1` : undefined} />
         <KeyField value={conn.data?.api_key || status.data?.api_key} />
       </div>

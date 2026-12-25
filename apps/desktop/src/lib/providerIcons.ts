@@ -240,6 +240,7 @@ const CLIENT_ICONS: Record<string, string> = {
   codex: i_codex,
   opencode: i_opencode,
   "qwen-code": i_qwen,
+  "deepseek-harness": i_deepseek,
   cline: i_cline,
   "kilo-code": i_kilocode,
   "roo-code": i_roocode,

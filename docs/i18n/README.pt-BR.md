@@ -466,6 +466,7 @@ https://hub.example.com` atrás de qualquer proxy reverso com TLS, com a unit do
 | **OpenCode** | Automática + mapeamento de modelos | Adiciona um provedor `9aihub` (`@ai-sdk/openai-compatible`), `model` e opcionalmente `small_model` em `~/.config/opencode/opencode.json`. |
 | **Qwen Code** | Automática + mapeamento de modelos | Adiciona uma entrada `modelProviders.openai`, seleciona o tipo de autenticação OpenAI e define `model.name` em `~/.qwen/settings.json`. |
 | **Factory Droid** | Automática + mapeamento de modelos | Adiciona até três entradas `9AIHub · <model>` em `customModels` no `~/.factory/settings.json`. |
+| **DeepSeek Harness** | Automática | Define `DEEPSEEK_BASE_URL` e `DEEPSEEK_API_KEY` em `~/.dsh/.env` (`9aihub connect dsh`). A rota DeepSeek fala Anthropic Messages; mapeie `deepseek-*` com `model_map`. |
 | **Cline**, **Roo Code**, **Kilo Code** | Manual | Provedor OpenAI Compatible com base URL `http://127.0.0.1:31391/v1` e sua chave `sk-hub-…`. Essas extensões guardam as configurações no armazenamento do editor, então não conseguimos escrevê-las. |
 | **Continue** | Manual | Um modelo `provider: openai` com `apiBase` em `~/.continue/config.yaml`. |
 | **Zed** | Manual | `language_models.openai_compatible` nas configurações do Zed; a chave vai no Agent Panel. |
@@ -663,7 +664,7 @@ Veja [Privacidade e segurança](#privacy--security).
 
 ### Quais ferramentas funcionam?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code e Factory Droid se conectam automaticamente. Cline, Roo
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid e DeepSeek Harness se conectam automaticamente. Cline, Roo
 Code, Kilo Code, Continue, Zed, Crush, Goose e Aider pedem alguns passos manuais que o 9AIHub imprime
 para você. Qualquer outra ferramenta que fale OpenAI Chat Completions, a OpenAI Responses API ou Anthropic
 Messages também funciona. O Cursor não, porque chama endpoints personalizados a partir dos próprios servidores.

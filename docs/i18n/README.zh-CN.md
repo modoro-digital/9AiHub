@@ -440,6 +440,7 @@ compose 文件会拉取 `ghcr.io/modoro-digital/9aihub`（linux/amd64 和 linux/
 | **OpenCode** | 自动 + 模型映射 | 在 `~/.config/opencode/opencode.json` 中添加 `9aihub` provider（`@ai-sdk/openai-compatible`）、`model`，以及可选的 `small_model`。 |
 | **Qwen Code** | 自动 + 模型映射 | 在 `~/.qwen/settings.json` 中添加 `modelProviders.openai` 条目，选择 OpenAI 认证类型并设置 `model.name`。 |
 | **Factory Droid** | 自动 + 模型映射 | 在 `~/.factory/settings.json` 的 `customModels` 中添加最多三个 `9AIHub · <model>` 条目。 |
+| **DeepSeek Harness** | 自动 | 在 `~/.dsh/.env` 中设置 `DEEPSEEK_BASE_URL` 和 `DEEPSEEK_API_KEY`（`9aihub connect dsh`）。其 DeepSeek 路由使用 Anthropic Messages；可用 `model_map` 映射 `deepseek-*`。 |
 | **Cline**、**Roo Code**、**Kilo Code** | 手动 | OpenAI Compatible provider，base URL 为 `http://127.0.0.1:31391/v1`，配上你的 `sk-hub-…` 密钥。这些扩展把设置存在编辑器存储里，我们无法写入。 |
 | **Continue** | 手动 | 在 `~/.continue/config.yaml` 中添加一个带 `apiBase` 的 `provider: openai` 模型。 |
 | **Zed** | 手动 | Zed 设置中的 `language_models.openai_compatible`；密钥在 Agent Panel 中填写。 |
@@ -620,7 +621,7 @@ claude login                      # the vendor's own sign-in, once
 
 ### 哪些工具可以用？
 
-Claude Code、Codex CLI、OpenCode、Qwen Code 和 Factory Droid 可以自动连接。Cline、Roo Code、
+Claude Code、Codex CLI、OpenCode、Qwen Code、Factory Droid 和 DeepSeek Harness 可以自动连接。Cline、Roo Code、
 Kilo Code、Continue、Zed、Crush、Goose 和 Aider 需要几个手动步骤，9AIHub 会把步骤打印出来。
 其他支持 OpenAI Chat Completions、OpenAI Responses API 或 Anthropic Messages 的工具也能用。
 Cursor 不行，因为它从自己的服务器调用自定义端点。参见[支持的工具](#supported-tools)。

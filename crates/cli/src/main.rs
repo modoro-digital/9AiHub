@@ -580,12 +580,12 @@ fn list_clients(paths: &Paths) -> Result<()> {
     let cfg = load_config(paths)?;
     let list = hub_connect::clients(&Env::from_system(), &hub_endpoint(&cfg));
     println!(
-        "{:<13} {:<10} {:<10} {:<7} CONFIG",
+        "{:<17} {:<10} {:<10} {:<7} CONFIG",
         "CLIENT", "DETECTED", "CONNECTED", "MODE"
     );
     for c in list {
         println!(
-            "{:<13} {:<10} {:<10} {:<7} {}",
+            "{:<17} {:<10} {:<10} {:<7} {}",
             c.id,
             if c.detected { "yes" } else { "no" },
             if c.connected { "yes" } else { "no" },

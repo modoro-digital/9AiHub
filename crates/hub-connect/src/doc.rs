@@ -467,3 +467,112 @@ impl ConfigDoc for TomlDoc {
         self.doc.to_string()
     }
 }
+
+// -------------------------------------------------------------- dotenv ----
+
+/// Flat `KEY=value` file (e.g. DeepSeek Harness's `~/.dsh/.env`). Only
+/// one-segment paths exist; lines we do not set (comments, blanks, other
+/// keys, `export KEY=…`) are kept verbatim. A value is written unquoted, so
+/// [`ConfigDoc::set`] refuses one with whitespace, quotes, `#` or `\`.
+pub struct DotenvDoc {
+    lines: Vec<String>,
+}
+
+impl DotenvDoc {
+    pub fn parse(text: &str) -> Self {
+        Self {
+            lines: text.lines().map(str::to_string).collect(),
+        }
+    }
+
+    /// Key of a `KEY=value` / `export KEY=value` line.
+    fn key_of(line: &str) -> Option<&str> {
+        let t = line.trim_start();
+        let t = t.strip_prefix("export ").map_or(t, str::trim_start);
+        let (k, _) = t.split_once('=')?;
+        let k = k.trim_end();
+        (!k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(k)
+    }
+
+    /// Index of the last line defining `key` (dotenv: the last one wins).
+    fn find(&self, path: &[String]) -> Option<usize> {
+        let [key] = path else { return None };
+        self.lines
+            .iter()
+            .rposition(|l| Self::key_of(l) == Some(key.as_str()))
+    }
+
+    fn put_line(&mut self, path: &[String], line: String) {
+        match self.find(path) {
+            Some(i) => self.lines[i] = line,
+            None => self.lines.push(line),
+        }
+    }
+}
+
+fn dotenv_value(line: &str) -> Option<String> {
+    let (_, v) = line.split_once('=')?;
+    let v = v.trim();
+    for q in ['"', '\''] {
+        if let Some(inner) = v.strip_prefix(q).and_then(|r| r.split_once(q)) {
+            return Some(inner.0.to_string());
+        }
+    }
+    Some(v.split(" #").next().unwrap_or("").trim().to_string())
+}
+
+impl ConfigDoc for DotenvDoc {
+    fn exists(&self, path: &[String]) -> bool {
+        path.is_empty() || self.find(path).is_some()
+    }
+    fn is_container(&self, path: &[String]) -> bool {
+        path.is_empty()
+    }
+    fn container_is_empty(&self, path: &[String]) -> bool {
+        path.is_empty() && self.lines.iter().all(|l| Self::key_of(l).is_none())
+    }
+    fn snapshot(&self, path: &[String]) -> Option<Snapshot> {
+        self.find(path).map(|i| Snapshot {
+            text: self.lines[i].clone(),
+            is_table: false,
+        })
+    }
+    fn create_container(&mut self, path: &[String]) -> Result<()> {
+        Err(shape_err("<dotenv>", path))
+    }
+    fn set(&mut self, path: &[String], value: &serde_json::Value) -> Result<()> {
+        let ([key], Some(v)) = (path, value.as_str()) else {
+            return Err(shape_err("<dotenv>", path));
+        };
+        if v.is_empty()
+            || v.chars()
+                .any(|c| c.is_whitespace() || c.is_control() || "\"'#\\$`".contains(c))
+        {
+            return Err(ConnectError::Invalid(format!(
+                "cannot write {key} to a .env file: unsupported characters in the value"
+            )));
+        }
+        self.put_line(path, format!("{key}={v}"));
+        Ok(())
+    }
+    fn restore(&mut self, path: &[String], snap: &Snapshot) -> Result<()> {
+        self.put_line(path, snap.text.clone());
+        Ok(())
+    }
+    fn remove(&mut self, path: &[String]) {
+        if let Some(i) = self.find(path) {
+            self.lines.remove(i);
+        }
+    }
+    fn get_str(&self, path: &[String]) -> Option<String> {
+        self.find(path).and_then(|i| dotenv_value(&self.lines[i]))
+    }
+    fn render(&self) -> String {
+        if self.lines.is_empty() {
+            return String::new();
+        }
+        let mut s = self.lines.join("\n");
+        s.push('\n');
+        s
+    }
+}

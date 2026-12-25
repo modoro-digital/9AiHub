@@ -460,6 +460,7 @@ Backup, upgrade, rotasi key, dan firewall: [docs/server-mode.md](../../docs/serv
 | **OpenCode** | Otomatis + pemetaan model | Menambahkan provider `9aihub` (`@ai-sdk/openai-compatible`), `model`, dan opsional `small_model` ke `~/.config/opencode/opencode.json`. |
 | **Qwen Code** | Otomatis + pemetaan model | Menambahkan entri `modelProviders.openai`, memilih tipe autentikasi OpenAI, dan menyetel `model.name` di `~/.qwen/settings.json`. |
 | **Factory Droid** | Otomatis + pemetaan model | Menambahkan hingga tiga entri `9AIHub · <model>` ke `customModels` di `~/.factory/settings.json`. |
+| **DeepSeek Harness** | Otomatis | Mengatur `DEEPSEEK_BASE_URL` dan `DEEPSEEK_API_KEY` di `~/.dsh/.env` (`9aihub connect dsh`). Rute DeepSeek-nya memakai Anthropic Messages; petakan `deepseek-*` dengan `model_map`. |
 | **Cline**, **Roo Code**, **Kilo Code** | Manual | Provider OpenAI Compatible dengan base URL `http://127.0.0.1:31391/v1` dan key `sk-hub-…` Anda. Ekstensi-ekstensi ini menyimpan pengaturan di penyimpanan editor, jadi kami tidak bisa menuliskannya. |
 | **Continue** | Manual | Model `provider: openai` dengan `apiBase` di `~/.continue/config.yaml`. |
 | **Zed** | Manual | `language_models.openai_compatible` di pengaturan Zed; key diisi di Agent Panel. |
@@ -657,7 +658,7 @@ Lihat [Privasi & keamanan](#privacy--security).
 
 ### Tool apa saja yang bisa dipakai?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code, dan Factory Droid terhubung otomatis. Cline, Roo
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid, dan DeepSeek Harness terhubung otomatis. Cline, Roo
 Code, Kilo Code, Continue, Zed, Crush, Goose, dan Aider butuh beberapa langkah manual yang dicetakkan
 9AIHub untuk Anda. Tool lain apa pun yang berbicara OpenAI Chat Completions, OpenAI Responses API, atau Anthropic
 Messages juga bisa. Cursor tidak, karena ia memanggil endpoint kustom dari servernya sendiri.
