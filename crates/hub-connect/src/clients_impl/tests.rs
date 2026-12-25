@@ -475,7 +475,7 @@ fn detection_by_dirs_and_path() {
     .unwrap();
     let bin = d.path().join("bin");
     for b in [
-        "codex", "opencode", "qwen", "droid", "kilo", "zed", "crush", "goose", "aider",
+        "codex", "opencode", "qwen", "droid", "dsh", "kilo", "zed", "crush", "goose", "aider",
     ] {
         write(&bin.join(b), "#!/bin/sh\n");
     }
@@ -505,6 +505,7 @@ fn detection_by_dirs_and_path() {
             s("opencode", "auto", true),
             s("qwen-code", "auto", true),
             s("droid", "auto", true),
+            s("deepseek-harness", "auto", false),
             s("cline", "manual", false),
             s("kilo-code", "manual", false),
             s("roo-code", "manual", false),
@@ -913,6 +914,110 @@ fn preview_reflects_overrides() {
     assert!(q.contains("\"id\": \"hub/balanced\""), "{q}");
     assert!(matches!(
         crate::preview_instructions("claude-code", &hub(), &opts(&[("x", "y")])),
+        Err(ConnectError::Invalid(_))
+    ));
+}
+
+// ----------------------------------------------------- deepseek harness ----
+
+#[test]
+fn dsh_dotenv_roundtrip_keeps_other_lines_and_restores_values() {
+    let (_d, env) = setup();
+    let f = dsh_env_file(&env);
+    let original = "# my dsh env\nHTTPS_PROXY=http://proxy:8080\n\nexport DEEPSEEK_API_KEY=sk-real-1\nFOO=\"a b\"\n";
+    write(&f, original);
+    assert!(info_for(&env, "deepseek-harness").detected);
+    assert!(!info_for(&env, "deepseek-harness").connected);
+
+    // The `dsh` alias resolves to the canonical id.
+    let r = connect(&env, "dsh", &hub()).unwrap();
+    assert_eq!(r.client, "deepseek-harness");
+    assert_eq!(r.changed_files, vec![f.display().to_string()]);
+    assert_eq!(
+        fs::read_to_string(fsutil::backup_path(&f)).unwrap(),
+        original
+    );
+    assert!(!r.message.contains("credentials.yaml"), "{}", r.message);
+    assert_eq!(
+        fs::read_to_string(&f).unwrap(),
+        "# my dsh env\nHTTPS_PROXY=http://proxy:8080\n\nDEEPSEEK_API_KEY=sk-hub-test123\nFOO=\"a b\"\n\
+         DEEPSEEK_BASE_URL=http://127.0.0.1:31391\n"
+    );
+    let i = info_for(&env, "deepseek-harness");
+    assert!(i.connected);
+    assert_eq!(i.mode, "auto");
+    assert!(!i.mappable);
+    let d = crate::client_details(&env, "dsh", &hub()).unwrap();
+    assert_eq!(d.protocol, "anthropic");
+    assert_eq!(d.endpoint, "http://127.0.0.1:31391");
+
+    // Idempotent.
+    let again = connect(&env, "deepseek-harness", &hub()).unwrap();
+    assert!(again.changed_files.is_empty(), "{again:?}");
+
+    // The user adds a line while connected; disconnect keeps it.
+    let mut text = fs::read_to_string(&f).unwrap();
+    text.push_str("BAR=1\n");
+    write(&f, &text);
+    let r = disconnect(&env, "dsh").unwrap();
+    assert_eq!(r.changed_files, vec![f.display().to_string()]);
+    assert_eq!(
+        fs::read_to_string(&f).unwrap(),
+        "# my dsh env\nHTTPS_PROXY=http://proxy:8080\n\nexport DEEPSEEK_API_KEY=sk-real-1\nFOO=\"a b\"\nBAR=1\n"
+    );
+    assert!(!fsutil::state_path(&f).exists());
+    assert!(!info_for(&env, "deepseek-harness").connected);
+}
+
+#[test]
+fn dsh_new_file_and_saved_key_warning() {
+    let (d, env) = setup();
+    write(
+        &d.path().join(".dsh/.credentials.yaml"),
+        "refs:\n  DEEPSEEK_API_KEY: sk-real\n",
+    );
+    let r = connect(&env, "deepseek-harness", &hub()).unwrap();
+    let f = dsh_env_file(&env);
+    assert!(r.backups.is_empty(), "no backup for a file we created");
+    assert_eq!(
+        fs::read_to_string(&f).unwrap(),
+        "DEEPSEEK_BASE_URL=http://127.0.0.1:31391\nDEEPSEEK_API_KEY=sk-hub-test123\n"
+    );
+    assert!(r.message.contains("Clear API key"), "{}", r.message);
+    disconnect(&env, "deepseek-harness").unwrap();
+    assert_eq!(fs::read_to_string(&f).unwrap(), "");
+    // Never wrote the credentials file.
+    assert_eq!(
+        fs::read_to_string(d.path().join(".dsh/.credentials.yaml")).unwrap(),
+        "refs:\n  DEEPSEEK_API_KEY: sk-real\n"
+    );
+}
+
+#[test]
+fn dsh_instructions_and_connected_detection() {
+    let (_d, env) = setup();
+    let i = info_for(&env, "deepseek-harness");
+    assert!(!i.detected);
+    for want in [
+        "DEEPSEEK_BASE_URL=http://127.0.0.1:31391",
+        "DEEPSEEK_API_KEY=sk-hub-test123",
+        "~/.dsh/.env",
+        "9aihub connect dsh",
+    ] {
+        assert!(i.instructions.contains(want), "{want}: {}", i.instructions);
+    }
+    write(
+        &dsh_env_file(&env),
+        "DEEPSEEK_BASE_URL=\"http://localhost:9/v1\"\n",
+    );
+    assert!(!info_for(&env, "deepseek-harness").connected);
+    write(
+        &dsh_env_file(&env),
+        "DEEPSEEK_BASE_URL='http://127.0.0.1:31391/v1' # hub\n",
+    );
+    assert!(info_for(&env, "deepseek-harness").connected);
+    assert!(matches!(
+        crate::connect_with(&env, "dsh", &hub(), &opts(&[("model", "hub/best")])),
         Err(ConnectError::Invalid(_))
     ));
 }

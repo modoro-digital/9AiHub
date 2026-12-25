@@ -290,6 +290,12 @@ up `9aihub.db` first if you want to be able to go back; 0.2.0 cannot open a v6 d
 - README translations in 10 languages under `docs/i18n/` (简体中文, 日本語, 한국어, Español,
   Português (Brasil), Русский, Deutsch, Français, Tiếng Việt, Bahasa Indonesia), a language row, quick
   links and a FAQ section. The English README stays the source of truth.
+- **`9aihub connect deepseek-harness`** (alias `dsh`; ADR-019): points
+  [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) at the hub by setting
+  `DEEPSEEK_BASE_URL` and `DEEPSEEK_API_KEY` in `~/.dsh/.env`, with the usual backup, sidecar and
+  exact revert. Its DeepSeek route talks Anthropic Messages and keeps its own model names
+  (`deepseek-flash`, `deepseek-v4-pro`); map them with `model_map`. `connect` warns when a key saved
+  on dsh's Models page would win over the file. On the desktop Connect screen too.
 
 ### Changed
 - **CI checks the server image.** A Docker workflow builds the image for linux/amd64 on pull requests

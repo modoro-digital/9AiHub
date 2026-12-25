@@ -1,7 +1,7 @@
 //! Per-client knowledge: where each tool keeps its config, what 9AIHub writes
 //! there, and the manual instructions shown in the UI.
 
-use crate::doc::{self, kp, ConfigDoc, JsonDoc, Setting, State, TomlDoc};
+use crate::doc::{self, kp, ConfigDoc, DotenvDoc, JsonDoc, Setting, State, TomlDoc};
 use crate::fsutil;
 use crate::ojson::select;
 use crate::{
@@ -19,6 +19,8 @@ pub const PROVIDER_ID: &str = "9aihub";
 pub enum Format {
     Json,
     Toml,
+    /// Flat `KEY=value` file (DeepSeek Harness `~/.dsh/.env`).
+    Dotenv,
 }
 
 /// Normalized hub root without trailing `/` or `/v1`.
@@ -41,6 +43,7 @@ fn parse_doc(format: Format, text: &str, file: &Path) -> Result<Box<dyn ConfigDo
     Ok(match format {
         Format::Json => Box::new(JsonDoc::parse(text, &name)?),
         Format::Toml => Box::new(TomlDoc::parse(text, &name)?),
+        Format::Dotenv => Box::new(DotenvDoc::parse(text)),
     })
 }
 
@@ -81,6 +84,18 @@ fn qwen_settings(env: &Env) -> PathBuf {
 
 fn droid_settings(env: &Env) -> PathBuf {
     env.home.join(".factory").join("settings.json")
+}
+
+/// DeepSeek Harness home. dsh uses `$DSH_HOME`, default `~/.dsh`
+/// (`%USERPROFILE%\.dsh` on Windows); we use the default.
+fn dsh_home(env: &Env) -> PathBuf {
+    env.home.join(".dsh")
+}
+
+/// `$DSH_HOME/.env`: the dsh launcher (CLI and desktop) loads it as the
+/// lowest environment layer, and it may set `DEEPSEEK_BASE_URL`.
+fn dsh_env_file(env: &Env) -> PathBuf {
+    dsh_home(env).join(".env")
 }
 
 fn dir_has_prefix(dir: &Path, prefix: &str) -> bool {
@@ -158,6 +173,13 @@ pub(crate) const DEFS: &[ClientDef] = &[
         protocol: Protocol::Anthropic,
     },
     ClientDef {
+        id: "deepseek-harness",
+        name: "DeepSeek Harness",
+        description: "DeepSeek's open-source agent harness (dsh). Its DeepSeek route talks Anthropic Messages to 9AIHub.",
+        docs: "https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/llm/llm-deepseek/README.md",
+        protocol: Protocol::Anthropic,
+    },
+    ClientDef {
         id: "cline",
         name: "Cline",
         description: "Autonomous coding agent for VS Code, via its OpenAI Compatible provider.",
@@ -221,6 +243,14 @@ pub(crate) const DEFS: &[ClientDef] = &[
         protocol: Protocol::OpenAi,
     },
 ];
+
+/// Short names accepted wherever a client id is (`dsh` → `deepseek-harness`).
+pub(crate) fn canonical(id: &str) -> &str {
+    match id {
+        "dsh" => "deepseek-harness",
+        other => other,
+    }
+}
 
 pub(crate) fn def(id: &str) -> Option<&'static ClientDef> {
     DEFS.iter().find(|d| d.id == id)
@@ -592,6 +622,39 @@ fn droid_settings_list(hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> Vec<
         .collect()
 }
 
+/// DeepSeek Harness `$DSH_HOME/.env`. Its DeepSeek route (`deepseek-official`)
+/// takes its base URL from `$DEEPSEEK_BASE_URL` (a Messages root; it appends
+/// `/v1/messages`) and its key from `DEEPSEEK_API_KEY` (sent as `x-api-key`).
+/// dsh has no model variable: it keeps sending `deepseek-flash` /
+/// `deepseek-v4-pro`, which the router resolves (or a hub `model_map` maps).
+/// Sources: https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/llm/llm-deepseek/README.md ,
+/// https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/boot/app-boot/README.md ,
+/// https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/credentials/credentials-local/README.md
+fn dsh_settings_list(hub: &HubEndpoint) -> Vec<Setting> {
+    vec![
+        Setting {
+            path: kp(&["DEEPSEEK_BASE_URL"]),
+            value: json!(hub_root(&hub.base_url)),
+        },
+        Setting {
+            path: kp(&["DEEPSEEK_API_KEY"]),
+            value: json!(hub.api_key),
+        },
+    ]
+}
+
+/// A key saved on dsh's Models page lives under `refs` in
+/// `$DSH_HOME/.credentials.yaml` and outranks every environment layer.
+fn dsh_has_saved_key(env: &Env) -> bool {
+    fsutil::read_opt(&dsh_home(env).join(".credentials.yaml"))
+        .ok()
+        .flatten()
+        .is_some_and(|t| {
+            t.lines()
+                .any(|l| l.trim_start().starts_with("DEEPSEEK_API_KEY:"))
+        })
+}
+
 // ------------------------------------------------------------ auto set ----
 
 /// Auto-configurable target: file, format and desired settings.
@@ -624,6 +687,11 @@ fn auto_target(
         )),
         "qwen-code" => Some(json_auto(qwen_settings(env), qwen_settings_list(hub, ov))),
         "droid" => Some(json_auto(droid_settings(env), droid_settings_list(hub, ov))),
+        "deepseek-harness" => Some(Auto {
+            file: dsh_env_file(env),
+            format: Format::Dotenv,
+            settings: dsh_settings_list(hub),
+        }),
         _ => None,
     }
 }
@@ -644,6 +712,7 @@ fn auto_file(env: &Env, id: &str) -> Option<(PathBuf, Format)> {
         "opencode" => Some((opencode_config(env), Format::Json)),
         "qwen-code" => Some((qwen_settings(env), Format::Json)),
         "droid" => Some((droid_settings(env), Format::Json)),
+        "deepseek-harness" => Some((dsh_env_file(env), Format::Dotenv)),
         _ => None,
     }
 }
@@ -707,6 +776,17 @@ fn instructions(id: &str, hub: &HubEndpoint, ov: &BTreeMap<String, String>) -> S
              Then pick “9AIHub · …” with `/model` in droid. \
              (Docs: https://docs.factory.ai/model-independence/byok)",
             json_snippet(&droid_settings_list(hub, ov))
+        ),
+        "deepseek-harness" => format!(
+            "Run `9aihub connect deepseek-harness` (or `9aihub connect dsh`), or add these lines to \
+             ~/.dsh/.env ($DSH_HOME/.env if you set DSH_HOME):\n\
+             DEEPSEEK_BASE_URL={root}\nDEEPSEEK_API_KEY={key}\n\
+             Then restart `dsh web` or the desktop app. dsh's DeepSeek route sends Anthropic Messages \
+             to {root}/v1/messages and keeps its own model names (deepseek-flash, deepseek-v4-pro); \
+             9AIHub routes them, or add a model_map such as \"deepseek-*\" = \"hub/best\". A key saved on \
+             dsh's Settings → Models page or an exported DEEPSEEK_API_KEY wins over this file: clear it \
+             (Clear API key) or unset it. DeepSeek account sign-in does not work while connected. \
+             (Docs: https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/llm/llm-deepseek/README.md)"
         ),
         "cline" => format!(
             "In Cline, open Settings (gear icon) and set:\n\
@@ -838,6 +918,7 @@ fn detected(env: &Env, id: &str) -> bool {
         }
         "qwen-code" => h.join(".qwen").is_dir() || env.find_binary("qwen").is_some(),
         "droid" => h.join(".factory").is_dir() || env.find_binary("droid").is_some(),
+        "deepseek-harness" => dsh_home(env).is_dir() || env.find_binary("dsh").is_some(),
         "cline" => h.join(".cline").is_dir() || has_extension(env, "saoudrizwan.claude-dev"),
         "kilo-code" => {
             has_extension(env, "kilocode.kilo-code") || env.find_binary("kilo").is_some()
@@ -945,6 +1026,7 @@ fn connected(env: &Env, id: &str, hub: &HubEndpoint) -> bool {
             Format::Json,
             &["customModels", "[id=9aihub-primary]", "baseUrl"],
         ),
+        "deepseek-harness" => check(dsh_env_file(env), Format::Dotenv, &["DEEPSEEK_BASE_URL"]),
         // Cline/Kilo/Roo/Cursor keep settings in app storage we do not read.
         other => manual_config_files(env, other)
             .iter()
@@ -1089,6 +1171,20 @@ pub fn connect(
              Revert with `9aihub disconnect opencode`.",
             ov.get("model").unwrap_or(&hub.default_model)
         ),
+        "deepseek-harness" => {
+            let mut m = format!(
+                "DeepSeek Harness now uses 9AIHub at {} (DEEPSEEK_BASE_URL and DEEPSEEK_API_KEY in {file}). \
+                 Restart `dsh web` or the desktop app. Revert with `9aihub disconnect deepseek-harness`.",
+                hub_root(&hub.base_url)
+            );
+            if dsh_has_saved_key(env) {
+                m.push_str(
+                    " Note: a DEEPSEEK_API_KEY is saved in ~/.dsh/.credentials.yaml and wins over .env; \
+                     clear it on dsh's Settings → Models page (Clear API key) or requests fail with 401.",
+                );
+            }
+            m
+        }
         _ => format!("{name} now uses 9AIHub ({file}).{mapped} Revert with `9aihub disconnect {id}`."),
     };
     if report.changed_files.is_empty() {

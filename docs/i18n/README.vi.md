@@ -463,6 +463,7 @@ https://hub.example.com` sau bất kỳ reverse proxy TLS nào, với unit syste
 | **OpenCode** | Tự động + ánh xạ model | Thêm provider `9aihub` (`@ai-sdk/openai-compatible`), `model` và tùy chọn `small_model` vào `~/.config/opencode/opencode.json`. |
 | **Qwen Code** | Tự động + ánh xạ model | Thêm mục `modelProviders.openai`, chọn kiểu xác thực OpenAI và đặt `model.name` trong `~/.qwen/settings.json`. |
 | **Factory Droid** | Tự động + ánh xạ model | Thêm tối đa ba mục `9AIHub · <model>` vào `customModels` trong `~/.factory/settings.json`. |
+| **DeepSeek Harness** | Tự động | Đặt `DEEPSEEK_BASE_URL` và `DEEPSEEK_API_KEY` trong `~/.dsh/.env` (`9aihub connect dsh`). Route DeepSeek của nó dùng Anthropic Messages; ánh xạ `deepseek-*` bằng `model_map`. |
 | **Cline**, **Roo Code**, **Kilo Code** | Thủ công | Provider OpenAI Compatible với base URL `http://127.0.0.1:31391/v1` và key `sk-hub-…` của bạn. Các extension này lưu cài đặt trong bộ nhớ của editor nên chúng tôi không ghi vào được. |
 | **Continue** | Thủ công | Một model `provider: openai` có `apiBase` trong `~/.continue/config.yaml`. |
 | **Zed** | Thủ công | `language_models.openai_compatible` trong cài đặt của Zed; key nhập ở Agent Panel. |
@@ -659,7 +660,7 @@ Xem [Quyền riêng tư & bảo mật](#privacy--security).
 
 ### Những công cụ nào dùng được?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code và Factory Droid kết nối tự động. Cline, Roo Code,
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid và DeepSeek Harness kết nối tự động. Cline, Roo Code,
 Kilo Code, Continue, Zed, Crush, Goose và Aider cần vài bước thủ công mà 9AIHub in sẵn cho bạn.
 Mọi công cụ khác nói được OpenAI Chat Completions, OpenAI Responses API hoặc Anthropic Messages cũng chạy.
 Riêng Cursor thì không, vì nó gọi endpoint tùy chỉnh từ máy chủ của họ.

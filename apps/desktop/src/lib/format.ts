@@ -72,5 +72,6 @@ export const CLIENT_LABELS: Record<string, string> = {
   cursor: "Cursor",
   cline: "Cline",
   opencode: "OpenCode",
+  "deepseek-harness": "DeepSeek Harness",
 };
 export const clientLabel = (c: string | null | undefined) => (c ? (CLIENT_LABELS[c] ?? c) : "Unknown");

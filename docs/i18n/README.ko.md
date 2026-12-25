@@ -452,6 +452,7 @@ systemd 유닛과 함께 실행하세요. 백업, 업그레이드, 키 교체, �
 | **OpenCode** | 자동 + 모델 매핑 | `~/.config/opencode/opencode.json`에 `9aihub` 프로바이더(`@ai-sdk/openai-compatible`), `model`, 선택적으로 `small_model`을 추가합니다. |
 | **Qwen Code** | 자동 + 모델 매핑 | `~/.qwen/settings.json`에 `modelProviders.openai` 항목을 추가하고, OpenAI 인증 방식을 선택하고, `model.name`을 설정합니다. |
 | **Factory Droid** | 자동 + 모델 매핑 | `~/.factory/settings.json`의 `customModels`에 `9AIHub · <model>` 항목을 최대 세 개 추가합니다. |
+| **DeepSeek Harness** | 자동 | `~/.dsh/.env`에 `DEEPSEEK_BASE_URL`과 `DEEPSEEK_API_KEY`를 설정합니다(`9aihub connect dsh`). DeepSeek 경로는 Anthropic Messages를 사용하며, `deepseek-*`는 `model_map`으로 매핑합니다. |
 | **Cline**, **Roo Code**, **Kilo Code** | 수동 | base URL `http://127.0.0.1:31391/v1`과 `sk-hub-…` 키를 쓰는 OpenAI Compatible 프로바이더. 이 확장들은 설정을 에디터 저장소에 보관하므로 우리가 쓸 수 없습니다. |
 | **Continue** | 수동 | `~/.continue/config.yaml`에 `apiBase`가 있는 `provider: openai` 모델. |
 | **Zed** | 수동 | Zed 설정의 `language_models.openai_compatible`. 키는 Agent Panel에서 입력합니다. |
@@ -637,7 +638,7 @@ CLI마다 자체 시스템 프롬프트가 붙음, 로컬 요청만, CLI당 기�
 
 ### 어떤 도구가 동작하나요?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid는 자동으로 연결됩니다. Cline, Roo Code,
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid, DeepSeek Harness는 자동으로 연결됩니다. Cline, Roo Code,
 Kilo Code, Continue, Zed, Crush, Goose, Aider는 9AIHub가 출력해 주는 몇 가지 수동 단계가 필요합니다.
 OpenAI Chat Completions, OpenAI Responses API, Anthropic Messages를 말하는 다른 도구도 동작합니다.
 Cursor는 자사 서버에서 사용자 정의 엔드포인트를 호출하므로 동작하지 않습니다. [지원 도구](#supported-tools)를 참고하세요.

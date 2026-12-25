@@ -450,6 +450,7 @@ https://hub.example.com` behind any TLS reverse proxy, with the systemd unit in
 | **OpenCode** | Auto + model mapping | Adds a `9aihub` provider (`@ai-sdk/openai-compatible`), `model` and optionally `small_model` to `~/.config/opencode/opencode.json`. |
 | **Qwen Code** | Auto + model mapping | Adds a `modelProviders.openai` entry, selects the OpenAI auth type and sets `model.name` in `~/.qwen/settings.json`. |
 | **Factory Droid** | Auto + model mapping | Adds up to three `9AIHub · <model>` entries to `customModels` in `~/.factory/settings.json`. |
+| **DeepSeek Harness** | Auto | Sets `DEEPSEEK_BASE_URL` and `DEEPSEEK_API_KEY` in `~/.dsh/.env` (`9aihub connect dsh`). Its DeepSeek route talks Anthropic Messages; map `deepseek-*` with `model_map`. |
 | **Cline**, **Roo Code**, **Kilo Code** | Manual | OpenAI Compatible provider with base URL `http://127.0.0.1:31391/v1` and your `sk-hub-…` key. These extensions keep settings in editor storage, so we can't write them. |
 | **Continue** | Manual | A `provider: openai` model with `apiBase` in `~/.continue/config.yaml`. |
 | **Zed** | Manual | `language_models.openai_compatible` in Zed's settings; key in the Agent Panel. |
@@ -766,7 +767,7 @@ See [Privacy & security](#privacy--security).
 
 ### Which tools work?
 
-Claude Code, Codex CLI, OpenCode, Qwen Code and Factory Droid connect automatically. Cline, Roo
+Claude Code, Codex CLI, OpenCode, Qwen Code, Factory Droid and DeepSeek Harness connect automatically. Cline, Roo
 Code, Kilo Code, Continue, Zed, Crush, Goose and Aider take a few manual steps that 9AIHub prints
 for you. Anything else that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic
 Messages works too. Cursor does not, because it calls custom endpoints from its own servers.

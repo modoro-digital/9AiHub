@@ -41,13 +41,15 @@ pub enum ConnectError {
 
 pub type Result<T> = std::result::Result<T, ConnectError>;
 
-/// Client ids, in display order.
+/// Client ids, in display order. Short aliases (`dsh` for
+/// `deepseek-harness`) are accepted by [`connect`], [`disconnect`] and friends.
 pub const SUPPORTED: &[&str] = &[
     "claude-code",
     "codex",
     "opencode",
     "qwen-code",
     "droid",
+    "deepseek-harness",
     "cline",
     "kilo-code",
     "roo-code",
@@ -193,6 +195,7 @@ pub fn clients(env: &Env, hub: &HubEndpoint) -> Vec<ClientInfo> {
 /// Connect with default models (no overrides). Same as [`connect_with`] with
 /// [`ConnectOptions::default`].
 pub fn connect(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ConnectReport> {
+    let client = clients_impl::canonical(client);
     clients_impl::connect(env, client, hub, &ConnectOptions::default())
 }
 
@@ -203,12 +206,12 @@ pub fn connect_with(
     hub: &HubEndpoint,
     opts: &ConnectOptions,
 ) -> Result<ConnectReport> {
-    clients_impl::connect(env, client, hub, opts)
+    clients_impl::connect(env, clients_impl::canonical(client), hub, opts)
 }
 
 /// One client with its model settings and current values.
 pub fn client_details(env: &Env, client: &str, hub: &HubEndpoint) -> Result<ClientDetails> {
-    clients_impl::details(env, client, hub)
+    clients_impl::details(env, clients_impl::canonical(client), hub)
 }
 
 /// Copy-paste instructions with `opts` applied; nothing is written.
@@ -217,9 +220,9 @@ pub fn preview_instructions(
     hub: &HubEndpoint,
     opts: &ConnectOptions,
 ) -> Result<String> {
-    clients_impl::preview(client, hub, opts)
+    clients_impl::preview(clients_impl::canonical(client), hub, opts)
 }
 
 pub fn disconnect(env: &Env, client: &str) -> Result<ConnectReport> {
-    clients_impl::disconnect(env, client)
+    clients_impl::disconnect(env, clients_impl::canonical(client))
 }

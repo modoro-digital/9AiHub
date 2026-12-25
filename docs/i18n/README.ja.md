@@ -462,6 +462,7 @@ compose ファイルは `ghcr.io/modoro-digital/9aihub`（linux/amd64 と linux/
 | **OpenCode** | 自動 + モデルマッピング | `~/.config/opencode/opencode.json` に `9aihub` プロバイダー（`@ai-sdk/openai-compatible`）、`model`、必要に応じて `small_model` を追加します。 |
 | **Qwen Code** | 自動 + モデルマッピング | `~/.qwen/settings.json` に `modelProviders.openai` エントリを追加し、OpenAI 認証タイプを選んで `model.name` を設定します。 |
 | **Factory Droid** | 自動 + モデルマッピング | `~/.factory/settings.json` の `customModels` に最大 3 つの `9AIHub · <model>` エントリを追加します。 |
+| **DeepSeek Harness** | 自動 | `~/.dsh/.env` に `DEEPSEEK_BASE_URL` と `DEEPSEEK_API_KEY` を設定します（`9aihub connect dsh`）。DeepSeek ルートは Anthropic Messages を使います。`deepseek-*` は `model_map` で割り当てます。 |
 | **Cline**、**Roo Code**、**Kilo Code** | 手動 | OpenAI Compatible プロバイダーで base URL を `http://127.0.0.1:31391/v1`、キーを `sk-hub-…` にします。これらの拡張機能は設定をエディタのストレージに保存するため、こちらからは書き込めません。 |
 | **Continue** | 手動 | `~/.continue/config.yaml` に `apiBase` 付きの `provider: openai` モデルを追加します。 |
 | **Zed** | 手動 | Zed の設定の `language_models.openai_compatible`。キーは Agent Panel で入力します。 |
@@ -653,7 +654,7 @@ claude login                      # the vendor's own sign-in, once
 
 ### どのツールが使えますか？
 
-Claude Code、Codex CLI、OpenCode、Qwen Code、Factory Droid は自動で接続できます。Cline、Roo Code、
+Claude Code、Codex CLI、OpenCode、Qwen Code、Factory Droid、DeepSeek Harness は自動で接続できます。Cline、Roo Code、
 Kilo Code、Continue、Zed、Crush、Goose、Aider は、9AIHub が表示する手順に沿って少し手作業が必要です。
 OpenAI Chat Completions、OpenAI Responses API、Anthropic Messages を話すツールなら他のものも動きます。
 Cursor は自社サーバーからカスタムエンドポイントを呼ぶため使えません。[対応ツール](#supported-tools)を参照。
