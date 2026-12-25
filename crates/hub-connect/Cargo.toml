@@ -13,7 +13,7 @@ toml.workspace = true
 thiserror.workspace = true
 dirs.workspace = true
 # Format-preserving TOML edits (keeps comments/ordering in ~/.codex/config.toml).
-toml_edit = "0.22"
+toml_edit = "0.25"
 
 [dev-dependencies]
 pretty_assertions.workspace = true
