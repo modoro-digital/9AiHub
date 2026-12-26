@@ -68,9 +68,9 @@ id = "gemini-3.8-flash"
 name = "Gemini 3.8 Flash"
 context = 1048576
 max_output = 65536
-input_per_mtok = 0.75
-output_per_mtok = 3.75
-cache_read_per_mtok = 0.075
+input_per_mtok = 1.5
+output_per_mtok = 7.5
+cache_read_per_mtok = 0.15
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
 
 [[models]]

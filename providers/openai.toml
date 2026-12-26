@@ -19,7 +19,7 @@ max_output = 128000
 input_per_mtok = 8.0
 output_per_mtok = 40.0
 cache_read_per_mtok = 0.40
-cache_write_per_mtok = 8.0
+cache_write_per_mtok = 10.0
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
 
 [[models]]
@@ -30,7 +30,7 @@ max_output = 128000
 input_per_mtok = 2.0
 output_per_mtok = 10.0
 cache_read_per_mtok = 0.10
-cache_write_per_mtok = 2.0
+cache_write_per_mtok = 2.5
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]
 
 [[models]]

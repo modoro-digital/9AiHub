@@ -17,8 +17,8 @@ open_catalog = true
 id = "glm-5.3"
 name = "GLM-5.3 (Huawei MaaS)"
 context = 1000000
-input_per_mtok = 1.0
-output_per_mtok = 4.0
+input_per_mtok = 1.1994
+output_per_mtok = 4.1979
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]
@@ -26,7 +26,7 @@ id = "deepseek-v4.1-flash"
 name = "DeepSeek V4.1 Flash (Huawei MaaS)"
 context = 1000000
 input_per_mtok = 0.3
-output_per_mtok = 1.0
+output_per_mtok = 1.1994
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]
@@ -34,5 +34,5 @@ id = "openpangu-2.0-pro"
 name = "openPangu 2.0 Pro (Huawei MaaS)"
 context = 524288
 input_per_mtok = 0.48
-output_per_mtok = 2.0
+output_per_mtok = 2.17391
 caps = ["tools", "streaming", "thinking"]

@@ -19,16 +19,16 @@ open_catalog = true
 id = "deepseek-v4-pro-ga-260813"
 name = "DeepSeek V4 Pro (BytePlus)"
 context = 1000000
-input_per_mtok = 1.0
-output_per_mtok = 4.0
+input_per_mtok = 1.32
+output_per_mtok = 3.96
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]
 id = "glm-5-2-260617"
 name = "GLM-5.2 (BytePlus)"
 context = 1000000
-input_per_mtok = 1.0
-output_per_mtok = 4.0
+input_per_mtok = 1.4
+output_per_mtok = 4.4
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]
