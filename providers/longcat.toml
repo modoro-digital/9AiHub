@@ -18,7 +18,7 @@ id = "LongCat-2.5"
 name = "LongCat 2.5"
 context = 1000000
 input_per_mtok = 0.3
-output_per_mtok = 1.0
+output_per_mtok = 1.2
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]

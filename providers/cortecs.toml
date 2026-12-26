@@ -17,8 +17,8 @@ open_catalog = true
 id = "kimi-k3"
 name = "Kimi K3 (Cortecs)"
 context = 1048576
-input_per_mtok = 2.883
-output_per_mtok = 14.412
+input_per_mtok = 3.06
+output_per_mtok = 15.3
 caps = ["tools", "vision", "streaming", "thinking"]
 
 [[models]]

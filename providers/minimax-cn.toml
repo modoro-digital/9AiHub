@@ -20,8 +20,8 @@ anthropic-version = "2023-06-01"
 id = "MiniMax-M3"
 name = "MiniMax M3 (China)"
 context = 1000000
-input_per_mtok = 0.31
-output_per_mtok = 1.0
+input_per_mtok = 0.3137
+output_per_mtok = 1.2549
 caps = ["tools", "vision", "streaming", "thinking"]
 
 [[models]]

@@ -29,8 +29,8 @@ id = "moonshotai/Kimi-K3-TEE"
 name = "Kimi K3 TEE (Chutes)"
 context = 1048576
 max_output = 65535
-input_per_mtok = 1.85
-output_per_mtok = 9.5
+input_per_mtok = 2.3
+output_per_mtok = 12.0
 caps = ["tools", "vision", "streaming", "thinking"]
 
 [[models]]

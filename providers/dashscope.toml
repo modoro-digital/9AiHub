@@ -22,8 +22,8 @@ id = "qwen4-max"
 name = "Qwen4 Max"
 context = 1000000
 max_output = 131072
-input_per_mtok = 1.50
-output_per_mtok = 4.50
+input_per_mtok = 1.413
+output_per_mtok = 4.24
 caps = ["tools", "vision", "streaming", "thinking"]
 
 [[models]]
@@ -31,8 +31,8 @@ id = "qwen3.7-plus"
 name = "Qwen3.7 Plus"
 context = 1000000
 max_output = 128000
-input_per_mtok = 0.40
-output_per_mtok = 1.60
+input_per_mtok = 0.276
+output_per_mtok = 1.101
 caps = ["tools", "vision", "streaming", "thinking"]
 
 [[models]]
@@ -40,8 +40,8 @@ id = "qwen3.8-flash"
 name = "Qwen3.8 Flash"
 context = 1000000
 max_output = 131072
-input_per_mtok = 0.15
-output_per_mtok = 0.47
-cache_read_per_mtok = 0.016
-cache_write_per_mtok = 0.20
+input_per_mtok = 0.113
+output_per_mtok = 0.382
+cache_read_per_mtok = 0.014
+cache_write_per_mtok = 0.177
 caps = ["tools", "vision", "streaming", "thinking", "prompt_cache"]

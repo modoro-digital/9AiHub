@@ -18,7 +18,7 @@ id = "zai-org/GLM-5.3"
 name = "GLM-5.3 (Sherlock)"
 context = 262144
 input_per_mtok = 0.34
-output_per_mtok = 4.0
+output_per_mtok = 4.48
 caps = ["tools", "streaming", "thinking"]
 
 [[models]]
@@ -33,6 +33,6 @@ caps = ["tools", "streaming", "thinking"]
 id = "meta-llama/Llama-3.3-70B-Instruct"
 name = "Llama 3.3 70B (Sherlock)"
 context = 70000
-input_per_mtok = 3.0
-output_per_mtok = 3.0
+input_per_mtok = 2.92
+output_per_mtok = 2.92
 caps = ["tools", "streaming"]
